@@ -1,5 +1,6 @@
 package io.github.ih8legal.hearthsounds
 
+import android.content.Context
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
@@ -9,10 +10,13 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -22,6 +26,15 @@ import org.junit.runner.RunWith
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class ScreensTest {
+    init {
+        // Before the app opens, so every test starts from what a new person sees.
+        InstrumentationRegistry
+            .getInstrumentation()
+            .targetContext
+            .getSharedPreferences("library", Context.MODE_PRIVATE)
+            .edit(commit = true) { clear() }
+    }
+
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
@@ -55,7 +68,7 @@ class ScreensTest {
         compose.onNode(hasSetTextAction()).performTextReplacement(name)
         compose.waitUntilAtLeastOneExists(hasText(name) and !hasSetTextAction(), WAIT_MS)
         compose.onAllNodes(hasText(name) and !hasSetTextAction()).onFirst().performClick()
-        text("About this card", substring = false)
+        button("Back")
     }
 
     @Test
@@ -89,11 +102,21 @@ class ScreensTest {
     }
 
     @Test
+    fun cardWithoutSoundsAndItsArt() {
+        openCard("Fireball")
+        text("No sounds for this card yet.")
+        shot("8-no-sounds")
+        compose.onNodeWithTag("art").performClick()
+        button("Close")
+        shot("9-art")
+    }
+
+    @Test
     fun hero() {
         openCard("Magni Bronzebeard")
         compose.waitUntilAtLeastOneExists(hasText("Emotes"), WAIT_MS)
         compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Emotes"))
-        shot("8-hero")
+        shot("10-hero")
     }
 
     @Test
@@ -101,7 +124,12 @@ class ScreensTest {
         Phone.shell("cmd uimode night yes")
         openCard("Ragnaros the Firelord")
         compose.waitUntilAtLeastOneExists(hasContentDescription("Share Play") and isEnabled(), WAIT_MS)
-        shot("9-dark-card")
+        shot("11-dark-card")
+        button("Back").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("")
+        button("change set").performClick()
+        text("Cataclysm").performClick()
+        shot("12-dark-library")
     }
 
     private companion object {

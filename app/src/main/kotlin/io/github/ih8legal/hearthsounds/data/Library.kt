@@ -49,7 +49,10 @@ fun CardIndex.matching(
     }
 }
 
-/** Matching cards grouped by class, lowest cost first. A card with several classes is in each of them. */
+/**
+ * Matching cards grouped by class, lowest cost first and cards without a cost, such as heroes, last.
+ * A card with several classes is in each of them.
+ */
 fun CardIndex.sections(
     setId: String,
     query: String,
@@ -60,6 +63,6 @@ fun CardIndex.sections(
         .flatMap { card -> card.classes.map { it to card } }
         .filter { (classId, _) -> filters.classes.isEmpty() || classId in filters.classes }
         .groupBy({ it.first }, { it.second })
-        .map { (classId, cards) -> ClassSection(classId, cards.sortedWith(compareBy({ it.cost ?: -1 }, { it.name }))) }
+        .map { (classId, cards) -> ClassSection(classId, cards.sortedWith(compareBy({ it.cost ?: Int.MAX_VALUE }, { it.name }))) }
         .sortedBy { order[it.classId] ?: Int.MAX_VALUE }
 }

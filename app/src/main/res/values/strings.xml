@@ -3,7 +3,7 @@
     <string name="app_name">Hearthsounds</string>
 
     <string name="all_cards">All cards</string>
-    <string name="search_cards">Search %1$d cards</string>
+    <string name="search_cards">Search %1$,d cards</string>
     <string name="clear_search">Clear search</string>
     <string name="change_set">%1$s, change set</string>
     <string name="show_list">Switch to list view</string>
@@ -28,7 +28,7 @@
     <string name="filter_mana_cost">Mana cost</string>
     <string name="filter_type">Type</string>
     <string name="filter_rarity">Rarity</string>
-    <string name="show_cards">Show %1$d cards</string>
+    <string name="show_cards">Show %1$,d cards</string>
     <string name="show_one_card">Show 1 card</string>
     <string name="no_matches">No cards match</string>
     <string name="no_matches_help">Try another word, or clear the filters.</string>

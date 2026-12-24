@@ -54,6 +54,12 @@ class LibraryTest {
     }
 
     @Test
+    fun `heroes come after the cards that cost something`() {
+        val index = index(card("Jaina", null, "MAGE", type = "HERO"), card("Big", 10, "MAGE"))
+        assertEquals(listOf("MAGE" to listOf("Big", "Jaina")), names(index))
+    }
+
+    @Test
     fun `neutral comes last and an unknown class comes after it`() {
         val index = index(card("X", 1, "TINKER"), card("N", 1, "NEUTRAL"), card("W", 1, "WARRIOR"))
         assertEquals(listOf("WARRIOR", "NEUTRAL", "TINKER"), names(index).map { it.first })

@@ -154,25 +154,26 @@ private fun Header(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val description = stringResource(R.string.change_set, setName)
-                Row(
-                    Modifier
-                        .weight(1f, fill = false)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClick = onSets)
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 12.dp)
-                        .clearAndSetSemantics { contentDescription = description },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        setName,
-                        Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(28.dp))
+                Box(Modifier.weight(1f)) {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onSets)
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 12.dp)
+                            .clearAndSetSemantics { contentDescription = description },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            setName,
+                            Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(28.dp))
+                    }
                 }
                 Row {
                     IconButton(onClick = { model.showGrid(!grid) }) {
