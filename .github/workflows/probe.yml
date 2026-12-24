@@ -15,8 +15,4 @@ jobs:
           python-version: "3.12"
       - run: pip install -q UnityPy==1.25.4
       - run: python3 tools/build_index.py --out index.json > /dev/null
-      - run: python3 tools/probe/all.py > /dev/null 2>&1; python3 tools/probe/names.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sound-names
-          path: clips.json
+      - run: python3 tools/probe/manifest.py
