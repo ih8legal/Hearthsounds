@@ -153,7 +153,9 @@ private fun Header(
     onAbout: () -> Unit,
 ) {
     val setName = index.set(choice.setId)?.name ?: stringResource(R.string.all_cards)
-    val total = index.set(choice.setId)?.count ?: index.matching(ALL_CARDS, "", Filters()).size
+    // Counted once, not again for every letter typed.
+    val all = remember(index) { index.matching(ALL_CARDS, "", Filters()).size }
+    val total = index.set(choice.setId)?.count ?: all
     Surface(color = extraColors.bar, contentColor = extraColors.onBar) {
         Column(
             Modifier

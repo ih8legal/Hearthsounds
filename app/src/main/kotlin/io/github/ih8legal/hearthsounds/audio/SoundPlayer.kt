@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.IOException
 
 /** What is playing or paused. [progress] runs from 0 to 1. */
 data class Playback(
@@ -67,8 +66,8 @@ class SoundPlayer(
     /**
      * Plays the sound, pauses it if it is playing, or carries on if it is paused.
      *
-     * @return false if the sound's file is gone, because Android or [SoundStore] cleared it to free
-     * space. Loading the sound again makes a new one.
+     * @return false if the sound can't be played. Mostly its file is gone, because Android or
+     * [SoundStore] cleared it to free space, and loading the sound again makes a new one.
      */
     fun toggle(
         key: String,
@@ -113,7 +112,8 @@ class SoundPlayer(
                 true
             }
             next.prepare()
-        } catch (_: IOException) {
+        } catch (_: Exception) {
+            // Besides a missing file, Android's player throws several other kinds when it is in trouble.
             next.release()
             return false
         }

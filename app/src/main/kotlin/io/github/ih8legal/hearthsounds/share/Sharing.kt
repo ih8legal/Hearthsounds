@@ -87,7 +87,8 @@ class Sharing(
                 values.clear()
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
-            } catch (e: IOException) {
+            } catch (e: Exception) {
+                // Whatever went wrong, don't leave a hidden, unfinished file behind.
                 resolver.delete(uri, null, null)
                 throw e
             }

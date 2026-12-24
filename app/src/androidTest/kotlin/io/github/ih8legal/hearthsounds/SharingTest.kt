@@ -1,7 +1,9 @@
 package io.github.ih8legal.hearthsounds
 
+import android.content.ContentResolver
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.os.Bundle
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -124,5 +126,19 @@ class SharingTest {
                 assertEquals("Music/Hearthsounds/", it.getString(0))
                 assertEquals(file.length(), it.getLong(1))
             }
+        }
+
+    @Test
+    fun aFailedSaveLeavesNothingBehind() =
+        runBlocking {
+            assertTrue(runCatching { app.sharing.save(File(app.cacheDir, "Never made.m4a")) }.isFailure)
+            // Unfinished files are hidden unless a query asks for them.
+            val query = Bundle()
+            query.putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+            query.putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?")
+            query.putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("%Never made%"))
+            val music = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            val columns = arrayOf(MediaStore.MediaColumns._ID)
+            checkNotNull(app.contentResolver.query(music, columns, query, null)).use { assertEquals(0, it.count) }
         }
 }
