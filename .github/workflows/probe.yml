@@ -9,4 +9,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q pillow numpy && python3 tools/build_index.py --out index.json --sounds none > /dev/null && python3 tools/probe/art.py
+      - run: pip install -q pillow numpy scipy && python3 tools/build_index.py --out index.json --sounds none > /dev/null && python3 tools/probe/art2.py
