@@ -109,5 +109,14 @@ class Choice(unittest.TestCase):
         self.assertFalse(any(game_sounds.wanted(f"Data/Win/{n}.unity3d") for n in no))
 
 
+class SecureServers(unittest.TestCase):
+    def test_only_secure_ones_are_used(self):
+        servers = "http://one.example/?maxhosts=4 https://two.example/?maxhosts=4&fallback=1 https://three.example/"
+        row = ["us", "tpr/hs", "one.example two.example", servers, "tpr/configs/data"]
+        self.assertEqual(g.secure_servers(row), ["https://two.example/tpr/hs/", "https://three.example/tpr/hs/"])
+        with self.assertRaises(ValueError):
+            g.secure_servers(["us", "tpr/hs", "one.example", "http://one.example/"])
+
+
 if __name__ == "__main__":
     unittest.main()

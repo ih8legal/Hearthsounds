@@ -55,7 +55,7 @@ class GameSound(
             more = about and 1 == 1
             at += 4 + size
         }
-        this.rate = rate ?: throw IOException("Unknown sample rate")
+        this.rate = rate?.takeIf { it > 0 } ?: throw IOException("Unknown sample rate")
         header =
             when (val kind = bank.getInt(24)) {
                 PCM_16 -> null
@@ -97,7 +97,9 @@ class GameSound(
     /** The samples of a sound that isn't packed. */
     fun plain(): ShortArray {
         val from = data.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-        return ShortArray(minOf(from.remaining().toLong(), frames.toLong() * channels).toInt()).also { from.get(it) }
+        val size = frames.toLong() * channels
+        if (size > from.remaining()) throw IOException("The sound is cut off")
+        return ShortArray(size.toInt()).also { from.get(it) }
     }
 
     companion object {

@@ -19,6 +19,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -39,7 +40,11 @@ class GameSoundsTest {
     /** The servers that were asked, in order. */
     private val asked = Collections.synchronizedList(mutableListOf<String>())
 
-    private suspend fun index(): CardIndex = app.repository.load().getOrThrow()
+    private suspend fun index(): CardIndex =
+        app.repository.load().getOrThrow().also {
+            // CI goes on without this part if it can't read the game.
+            assumeTrue("This list doesn't say where the game keeps its sounds", it.game != null)
+        }
 
     private fun sound(name: String) = CardSound(0, name, listOf(name))
 
@@ -100,7 +105,8 @@ class GameSoundsTest {
                 val theirs = copies.load(sound(name), index).getOrElse { problems += "$name (copy): $it"; null } ?: continue
                 val like = likeness(samples(ours), samples(theirs))
                 Phone.report("$name: ${ours.durationMs} ms, copy ${theirs.durationMs} ms, likeness ${"%.4f".format(like)}")
-                if (abs(ours.durationMs - theirs.durationMs) > 60 || like < 0.95) problems += "$name differs: $like"
+                // Written this way round because silence gives no number at all.
+                if (!(like > 0.95) || abs(ours.durationMs - theirs.durationMs) > 60) problems += "$name differs: $like"
             }
             assertEquals(emptyList<String>(), problems)
         }

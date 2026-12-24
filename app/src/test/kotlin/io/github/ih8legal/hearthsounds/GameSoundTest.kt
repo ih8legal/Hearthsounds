@@ -97,10 +97,12 @@ class GameSoundTest {
                 "two sounds" to bank(packets("one"), count = 2),
                 "an unknown kind" to bank(packets("one"), kind = 7),
                 "an unknown rate" to bank(packets("one"), rateCode = 0),
+                "a rate of zero" to bank(packets("one"), extras = listOf(2 to ByteArray(4), 11 to checksum)),
                 "no header named" to bank(packets("one"), extras = emptyList()),
             ) + (0 until good.size).associate { "cut at $it" to good.copyOf(it) }
         for ((what, bytes) in bad) assertThrows(what, IOException::class.java) { GameSound(bytes) }
         assertThrows(IOException::class.java) { GameSound(bank(byteArrayOf(9, 0, 1))).packets() }
+        assertThrows(IOException::class.java) { GameSound(bank(ByteArray(6), kind = 2, frames = 2)).plain() }
         assertTrue(GameSound.isOne(good))
         assertFalse(GameSound.isOne("OggS plus more".toByteArray()))
     }

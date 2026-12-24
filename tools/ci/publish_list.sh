@@ -13,10 +13,13 @@ if ! jq -e '.game.sounds | length > 0' "$list" > /dev/null; then
   echo "Not published: this list doesn't say where the game keeps its sounds"
   exit 1
 fi
-if git fetch -q --depth 1 origin "$branch" 2> /dev/null &&
-  cmp -s <(content < "$list") <(git show FETCH_HEAD:index.json.gz | gunzip | content); then
-  echo "Nothing new since the list of $(git log -1 --format=%ci FETCH_HEAD)"
-  exit 0
+published=$(git ls-remote --heads origin "$branch")
+if [ -n "$published" ]; then
+  git fetch -q --depth 1 origin "$branch"
+  if cmp -s <(content < "$list") <(git show FETCH_HEAD:index.json.gz | gunzip | content); then
+    echo "Nothing new since the list of $(git log -1 --format=%ci FETCH_HEAD)"
+    exit 0
+  fi
 fi
 
 readme=$(git hash-object -w --stdin << 'END'

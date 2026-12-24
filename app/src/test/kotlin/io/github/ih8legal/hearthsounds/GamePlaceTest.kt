@@ -1,6 +1,7 @@
 package io.github.ih8legal.hearthsounds
 
 import io.github.ih8legal.hearthsounds.data.GameFile
+import io.github.ih8legal.hearthsounds.data.GameFiles
 import io.github.ih8legal.hearthsounds.data.GamePlace
 import io.github.ih8legal.hearthsounds.data.Lz4
 import org.junit.Assert.assertArrayEquals
@@ -62,6 +63,17 @@ class GamePlaceTest {
     fun `a download that was cut off is refused`() {
         val place = GamePlace(GameFile("aabbcc", 0), listOf(0, 100))
         assertThrows(IOException::class.java) { place.unpack(ByteArray(99)) }
+    }
+
+    @Test
+    fun `numbers that make no sense are refused instead of crashing the app`() {
+        val file = GameFile("aabbcc", 0)
+        for (numbers in listOf("0 9 5 9 9 9", "0 9 0 9 9", "0 9 0 9", "0 9 0 2000000000 9 9", "0 9 0 9 20 9", "0 9 0 9 4 4")) {
+            assertThrows(numbers, IOException::class.java) { GamePlace(file, numbers.split(' ').map(String::toInt)).unpack(ByteArray(9)) }
+        }
+        val lines = listOf("No numbers\t", "Words\t0 one 2", "Short\t0 1", "No such file\t7 1 2", "Negative\t0 -1 2", "No tab", "Good\t0 1 2")
+        val game = GameFiles("1", emptyList(), listOf(file), emptyMap(), lines.joinToString("\n"))
+        assertEquals(listOf("Good"), lines.map { it.substringBefore('\t') }.filter { game.place(it) != null })
     }
 
     @Test

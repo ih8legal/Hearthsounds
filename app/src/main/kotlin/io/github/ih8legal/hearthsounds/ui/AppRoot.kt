@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,8 +45,14 @@ fun AppRoot() {
         id: String?,
         content: @Composable (CardIndex, Card) -> Unit,
     ) {
-        val card = id?.let { index?.card(it) } ?: return
-        content(checkNotNull(index), card)
+        if (index == null) return
+        val card = id?.let(index::card)
+        if (card != null) {
+            content(index, card)
+        } else {
+            // A newer list came in, and the card is no longer in it.
+            LaunchedEffect(id) { nav.popBackStack("library", inclusive = false) }
+        }
     }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

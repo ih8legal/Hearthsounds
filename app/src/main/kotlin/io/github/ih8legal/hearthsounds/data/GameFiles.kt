@@ -21,9 +21,11 @@ class GameFiles(
     /** Sorting out 29,000 lines takes a moment, so it waits until the first card is opened. */
     private val places by lazy { sounds.lineSequence().associate { it.substringBefore('\t') to it.substringAfter('\t') } }
 
+    /** Where a sound is, or null if it isn't in the game. A line that makes no sense counts as that too. */
     fun place(sound: String): GamePlace? {
-        val numbers = places[sound]?.split(' ')?.map(String::toInt) ?: return null
-        return GamePlace(files[numbers[0]], numbers.drop(1))
+        val numbers = places[sound]?.split(' ')?.map { it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: return null }
+        val file = numbers?.first()?.let(files::getOrNull) ?: return null
+        return if (numbers.size < 3) null else GamePlace(file, numbers.drop(1))
     }
 
     fun header(checksum: Long): ByteArray? = headers[checksum]?.let(Base64.getDecoder()::decode)
@@ -58,8 +60,20 @@ class GamePlace(
     /** Every 64 KB piece of a file has a one-byte mark before it. */
     private fun position(at: Int): Long = file.start + at + at / PIECE + 1
 
-    /** The sound, from the bytes in [range]. */
-    fun unpack(download: ByteArray): ByteArray {
+    /**
+     * The sound, from the bytes in [range].
+     *
+     * @throws IOException if they don't fit the numbers
+     */
+    fun unpack(download: ByteArray): ByteArray =
+        try {
+            val bytes = withoutMarks(download)
+            if (numbers.size == PLAIN) bytes else unpackBlocks(bytes)
+        } catch (e: RuntimeException) {
+            throw IOException("The sound isn't where the list says", e)
+        }
+
+    private fun withoutMarks(download: ByteArray): ByteArray {
         val bytes = ByteArray(stored)
         var from = 0
         var to = 0
@@ -70,7 +84,7 @@ class GamePlace(
             to += size
             from += size + 1
         }
-        return if (numbers.size == PLAIN) bytes else unpackBlocks(bytes)
+        return bytes
     }
 
     private fun unpackBlocks(bytes: ByteArray): ByteArray {

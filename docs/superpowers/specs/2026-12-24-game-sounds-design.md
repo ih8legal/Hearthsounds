@@ -22,8 +22,12 @@ When you open a card, the app fetches that card's sounds from Blizzard's own dow
 | The network blocks Blizzard | The first sounds can take ten seconds longer. For the next five minutes the app asks Firestone first. |
 | A download is damaged | It can't be decoded, so it isn't kept and the next server is tried. |
 | The game was updated an hour ago | A place never points at the wrong sound, because a file's address is made from its contents. If Blizzard has removed the old file, Firestone fills in until the next list. |
-| The job can't read the new version | The last list stays published. |
+| The job can't read the new version | New cards still go out, with the last known places. The run fails after that, so GitHub emails the owner. |
 | The published list is broken | The app keeps the list it has. |
+
+## Switching to our own copies
+
+The list tells the app where to look: `game` for Blizzard's server, `voice`, `effects` and `ext` for whole sound files. Put the copies online, point those three at them, leave out `game` (`publish_list.sh` checks for it, so change that too) and publish. Installed apps follow the next time they open, without an update.
 
 ## Numbers (Hearthstone 37.2.2)
 

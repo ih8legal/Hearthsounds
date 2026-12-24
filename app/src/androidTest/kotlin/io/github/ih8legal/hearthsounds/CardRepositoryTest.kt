@@ -136,9 +136,9 @@ class CardRepositoryTest {
     @Test
     fun theListInsideTheAppIsRecognizedByItsStart() =
         runBlocking {
-            val app = context.applicationContext as App
+            val app = CardRepository({ context.assets.open("index.json") }, folder, OkHttpClient())
             val start = System.nanoTime()
-            val index = app.repository.load().getOrThrow()
+            val index = app.load().getOrThrow()
             Phone.report("The whole card list loads in ${(System.nanoTime() - start) / 1_000_000} ms")
             assertTrue(index.built, Regex("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ").matches(index.built))
             val head = context.assets.open("index.json").use { it.buffered().iterator().asSequence().take(100).toList() }

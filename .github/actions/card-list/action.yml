@@ -1,6 +1,11 @@
 name: Make the card list
 description: Makes app/src/main/assets/index.json from today's card data and the current Hearthstone version.
 
+outputs:
+  version:
+    description: The game's current version, or "unknown".
+    value: ${{ steps.game.outputs.version }}
+
 runs:
   using: composite
   steps:
@@ -10,7 +15,8 @@ runs:
       run: echo "version=$(python3 tools/game_sounds.py --version || echo unknown)" >> "$GITHUB_OUTPUT"
 
     # Where the game's sounds are changes only when the game does. If a new list can't be made, the
-    # last one is used. The number in the key goes up when game-sounds.json gets a new layout.
+    # last one is used: most sounds don't move. The number in the key goes up when game-sounds.json
+    # gets a new layout.
     - name: Find the list of the game's sounds
       id: sounds
       uses: actions/cache/restore@v4

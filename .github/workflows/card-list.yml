@@ -27,6 +27,19 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: ./.github/actions/card-list
+        id: list
 
       - name: Publish it if anything changed
         run: bash tools/ci/publish_list.sh app/src/main/assets/index.json
+
+      # New cards still went out, with the sounds where they were before. GitHub emails the owner
+      # about a run that fails, so a game that can't be read any more doesn't go unnoticed.
+      - name: Check that the sounds are from the current game
+        env:
+          CURRENT: ${{ steps.list.outputs.version }}
+        run: |
+          listed=$(jq -r .game.version app/src/main/assets/index.json)
+          if [ "$listed" != "$CURRENT" ]; then
+            echo "::error::The game is at version $CURRENT, but its sounds were last listed for $listed. See the step that lists them."
+            exit 1
+          fi

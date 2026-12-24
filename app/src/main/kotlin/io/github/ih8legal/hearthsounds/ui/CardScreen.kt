@@ -99,7 +99,8 @@ fun CardScreen(
                 }
                 itemsIndexed(sounds, contentType = { _, _ -> "sound" }) { i, sound ->
                     SoundRow(
-                        key = "${card.id} $group $i",
+                        // With the files' names, because a newer list can put another sound in this row.
+                        key = "${card.id} $group $i ${sound.files.joinToString()}",
                         sound = sound,
                         index = index,
                         small = card.sounds.size > FEW_SOUNDS,

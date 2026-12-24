@@ -142,6 +142,7 @@ class SoundStore(
                     left -= source
                     download(source, new)
                 }
+                // If the phone can't keep it, it is only downloaded again next time.
                 return PcmDecoder.decode(new, header).also { new.renameTo(file) }
             } catch (e: IOException) {
                 // "Couldn't reach the server" says more than "not there", so it wins.
@@ -164,19 +165,21 @@ class SoundStore(
         file: File,
     ) {
         val place = source.place
+        val part = place?.range?.let { "${it.first}-${it.last}" }
         val request = Request.Builder().url(source.url)
-        if (place != null) request.header("Range", "bytes=${place.range.first}-${place.range.last}")
+        if (part != null) request.header("Range", "bytes=$part")
         try {
             client.newCall(request.build()).execute().use { response ->
                 if (response.code in NOT_FOUND) throw NotOnServer("${source.url} answered ${response.code}")
                 // A server that ignores the range would send everything around the sound too, which can be over 50 MB.
-                if (response.code != if (place == null) HTTP_OK else HTTP_PARTIAL) {
-                    throw IOException("${source.url} answered ${response.code}")
-                }
+                val sent = response.header("Content-Range").orEmpty()
+                val right = if (part == null) response.code == HTTP_OK else response.code == HTTP_PARTIAL && "bytes $part/" in sent
+                if (!right) throw IOException("${source.url} answered ${response.code} $sent")
                 if (place == null) {
                     file.outputStream().use { response.body.byteStream().copyTo(it) }
                 } else {
-                    file.writeBytes(place.unpack(response.body.bytes()))
+                    val size = place.range.last - place.range.first + 1
+                    file.writeBytes(place.unpack(response.body.source().readByteArray(size)))
                 }
             }
             silentSince.remove(source.server)
