@@ -14,8 +14,4 @@ jobs:
         with:
           ref: feat/game-sounds
           path: app-repo
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install -q UnityPy==1.25.4 && cd app-repo && python tools/game_sounds.py --out game-sounds.json && python tools/build_index.py --game-sounds game-sounds.json --out app/src/main/assets/index.json
-      - run: python tools/probe/kinds.py
+      - run: python3 tools/probe/secure.py
