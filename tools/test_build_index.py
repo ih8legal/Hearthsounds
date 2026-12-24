@@ -216,8 +216,53 @@ class NamedSounds(unittest.TestCase):
     def test_they_only_fill_gaps(self):
         cards = [{"id": "BE_1", "name": "A", "set": "BE"}, {"id": "BE_2", "name": "B", "set": "BE"}]
         known = {"BE_1": {"audio2": {"BASIC_play": {"Play": main("Known")}}}}
-        index, _ = b.build(cards, known, TABLE, "2026-12-24", game_names=["BE_1_A_Play", "BE_2_B_Play"])
+        game = {"version": "1", "servers": [], "bundles": [], "headers": {}, "sounds": {"BE_1_A_Play": None, "BE_2_B_Play": None}}
+        index, _ = b.build(cards, known, TABLE, "2026-12-24T12:00:00Z", game=game)
         self.assertEqual([c["sounds"][0]["f"] for c in index["cards"]], [["Known"], ["BE_2_B_Play"]])
+
+
+class GameFiles(unittest.TestCase):
+    """Where the game keeps the sounds of the cards in the list."""
+
+    GAME = {
+        "version": "37.2.2.1",
+        "servers": ["https://one/", "https://two/"],
+        "bundles": [["aa11", 0], ["bb22", 500], ["cc33", 900]],
+        "headers": {"7": "c2V2ZW4=", "8": "ZWlnaHQ="},
+        "sounds": {
+            "Other": [8, 0, 1, 1],
+            "VO_Play": [7, 2, 100, 20],
+            "roar": [0, 1, 300, 40, 5, 60, 40, 80],
+            "Lost": None,
+        },
+    }
+
+    def build(self, *files):
+        cards = [{"id": "A", "name": "A", "set": "BE"}]
+        audio = {"BASIC_play": {f"Play{i}": main(f) for i, f in enumerate(files)}}
+        return b.build(cards, {"A": {"audio2": audio}}, TABLE, "2026-12-24T12:00:00Z", game=self.GAME)[0]
+
+    def test_only_what_the_cards_use(self):
+        game = self.build("VO_Play", "Lost", "Gone")["game"]
+        self.assertEqual(game["sounds"], "VO_Play\t0 100 20")
+        self.assertEqual(game["files"], [{"key": "cc33", "start": 900}])
+        self.assertEqual(game["headers"], {"7": "c2V2ZW4="})
+        self.assertEqual((game["version"], game["servers"]), ("37.2.2.1", ["https://one/", "https://two/"]))
+
+    def test_names_match_in_any_case(self):
+        game = self.build("Roar")["game"]
+        self.assertEqual(game["sounds"], "Roar\t0 300 40 5 60 40 80")
+        self.assertEqual(game["headers"], {})
+
+    def test_each_sound_gets_a_line(self):
+        self.assertEqual(self.build("VO_Play", "Roar")["game"]["sounds"], "Roar\t0 300 40 5 60 40 80\nVO_Play\t1 100 20")
+
+    def test_a_list_that_misses_most_sounds_is_refused(self):
+        self.assertIn("only 1 of 3 sounds found in the game", b.check(self.build("VO_Play", "Lost", "Gone")))
+        self.assertNotIn("sounds", " ".join(b.check(self.build("VO_Play"))))
+
+    def test_without_the_game_there_is_no_such_part(self):
+        self.assertNotIn("game", b.build([{"id": "A", "name": "A", "set": "BE"}], {}, TABLE, "2026-12-24T12:00:00Z")[0])
 
 
 if __name__ == "__main__":

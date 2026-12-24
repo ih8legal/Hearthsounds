@@ -23,46 +23,7 @@ jobs:
       - name: Test the tools
         run: python3 -m unittest discover -s tools
 
-      - name: Look up the game's version
-        id: game
-        run: echo "version=$(python3 tools/game_sounds.py --version || echo unknown)" >> "$GITHUB_OUTPUT"
-
-      # The names of the game's sounds change only when the game does. If a new list can't be
-      # made, the build goes on with the last one.
-      - name: Find the list of the game's sounds
-        id: sounds
-        uses: actions/cache/restore@v4
-        with:
-          path: game-sounds.json
-          key: game-sounds-1-${{ steps.game.outputs.version }}
-          restore-keys: game-sounds-1-
-
-      - uses: actions/setup-python@v5
-        if: steps.sounds.outputs.cache-hit != 'true' && steps.game.outputs.version != 'unknown'
-        with:
-          python-version: "3.12"
-
-      - name: List the game's sounds
-        id: list
-        if: steps.sounds.outputs.cache-hit != 'true' && steps.game.outputs.version != 'unknown'
-        continue-on-error: true
-        timeout-minutes: 10
-        run: |
-          pip install -q UnityPy==1.25.4
-          python tools/game_sounds.py --out game-sounds.json
-
-      - name: Keep the list for the next build
-        if: steps.list.outcome == 'success'
-        uses: actions/cache/save@v4
-        with:
-          path: game-sounds.json
-          key: game-sounds-1-${{ steps.game.outputs.version }}
-
-      - name: Make the card list
-        run: |
-          python3 tools/build_index.py --out app/src/main/assets/index.json \
-            $([ -f game-sounds.json ] && echo --game-sounds game-sounds.json)
-          ls -l app/src/main/assets
+      - uses: ./.github/actions/card-list
 
       - name: Upload the card list
         uses: actions/upload-artifact@v4

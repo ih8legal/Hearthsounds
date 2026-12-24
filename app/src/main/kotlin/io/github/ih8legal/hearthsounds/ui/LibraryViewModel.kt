@@ -81,22 +81,32 @@ class LibraryViewModel(
 
     init {
         viewModelScope.launch {
-            (app as App).repository.load().fold(
+            val repository = (app as App).repository
+            repository.load().fold(
                 onSuccess = { index ->
-                    val last = settings.getString(KEY_SET, null)?.takeIf { it == ALL_CARDS || index.set(it) != null }
                     // Android can close the app in the background. The search and filters come back after that.
                     choiceState.value =
                         Choice(
-                            last ?: index.sets.firstOrNull()?.id ?: ALL_CARDS,
+                            index.setOrFirst(settings.getString(KEY_SET, null)),
                             saved.get<String>(KEY_QUERY).orEmpty(),
                             saved.get<String>(KEY_FILTERS)?.let { Json.decodeFromString<Filters>(it) } ?: Filters(),
                         )
                     indexState.value = IndexState.Ready(index)
+                    repository.refresh(index)?.let(::replace)
                 },
                 onFailure = { indexState.value = IndexState.Failed },
             )
         }
     }
+
+    /** Swaps in a newer list. The person stays where they are. */
+    private fun replace(index: CardIndex) {
+        choiceState.value = choiceState.value?.let { it.copy(setId = index.setOrFirst(it.setId)) }
+        indexState.value = IndexState.Ready(index)
+    }
+
+    private fun CardIndex.setOrFirst(id: String?): String =
+        id?.takeIf { it == ALL_CARDS || set(it) != null } ?: sets.firstOrNull()?.id ?: ALL_CARDS
 
     fun chooseSet(id: String) {
         settings.edit { putString(KEY_SET, id) }

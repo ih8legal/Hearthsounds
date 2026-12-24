@@ -14,6 +14,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
+import java.io.File
+import java.util.concurrent.TimeUnit
 
 class App :
     Application(),
@@ -23,6 +25,7 @@ class App :
     private val client by lazy {
         OkHttpClient
             .Builder()
+            .connectTimeout(CONNECT_SECONDS, TimeUnit.SECONDS)
             .addInterceptor { chain ->
                 chain.proceed(
                     chain
@@ -34,7 +37,7 @@ class App :
             }.build()
     }
 
-    val repository by lazy { CardRepository(assets) }
+    val repository by lazy { CardRepository({ assets.open("index.json") }, File(filesDir, "cards"), client) }
     val sounds by lazy { SoundStore(cacheDir, client, scope) }
     val player by lazy { SoundPlayer(this, scope) }
     val sharing by lazy { Sharing(this) }
@@ -47,6 +50,9 @@ class App :
             .build()
 
     private companion object {
+        /** Some networks silently block game servers. The next place to look shouldn't have to wait long for that. */
+        const val CONNECT_SECONDS = 5L
+
         /** Tells the free services this app relies on who is asking. */
         const val USER_AGENT = "Hearthsounds/${BuildConfig.VERSION_NAME} (+https://github.com/ih8legal/Hearthsounds)"
     }

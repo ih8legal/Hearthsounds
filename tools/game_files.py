@@ -15,7 +15,7 @@ import urllib.request
 import zlib
 
 UA = "Hearthsounds/0.1 (+https://github.com/ih8legal/Hearthsounds)"
-PATCH_SERVER = "http://us.patch.battle.net:1119/hsb"
+PATCH_SERVER = "https://us.version.battle.net/v2/products/hsb"
 REGION = "us"
 INDEX_BLOCK, INDEX_ENTRY, INDEX_SUMMARY, INDEX_FOOTER = 4096, 24, 24, 28
 
@@ -111,6 +111,25 @@ def parse_archive_index(data):
                 yield data[at : at + 16].hex(), start, size
 
 
+def secure_servers(row):
+    """The servers to read from, out of a line like us|tpr/hs|one two|http://one/?maxhosts=4 https://two/?maxhosts=4.
+
+    Only secure ones: the app goes where this list says, so nobody on the way may change it.
+    """
+    _, path, _, servers = row[:4]
+    found = [f"{s.split('?')[0]}{path}/" for s in servers.split() if s.startswith("https://")]
+    if not found:
+        raise ValueError("Blizzard lists no secure servers")
+    return found
+
+
+def check(file, data):
+    name, content_key, _ = file
+    if hashlib.md5(data).hexdigest() != content_key:
+        raise ValueError(f"{name} arrived damaged")
+    return data
+
+
 class Game:
     def __init__(self):
         versions = self._row("/versions")
@@ -124,8 +143,8 @@ class Game:
         raise ValueError(f"no {REGION} entry in {page}")
 
     def _item(self, kind, key, suffix="", start=None, size=None):
-        place = f"{self._path}/{kind}/{key[:2]}/{key[2:4]}/{key}{suffix}"
-        return fetch(*(f"http://{host}/{place}" for host in self._hosts), start=start, size=size)
+        place = f"{kind}/{key[:2]}/{key[2:4]}/{key}{suffix}"
+        return fetch(*(server + place for server in self._servers), start=start, size=size)
 
     def _config(self, key):
         lines = self._item("config", key).decode().splitlines()
@@ -133,8 +152,9 @@ class Game:
 
     def open(self, *tags):
         """Gets the file list for a platform and language, such as "Windows" and "enUS"."""
-        servers = self._row("/cdns")
-        self._path, self._hosts = servers[1], servers[2].split()
+        self._servers = secure_servers(self._row("/cdns"))
+        # Where anyone can read a stored file: one of these, then two pairs from its key, then the key.
+        self.servers = [server + "data/" for server in self._servers]
         build = self._config(self._build)
         bits, files = parse_install(unpack(self._item("data", build["install"].split()[1])))
         self._stored = parse_encoding(unpack(self._item("data", build["encoding"].split()[1])))
@@ -147,14 +167,15 @@ class Game:
                     self._places[key] = (archive, start, size)
         return self
 
+    def where(self, file):
+        """Where a file is stored: (key, start, size). One with a key of its own has no size."""
+        key = self._stored[file[1]]
+        return self._places.get(key, (key, 0, None))
+
+    def download(self, file):
+        """A file the way it is stored. See unpack()."""
+        key, start, size = self.where(file)
+        return self._item("data", key) if size is None else self._item("data", key, "", start, size)
+
     def read(self, file):
-        name, content_key, _ = file
-        key = self._stored[content_key]
-        if key in self._places:
-            archive, start, size = self._places[key]
-            data = unpack(self._item("data", archive, "", start, size))
-        else:
-            data = unpack(self._item("data", key))
-        if hashlib.md5(data).hexdigest() != content_key:
-            raise ValueError(f"{name} arrived damaged")
-        return data
+        return check(file, unpack(self.download(file)))

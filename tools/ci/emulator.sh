@@ -16,6 +16,7 @@ for png in shots/*.png; do
   echo "SHOT-END"
 done
 rm -f shots/small.jpg
+[ -f shots/report.txt ] && echo "REPORT" && cat shots/report.txt
 if [ $result -ne 0 ]; then
   echo "FAILED TESTS"
   grep -h -A12 '<failure' -r app/build/outputs/androidTest-results --include='*.xml' -B1 | cut -c1-400

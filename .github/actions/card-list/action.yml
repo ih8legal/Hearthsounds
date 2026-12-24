@@ -1,0 +1,54 @@
+name: Make the card list
+description: Makes app/src/main/assets/index.json from today's card data and the current Hearthstone version.
+
+outputs:
+  version:
+    description: The game's current version, or "unknown".
+    value: ${{ steps.game.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Look up the game's version
+      id: game
+      shell: bash
+      run: echo "version=$(python3 tools/game_sounds.py --version || echo unknown)" >> "$GITHUB_OUTPUT"
+
+    # Where the game's sounds are changes only when the game does. If a new list can't be made, the
+    # last one is used: most sounds don't move. The number in the key goes up when game-sounds.json
+    # gets a new layout.
+    - name: Find the list of the game's sounds
+      id: sounds
+      uses: actions/cache/restore@v4
+      with:
+        path: game-sounds.json
+        key: game-sounds-2-${{ steps.game.outputs.version }}
+        restore-keys: game-sounds-2-
+
+    - uses: actions/setup-python@v5
+      if: steps.sounds.outputs.cache-hit != 'true' && steps.game.outputs.version != 'unknown'
+      with:
+        python-version: "3.12"
+
+    - name: List the game's sounds
+      id: list
+      if: steps.sounds.outputs.cache-hit != 'true' && steps.game.outputs.version != 'unknown'
+      continue-on-error: true
+      shell: bash
+      run: |
+        pip install -q UnityPy==1.25.4
+        timeout 10m python tools/game_sounds.py --out game-sounds.json
+
+    - name: Keep the list for the next time
+      if: steps.list.outcome == 'success'
+      uses: actions/cache/save@v4
+      with:
+        path: game-sounds.json
+        key: game-sounds-2-${{ steps.game.outputs.version }}
+
+    - name: Make the card list
+      shell: bash
+      run: |
+        python3 tools/build_index.py --out app/src/main/assets/index.json \
+          $([ -f game-sounds.json ] && echo --game-sounds game-sounds.json)
+        ls -l app/src/main/assets
