@@ -154,8 +154,8 @@ class SetTable(unittest.TestCase):
 class NamedSounds(unittest.TestCase):
     """Sounds for cards that only the game itself has so far. The names are real ones."""
 
-    def rows(self, names, is_hero=False):
-        return [(b.GROUPS[r["g"]], r["l"], r["f"]) for r in b.named_sounds(names, is_hero)]
+    def rows(self, names, card_type="MINION"):
+        return [(b.GROUPS[r["g"]], r["l"], r["f"]) for r in b.named_sounds(names, card_type)]
 
     def test_a_voiced_minion(self):
         names = [
@@ -177,9 +177,12 @@ class NamedSounds(unittest.TestCase):
         self.assertEqual([r[1] for r in self.rows(names)], ["Play", "Special line 1", "Special line 2"])
 
     def test_spells_and_locations_show_their_effects(self):
-        self.assertEqual([r[1] for r in self.rows(["ETC_208_StranglethornForever_Music"])], ["Music"])
+        self.assertEqual([r[1] for r in self.rows(["ETC_208_StranglethornForever_Music"], "SPELL")], ["Music"])
         names = ["BE_780_UldirQuarantine_BloodRune", "BE_780_UldirQuarantine_Frost Rune"]
-        self.assertEqual([r[1] for r in self.rows(names)], ["Effect 1", "Effect 2"])
+        self.assertEqual([r[1] for r in self.rows(names, "LOCATION")], ["Effect 1", "Effect 2"])
+
+    def test_a_spell_leaves_out_the_minion_it_summons(self):
+        self.assertEqual(self.rows(["EVENT_1_Robot_Play", "EVENT_1_Robot_Death"], "SPELL"), [])
 
     def test_a_hero_gets_the_usual_groups(self):
         names = [
@@ -191,7 +194,7 @@ class NamedSounds(unittest.TestCase):
             "VO_HERO_01cb_X_Demon_Trigger_Starfire_01",
         ]
         self.assertEqual(
-            [r[:2] for r in self.rows(names, is_hero=True)],
+            [r[:2] for r in self.rows(names, "HERO")],
             [
                 ("Sounds", "Attack"),
                 ("Emotes", "Greetings"),

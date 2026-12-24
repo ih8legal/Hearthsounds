@@ -207,7 +207,7 @@ def names_by_card(names, ids):
 NAMED_ROWS = ["Play", "Attack", "Death", "Special line", "Music"]
 
 
-def named_sounds(names, is_hero):
+def named_sounds(names, card_type):
     """Like card_sounds, but from nothing more than the names of a card's sounds."""
     rows, lines, effects = [], [], []
     for name in sorted(names):
@@ -216,8 +216,10 @@ def named_sounds(names, is_hero):
         if "STINGER" in text or re.search(r"_MUSIC(?:_?\d+)?$", text):
             rows.append((SOUNDS, "Music", [name]))
         elif basic and "_ERROR_" not in text:
-            rows.append((SOUNDS, basic.group(1).capitalize(), [name]))
-        elif is_hero:
+            # Under a spell's name these belong to a minion it summons, not to the spell.
+            if card_type != "SPELL":
+                rows.append((SOUNDS, basic.group(1).capitalize(), [name]))
+        elif card_type == "HERO":
             if text.startswith("VO_") and hero_line(name):
                 lines.append((*hero_line(name), [name]))
         elif text.startswith("VO_"):
@@ -266,7 +268,7 @@ def build(cards, firestone, table, today, year=None, game_names=()):
             entry["copy"] = True
         sounds = card_sounds((firestone.get(c["id"]) or {}).get("audio2"), c.get("type") == "HERO")
         if not sounds:
-            sounds = named_sounds(named.get(c["id"], []), c.get("type") == "HERO")
+            sounds = named_sounds(named.get(c["id"], []), entry["type"])
         if sounds:
             entry["sounds"] = sounds
         out.append(entry)
