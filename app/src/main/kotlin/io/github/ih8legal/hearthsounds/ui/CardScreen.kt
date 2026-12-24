@@ -141,7 +141,7 @@ private fun CardArt(
 ) {
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))) {
         AsyncImage(
-            model = artRequest(LocalContext.current, url).build(),
+            model = artRequest(LocalContext.current, url),
             contentDescription = null,
             modifier =
                 Modifier

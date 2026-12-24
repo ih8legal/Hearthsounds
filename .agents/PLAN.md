@@ -25,7 +25,8 @@ Newest first, with the reason, so nobody reopens them by accident.
 
 - Firestone's card file has no sound links for the newest set until some weeks after release, though the sound files are already on its server.
 - Voice files start with `VO` and are usually in `enUS/`; the rest are in `common/`. A few are in the other folder, so try both.
-- Newer art from HearthstoneJSON has white bars at the left and right.
+- About three in four pictures from HearthstoneJSON have flat bars around them: mostly white, sometimes gray, black or colored, and old ones can be ragged. `ArtTrim` was tuned on 780 cards. 512 px is the largest size they have.
+- Heroes and minions can share a name (Ragnaros the Firelord), so look cards up by id.
 
 ## Build and check
 

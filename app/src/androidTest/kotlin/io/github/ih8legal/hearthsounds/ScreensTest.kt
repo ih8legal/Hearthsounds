@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -73,12 +74,17 @@ class ScreensTest {
         Phone.screenshot(name)
     }
 
-    private fun openCard(name: String) {
+    /** @param last heroes often share a name with a neutral minion, which comes after them */
+    private fun openCard(
+        name: String,
+        last: Boolean = false,
+    ) {
         button("change set").performClick()
         text("All cards").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement(name)
         compose.waitUntilAtLeastOneExists(hasText(name) and !hasSetTextAction(), WAIT_MS)
-        compose.onAllNodes(hasText(name) and !hasSetTextAction()).onFirst().performClick()
+        val found = compose.onAllNodes(hasText(name) and !hasSetTextAction())
+        (if (last) found.onLast() else found.onFirst()).performClick()
         button("Back")
     }
 
@@ -101,7 +107,7 @@ class ScreensTest {
 
     @Test
     fun cardWithSounds() {
-        openCard("Ragnaros the Firelord")
+        openCard("Ragnaros the Firelord", last = true)
         compose.waitUntilAtLeastOneExists(hasContentDescription("Share Play") and isEnabled(), WAIT_MS)
         shot("5-card")
         text("Play").performClick()
@@ -114,7 +120,7 @@ class ScreensTest {
 
     @Test
     fun cardWithoutSoundsAndItsArt() {
-        openCard("Fireball")
+        openCard("Grafted Knight")
         text("No sounds for this card yet.")
         shot("8-no-sounds")
         compose.onNodeWithTag("art").performClick()
@@ -133,7 +139,7 @@ class ScreensTest {
     @Test
     fun dark() {
         Phone.shell("cmd uimode night yes")
-        openCard("Ragnaros the Firelord")
+        openCard("Ragnaros the Firelord", last = true)
         compose.waitUntilAtLeastOneExists(hasContentDescription("Share Play") and isEnabled(), WAIT_MS)
         shot("11-dark-card")
         button("Back").performClick()

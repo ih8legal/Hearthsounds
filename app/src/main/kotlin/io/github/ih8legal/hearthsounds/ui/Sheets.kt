@@ -145,7 +145,7 @@ private fun SetRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (art != null) Art(art, Modifier.size(96.dp, 60.dp).clip(RoundedCornerShape(10.dp)))
+            if (art != null) Art(art, Modifier.size(96.dp, 60.dp).clip(RoundedCornerShape(10.dp)), thumbnail = true)
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
                 if (info != null) Text(info, style = MaterialTheme.typography.bodyMedium)

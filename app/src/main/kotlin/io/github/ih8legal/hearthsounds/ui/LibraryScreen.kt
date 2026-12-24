@@ -370,7 +370,7 @@ private fun CardRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Art(art, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)))
+            Art(art, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)), thumbnail = true)
             CardName(card.name, Modifier.weight(1f), lines = 1)
             ManaBadge(card.cost)
         }
@@ -399,9 +399,10 @@ private fun CardName(
 fun Art(
     url: String,
     modifier: Modifier,
+    thumbnail: Boolean = false,
 ) {
     AsyncImage(
-        model = artRequest(LocalContext.current, url).build(),
+        model = artRequest(LocalContext.current, url, thumbnail),
         contentDescription = null,
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
         contentScale = ContentScale.Crop,

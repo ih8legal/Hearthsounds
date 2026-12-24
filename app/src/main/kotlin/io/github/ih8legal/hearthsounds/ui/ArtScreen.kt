@@ -25,7 +25,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import coil3.size.Size
 import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.art.artRequest
 
@@ -59,7 +58,7 @@ fun ArtScreen(
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AsyncImage(
-            model = artRequest(LocalContext.current, url).size(Size.ORIGINAL).build(),
+            model = artRequest(LocalContext.current, url),
             contentDescription = cardName,
             modifier =
                 Modifier
