@@ -1,6 +1,10 @@
+import http.client
+import io
 import struct
 import unittest
+import urllib.error
 import zlib
+from unittest import mock
 
 import game_files as g
 import game_sounds
@@ -42,6 +46,57 @@ class Formats(unittest.TestCase):
         found = list(g.parse_archive_index(full + last + summary + bytes(28)))
         self.assertEqual(len(found), 171)
         self.assertEqual((found[0], found[-1]), (("01" * 16, 401, 30), ("ab" * 16, 900, 31)))
+
+
+class Servers(unittest.TestCase):
+    """`answers` is what each request in turn gets: contents, or an error to raise."""
+
+    def ask(self, *urls, answers, **place):
+        asked = []
+
+        def urlopen(request, timeout):
+            asked.append((request.full_url, request.get_header("Range")))
+            answer = answers[len(asked) - 1]
+            if isinstance(answer, Exception):
+                raise answer
+            return io.BytesIO(answer)
+
+        with mock.patch("urllib.request.urlopen", urlopen), mock.patch("time.sleep"):
+            try:
+                return g.fetch(*urls, **place), asked
+            except Exception as e:
+                return e, asked
+
+    @staticmethod
+    def refusal(code):
+        return urllib.error.HTTPError("http://a", code, "", {}, None)
+
+    def test_any_trouble_with_one_server_moves_on_to_the_next(self):
+        troubles = [
+            urllib.error.URLError("no route"),
+            TimeoutError("stalled"),
+            ConnectionResetError("cut off"),
+            http.client.IncompleteRead(b"half"),
+            self.refusal(404),
+            self.refusal(503),
+        ]
+        for trouble in troubles:
+            found, asked = self.ask("http://a", "http://b", answers=[trouble, b"file"])
+            self.assertEqual((found, [a[0] for a in asked]), (b"file", ["http://a", "http://b"]), trouble)
+
+    def test_it_gives_up_after_three_rounds(self):
+        found, asked = self.ask("http://a", "http://b", answers=[TimeoutError("stalled")] * 6)
+        self.assertIsInstance(found, TimeoutError)
+        self.assertEqual(len(asked), 6)
+
+    def test_a_file_no_server_has_is_not_asked_for_again(self):
+        found, asked = self.ask("http://a", "http://b", answers=[self.refusal(404), self.refusal(403)])
+        self.assertIsInstance(found, urllib.error.HTTPError)
+        self.assertEqual(len(asked), 2)
+
+    def test_part_of_a_file(self):
+        _, asked = self.ask("http://a", answers=[b"part"], start=100, size=50)
+        self.assertEqual(asked, [("http://a", "bytes=100-149")])
 
 
 class Choice(unittest.TestCase):

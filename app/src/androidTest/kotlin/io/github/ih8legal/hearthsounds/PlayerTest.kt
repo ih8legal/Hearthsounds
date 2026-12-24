@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,6 +82,19 @@ class PlayerTest {
             assertEquals("mine", player.waiting.value)
             player.forget("mine")
             assertNull(player.waiting.value)
+        }
+
+    @Test
+    fun aSoundThatCantBePlayedIsReportedAndNothingElseHappens() =
+        onMain {
+            val noise = File.createTempFile("noise", ".wav", app.cacheDir)
+            noise.writeText("This is not a sound.")
+            for (file in listOf(noise, File(app.cacheDir, "missing.wav"))) {
+                assertFalse(player.toggle("broken", LoadedSound(file, FloatArray(4), 1)))
+                assertNull(player.playback.value)
+            }
+            noise.delete()
+            assertTrue(player.toggle("ready", beep))
         }
 
     @Test

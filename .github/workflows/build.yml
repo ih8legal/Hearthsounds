@@ -46,6 +46,7 @@ jobs:
         id: list
         if: steps.sounds.outputs.cache-hit != 'true' && steps.game.outputs.version != 'unknown'
         continue-on-error: true
+        timeout-minutes: 10
         run: |
           pip install -q UnityPy==1.25.4
           python tools/game_sounds.py --out game-sounds.json

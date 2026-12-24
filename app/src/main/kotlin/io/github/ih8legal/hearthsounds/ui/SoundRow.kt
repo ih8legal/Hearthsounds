@@ -84,8 +84,8 @@ fun SoundRow(
         state = RowState.Loading
         app.sounds.load(sound, urls).fold(
             onSuccess = {
-                state = RowState.Ready(it)
-                if (app.player.waiting.value == key) app.player.toggle(key, it)
+                val plays = app.player.waiting.value != key || app.player.toggle(key, it)
+                state = if (plays) RowState.Ready(it) else RowState.Failed
             },
             onFailure = {
                 state = RowState.Failed

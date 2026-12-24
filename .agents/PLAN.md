@@ -14,6 +14,7 @@ Battlegrounds, tokens, other languages, favorites, accounts, in-app messages, iP
 
 Newest first, with the reason, so nobody reopens them by accident.
 
+- The sounds aren't kept in a private repo. The app couldn't read one without a password that anyone could take out of it, and CI can unpack the sounds again in about two minutes. Test builds stay on Firestone's server. Before a release the sounds need a public home of their own (T04), which the owner still has to choose.
 - Don't use the Hearthstone Wiki (wiki.gg) for anything until its host answers the owner's message.
 - Firestone's sound links are for test builds only. Nobody has given permission to release with them.
 - No Blizzard art, sounds or logos in this repo. They load at run time.
@@ -53,7 +54,7 @@ Live status comes from `python3 .agents/relay.py status`, not this table.
 
 | ID | Task | Depends on |
 |---|---|---|
-| T01 | First build, on `feat/first-build` | |
+| T01 | First build. Merged as #1 | |
 | T02 | Publish the index nightly and let the app fetch it | An agreed sound source |
-| T04 | Unpack the sounds from the game and host them | The owner's choice of where |
+| T04 | Unpack the sounds from the game and host them publicly. Suggested: a public repo with nothing else in it | The owner's choice of where |
 | T03 | Release build and signing | T01, the owner's signing secrets |

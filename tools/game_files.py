@@ -7,10 +7,10 @@ The file formats are described at https://wowdev.wiki/TACT.
 
 import concurrent.futures
 import hashlib
+import http.client
 import math
 import struct
 import time
-import urllib.error
 import urllib.request
 import zlib
 
@@ -20,18 +20,23 @@ REGION = "us"
 INDEX_BLOCK, INDEX_ENTRY, INDEX_SUMMARY, INDEX_FOOTER = 4096, 24, 24, 28
 
 
-def fetch(url, start=None, size=None):
+def fetch(*urls, start=None, size=None):
+    """Reads a file from the first of these servers that gives it, going around them up to three times."""
     headers = {"User-Agent": UA}
     if start is not None:
         headers["Range"] = f"bytes={start}-{start + size - 1}"
-    for attempt in range(4):
-        try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=90) as response:
-                return response.read()
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-            if attempt == 3 or getattr(e, "code", None) in (403, 404):
-                raise
-            time.sleep(2 * (attempt + 1))
+    for wait in (2, 6, None):
+        codes = []
+        for url in urls:
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as response:
+                    return response.read()
+            except (OSError, http.client.HTTPException) as e:  # refused, timed out, cut off halfway
+                problem = e
+                codes.append(getattr(e, "code", None))
+        if wait is None or all(code in (403, 404) for code in codes):
+            raise problem
+        time.sleep(wait)
 
 
 def unpack(data):
@@ -119,12 +124,8 @@ class Game:
         raise ValueError(f"no {REGION} entry in {page}")
 
     def _item(self, kind, key, suffix="", start=None, size=None):
-        for i, host in enumerate(self._hosts):
-            try:
-                return fetch(f"http://{host}/{self._path}/{kind}/{key[:2]}/{key[2:4]}/{key}{suffix}", start, size)
-            except urllib.error.URLError:
-                if i == len(self._hosts) - 1:
-                    raise
+        place = f"{self._path}/{kind}/{key[:2]}/{key[2:4]}/{key}{suffix}"
+        return fetch(*(f"http://{host}/{place}" for host in self._hosts), start=start, size=size)
 
     def _config(self, key):
         lines = self._item("config", key).decode().splitlines()
