@@ -28,6 +28,9 @@ import io.github.ih8legal.hearthsounds.data.CardIndex
 
 private const val FADE_MS = 220
 
+/** The length of the day in a time such as 2026-12-24T12:00:00Z. */
+private const val DAY = 10
+
 @Composable
 fun AppRoot() {
     val library: LibraryViewModel = viewModel()
@@ -74,7 +77,7 @@ fun AppRoot() {
                     ArtScreen(index.artUrl(card.id), card.name, onBack = { nav.popBackStack() })
                 }
             }
-            composable("about") { AboutScreen(index?.built, onBack = { nav.popBackStack() }) }
+            composable("about") { AboutScreen(index?.built?.take(DAY), onBack = { nav.popBackStack() }) }
         }
         val screen by nav.currentBackStackEntryAsState()
         if (screen?.destination?.route != "art/{id}") ButtonShade()

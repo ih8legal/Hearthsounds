@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
+import java.io.File
 
 class App :
     Application(),
@@ -34,7 +35,7 @@ class App :
             }.build()
     }
 
-    val repository by lazy { CardRepository(assets) }
+    val repository by lazy { CardRepository({ assets.open("index.json") }, File(filesDir, "cards"), client) }
     val sounds by lazy { SoundStore(cacheDir, client, scope) }
     val player by lazy { SoundPlayer(this, scope) }
     val sharing by lazy { Sharing(this) }
