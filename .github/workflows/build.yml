@@ -27,16 +27,6 @@ jobs:
           python3 tools/build_index.py --out app/src/main/assets/index.json
           ls -l app/src/main/assets
 
-      - name: PROBE art sizes
-        run: |
-          python3 - <<'P' > ids
-          import json,random
-          c=json.load(open('app/src/main/assets/index.json'))['cards'];random.seed(3)
-          for s in ('BE','CATACLYSM','LEGACY','HERO_SKINS','GVG'):
-              for k in random.sample([x['id'] for x in c if x['set']==s],3): print(k)
-          P
-          while read id; do for v in orig/$id.png 512x/$id.webp 1024x/$id.webp; do printf "ART $v "; curl -s -o f -w '%{http_code} %{size_download} ' https://art.hearthstonejson.com/v1/$v; file -b f | cut -c1-90; done; done < ids
-
       - name: Upload the card list
         uses: actions/upload-artifact@v4
         with:

@@ -16,5 +16,8 @@ for png in shots/*.png; do
   echo "SHOT-END"
 done
 rm -f shots/small.jpg
-[ $result -eq 0 ] || adb logcat -d -t 3000 '*:E' | grep -v -i 'gralloc\|goldfish' | tail -150
+if [ $result -ne 0 ]; then
+  echo "FAILED TESTS"
+  grep -h -A12 '<failure' -r app/build/outputs/androidTest-results --include='*.xml' -B1 | cut -c1-400
+fi
 exit $result

@@ -30,8 +30,11 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -111,7 +114,7 @@ fun LibraryScreen(
     Column(Modifier.fillMaxSize().imePadding()) {
         Header(index, chosen, grid, model, onSets = { sheet = Sheet.SETS }, onAbout = onAbout)
         FilterChips(chosen.filters) { sheet = Sheet.FILTERS }
-        results?.let { Cards(index, it, grid, onCard, Modifier.weight(1f)) }
+        results?.let { Cards(index, it, grid, onCard, onAllCards = { model.chooseSet(ALL_CARDS) }, Modifier.weight(1f)) }
     }
 
     when (sheet) {
@@ -164,13 +167,18 @@ private fun Header(
                             .clearAndSetSemantics { contentDescription = description },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
+                        // Long set names shrink before they are cut off.
+                        BasicText(
                             setName,
                             Modifier.weight(1f, fill = false),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Medium,
+                            style =
+                                MaterialTheme.typography.headlineSmall.copy(
+                                    color = extraColors.onBar,
+                                    fontWeight = FontWeight.Medium,
+                                ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 17.sp, maxFontSize = 24.sp, stepSize = 0.5.sp),
                         )
                         Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(28.dp))
                     }
@@ -271,11 +279,17 @@ private fun Cards(
     results: Results,
     grid: Boolean,
     onCard: (Card) -> Unit,
+    onAllCards: () -> Unit,
     modifier: Modifier,
 ) {
     if (results.sections.isEmpty()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Message(stringResource(R.string.no_matches), stringResource(R.string.no_matches_help))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Message(stringResource(R.string.no_matches), stringResource(R.string.no_matches_help))
+                if (results.choice.setId != ALL_CARDS) {
+                    Button(onClick = onAllCards) { Text(stringResource(R.string.search_all)) }
+                }
+            }
         }
         return
     }

@@ -32,6 +32,7 @@
     <string name="show_one_card">Show 1 card</string>
     <string name="no_matches">No cards match</string>
     <string name="no_matches_help">Try another word, or clear the filters.</string>
+    <string name="search_all">Search all cards</string>
     <string name="load_failed">The card list couldn\'t be opened</string>
     <string name="load_failed_help">Install the app again. If that doesn\'t help, this build was made without its card list.</string>
 

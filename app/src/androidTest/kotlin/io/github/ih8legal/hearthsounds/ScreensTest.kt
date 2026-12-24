@@ -20,6 +20,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
 import org.junit.runner.RunWith
 
 /** Walks through the app with the real card list and real downloads, and takes pictures on the way. */
@@ -35,8 +37,17 @@ class ScreensTest {
             .edit(commit = true) { clear() }
     }
 
-    @get:Rule
+    @get:Rule(order = 0)
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @get:Rule(order = 1)
+    val failures =
+        object : TestWatcher() {
+            override fun failed(
+                e: Throwable,
+                description: Description,
+            ) = Phone.screenshot("failed-${description.methodName}")
+        }
 
     @After
     fun light() = Phone.shell("cmd uimode night no")
