@@ -7,15 +7,17 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          ref: fix/review-notes
-          path: app-repo
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -q UnityPy==1.25.4
-      - run: python tools/probe/one_sound.py
+      - run: time python tools/probe/app/game_sounds.py --out game-sounds.json
+      - run: python tools/probe/app/build_index.py --out index.json > /dev/null
+      - run: python tools/probe/stats.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game-sound-places
+          path: game-sounds.json
