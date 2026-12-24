@@ -25,7 +25,9 @@ Newest first, with the reason, so nobody reopens them by accident.
 
 ## Lessons
 
-- Firestone's card file has no sound links for the newest set until some weeks after release, though the sound files are already on its server.
+- Firestone's card file has no sound links for the newest set until some weeks after release, though the sound files are already on its server. `tools/game_sounds.py` fills the gap with the sounds' names from the game itself.
+- Blizzard's download server hands out the game's files one by one, so nothing needs an emulator or an installed game. The game's own file list has scrambled names, so the names have to be read from the sound files (over 2 GB, about a minute in CI, once per game version).
+- The game holds 28,209 of the 28,944 sound files the card list links to, about 1 GB. (Hearthstone 37.2.2, Dec 2026.)
 - Voice files start with `VO` and are usually in `enUS/`; the rest are in `common/`. A few are in the other folder, so try both.
 - About three in four pictures from HearthstoneJSON have flat bars around them: mostly white, sometimes gray, black or colored, and old ones can be ragged. `ArtTrim` was tuned on 780 cards. 512 px is the largest size they have.
 - Heroes and minions can share a name (Ragnaros the Firelord), so look cards up by id.
@@ -35,7 +37,7 @@ Newest first, with the reason, so nobody reopens them by accident.
 ## Build and check
 
 - `python3 -m unittest discover -s tools` checks the index maker. It needs only Python.
-- `python3 tools/build_index.py --out app/src/main/assets/index.json` makes the card list. The app won't show cards without it. CI does this on every build.
+- `python3 tools/build_index.py --out app/src/main/assets/index.json` makes the card list. The app won't show cards without it. CI does this on every build, and adds `--game-sounds` with the list from `tools/game_sounds.py`.
 - `./gradlew :app:testDebugUnitTest :app:assembleDebug` needs the Android SDK, so in most cloud sandboxes only CI can run it.
 - CI also runs the app on an emulator and prints small screenshots into that step's log as base64 JPEGs, between SHOT-BEGIN and SHOT-END lines.
 
@@ -53,4 +55,5 @@ Live status comes from `python3 .agents/relay.py status`, not this table.
 |---|---|---|
 | T01 | First build, on `feat/first-build` | |
 | T02 | Publish the index nightly and let the app fetch it | An agreed sound source |
+| T04 | Unpack the sounds from the game and host them | The owner's choice of where |
 | T03 | Release build and signing | T01, the owner's signing secrets |

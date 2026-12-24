@@ -151,5 +151,71 @@ class SetTable(unittest.TestCase):
                 self.assertGreater(row["year"], 2013, code)
 
 
+class NamedSounds(unittest.TestCase):
+    """Sounds for cards that only the game itself has so far. The names are real ones."""
+
+    def rows(self, names, is_hero=False):
+        return [(b.GROUPS[r["g"]], r["l"], r["f"]) for r in b.named_sounds(names, is_hero)]
+
+    def test_a_voiced_minion(self):
+        names = [
+            "BE_004_RajhSuConstruct_Stinger",
+            "BE_004_RajhSunConstruct_CustomSummon",
+            "VO_BE_004_Male_Anubisath_Attack_01",
+            "VO_BE_004_Male_Anubisath_Death_01",
+            "VO_BE_004_Male_Anubisath_Play_01",
+        ]
+        self.assertEqual([r[1] for r in self.rows(names)], ["Play", "Attack", "Death", "Music"])
+        self.assertEqual(self.rows(names)[0][2], ["VO_BE_004_Male_Anubisath_Play_01"])
+
+    def test_a_minion_that_only_growls(self):
+        names = ["BE_171_ PrimusOfPower_Attack", "BE_171_ PrimusOfPower_Death", "BE_171_ PrimusOfPower_Play"]
+        self.assertEqual([r[1] for r in self.rows(names)], ["Play", "Attack", "Death"])
+
+    def test_extra_lines_are_numbered(self):
+        names = [f"VO_BE_227_Female_VoidElf_Trigger_0{i}" for i in (2, 1)] + ["VO_BE_227_Female_VoidElf_Play_01"]
+        self.assertEqual([r[1] for r in self.rows(names)], ["Play", "Special line 1", "Special line 2"])
+
+    def test_spells_and_locations_show_their_effects(self):
+        self.assertEqual([r[1] for r in self.rows(["ETC_208_StranglethornForever_Music"])], ["Music"])
+        names = ["BE_780_UldirQuarantine_BloodRune", "BE_780_UldirQuarantine_Frost Rune"]
+        self.assertEqual([r[1] for r in self.rows(names)], ["Effect 1", "Effect 2"])
+
+    def test_a_hero_gets_the_usual_groups(self):
+        names = [
+            "VO_HERO_01cb_X_Demon_ERROR_PLAY_01",
+            "VO_HERO_01cb_X_Demon_ERROR_MINION_ATTACKED_01",
+            "VO_HERO_01cb_X_Demon_Attack_01",
+            "VO_HERO_01cb_X_Demon_MIRROR_GREETINGS_01",
+            "VO_HERO_01cb_X_Demon_Greetings_01",
+            "VO_HERO_01cb_X_Demon_Trigger_Starfire_01",
+        ]
+        self.assertEqual(
+            [r[:2] for r in self.rows(names, is_hero=True)],
+            [
+                ("Sounds", "Attack"),
+                ("Emotes", "Greetings"),
+                ("During a match", "Greeting the same hero"),
+                ("Error messages", "Can't play that"),
+                ("Error messages", "Minion already attacked"),
+                ("Other lines", "Trigger starfire"),
+            ],
+        )
+
+    def test_names_go_to_the_longest_card_id_that_fits(self):
+        ids = ["BE_1", "BE_12", "HERO_01", "HERO_01cb", "EX1_116"]
+        names = ["VO_BE_12_X_Play_01", "BE_1_Play", "vo_hero_01CB_Attack", "VO_BE_123_X_Play", "Barnes_Impact", "BE_12"]
+        self.assertEqual(
+            b.names_by_card(names, ids),
+            {"BE_12": ["VO_BE_12_X_Play_01"], "BE_1": ["BE_1_Play"], "HERO_01cb": ["vo_hero_01CB_Attack"]},
+        )
+
+    def test_they_only_fill_gaps(self):
+        cards = [{"id": "BE_1", "name": "A", "set": "BE"}, {"id": "BE_2", "name": "B", "set": "BE"}]
+        known = {"BE_1": {"audio2": {"BASIC_play": {"Play": main("Known")}}}}
+        index, _ = b.build(cards, known, TABLE, "2026-12-24", game_names=["BE_1_A_Play", "BE_2_B_Play"])
+        self.assertEqual([c["sounds"][0]["f"] for c in index["cards"]], [["Known"], ["BE_2_B_Play"]])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -139,9 +139,17 @@ class ScreensTest {
         shot("7-share")
     }
 
+    /** Its sounds are linked by their names in the game, not by Firestone's card file. */
+    @Test
+    fun cardFromTheNewestSet() {
+        openCard("Grafted Knight")
+        compose.waitUntilAtLeastOneExists(hasContentDescription("Share Play") and isEnabled(), WAIT_MS)
+        shot("13-newest-set")
+    }
+
     @Test
     fun cardWithoutSoundsAndItsArt() {
-        openCard("Grafted Knight")
+        openCard("Ritual of Excess")
         text("No sounds for this card yet.")
         shot("8-no-sounds")
         compose.onNodeWithTag("art").performClick()

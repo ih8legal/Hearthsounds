@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Make the small card index that the app reads.
 
-    python3 tools/build_index.py --out app/src/main/assets/index.json [--sounds firestone|none]
+    python3 tools/build_index.py --out app/src/main/assets/index.json
+        [--sounds firestone|none] [--game-sounds game-sounds.json]
 
 Cards and art come from HearthstoneJSON. Links from cards to sounds come from Firestone's
-card file for now; see the design doc for why that may change. The app never talks to
-either of them for card data, so a source can be swapped here without touching the app.
+card file for now; see the design doc for why that may change. Cards it has no sounds for
+yet get theirs from the names in the game itself, listed by game_sounds.py. The app never
+talks to any of them for card data, so a source can be swapped here without touching the app.
 """
 
 import argparse
@@ -92,7 +94,7 @@ def hero_line(name):
         if re.search(pattern, text):
             return None if label is None else (group, label)
     # Nothing known: use the words after the voice's description, or give up on a bare number.
-    tail = re.sub(r"^.*?(?:MALE|FEMALE)_[A-Z0-9]+_", "", text)
+    tail = re.sub(r"^.*?_(?:MALE|FEMALE|X)_[A-Z0-9]+_", "", text)
     words = [w for w in re.split(r"_+", tail) if w and not w.isdigit() and w not in ("VO", "EMOTE", "HERO", "X")]
     label = " ".join(words).capitalize()
     return (OTHER, label if 2 < len(label) <= 32 else "Extra line")
@@ -158,9 +160,16 @@ def card_sounds(audio, is_hero):
             where = hero_line(name)
             if where:
                 lines += [(where[0], where[1], [f]) for f in files]
-        lines.sort(key=lambda r: (r[0], LINE_ORDER.get(r[1], 99), r[1] if r[0] != OTHER else ""))
-        rows += lines
+        rows += _in_order(lines)
+    return _finish(rows)
 
+
+def _in_order(lines):
+    return sorted(lines, key=lambda r: (r[0], LINE_ORDER.get(r[1], 99), r[1] if r[0] != OTHER else ""))
+
+
+def _finish(rows):
+    """Drops repeats and numbers rows that share a name."""
     seen, unique = set(), []
     for group, label, files in rows:
         files = list(dict.fromkeys(files))
@@ -180,6 +189,46 @@ def card_sounds(audio, is_hero):
     return out
 
 
+def names_by_card(names, ids):
+    """Sorts the game's sound names by the card id they start with: {id: [names]}."""
+    by_lower = {i.lower(): i for i in ids}
+    out = {}
+    for name in names:
+        words = re.sub(r"^VO_", "", name, flags=re.I).lower().split("_")
+        for n in range(min(4, len(words) - 1), 0, -1):  # the longest id that fits
+            card = by_lower.get("_".join(words[:n]))
+            if card:
+                out.setdefault(card, []).append(name)
+                break
+    return out
+
+
+# The order these rows are shown in for cards that aren't heroes.
+NAMED_ROWS = ["Play", "Attack", "Death", "Special line", "Music"]
+
+
+def named_sounds(names, is_hero):
+    """Like card_sounds, but from nothing more than the names of a card's sounds."""
+    rows, lines, effects = [], [], []
+    for name in sorted(names):
+        text = re.sub(r"[^A-Z0-9]+", "_", name.upper())
+        basic = re.search(r"_(PLAY|ATTACK|DEATH)(?:_?\d+)?$", text)
+        if "STINGER" in text or re.search(r"_MUSIC(?:_?\d+)?$", text):
+            rows.append((SOUNDS, "Music", [name]))
+        elif basic and "_ERROR_" not in text:
+            rows.append((SOUNDS, basic.group(1).capitalize(), [name]))
+        elif is_hero:
+            if text.startswith("VO_") and hero_line(name):
+                lines.append((*hero_line(name), [name]))
+        elif text.startswith("VO_"):
+            rows.append((SOUNDS, "Special line", [name]))
+        else:
+            effects.append((SOUNDS, "Effect", [name]))
+    rows.sort(key=lambda r: NAMED_ROWS.index(r[1]))
+    # A minion's own sounds are what people look for. Spells and locations only have effects.
+    return _finish(rows + _in_order(lines) or effects)
+
+
 def clean(text):
     """Flavor text without the game's markup."""
     text = re.sub(r"<[^>]+>|\[x\]", "", text or "")
@@ -187,9 +236,11 @@ def clean(text):
     return text or None
 
 
-def build(cards, firestone, table, today, year=None):
-    """The whole index. `firestone` maps card id to its entry, or is empty for no sounds."""
+def build(cards, firestone, table, today, year=None, game_names=()):
+    """The whole index. `firestone` maps card id to its entry, or is empty for no sounds.
+    `game_names` are the names of the sounds in the game, for cards Firestone has no sounds for."""
     ids = {c["id"] for c in cards}
+    named = names_by_card(game_names, ids)
     out, counts, unknown = [], {}, []
     for c in cards:
         code = c.get("set")
@@ -214,6 +265,8 @@ def build(cards, firestone, table, today, year=None):
         if c["id"].startswith("CORE_") and c["id"][5:] in ids:
             entry["copy"] = True
         sounds = card_sounds((firestone.get(c["id"]) or {}).get("audio2"), c.get("type") == "HERO")
+        if not sounds:
+            sounds = named_sounds(named.get(c["id"], []), c.get("type") == "HERO")
         if sounds:
             entry["sounds"] = sounds
         out.append(entry)
@@ -277,12 +330,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--sounds", choices=["firestone", "none"], default="firestone")
+    parser.add_argument("--game-sounds", type=pathlib.Path, help="made by game_sounds.py")
     args = parser.parse_args()
 
     cards = fetch(CARDS_URL)
     firestone = {c["id"]: c for c in fetch(FIRESTONE_URL)} if args.sounds == "firestone" else {}
     table = json.loads(SETS_FILE.read_text())
-    index, unknown = build(cards, firestone, table, datetime.date.today().isoformat())
+    game = json.loads(args.game_sounds.read_text()) if args.game_sounds else {"names": []}
+    index, unknown = build(cards, firestone, table, datetime.date.today().isoformat(), game_names=game["names"])
 
     problems = check(index)
     if problems:
