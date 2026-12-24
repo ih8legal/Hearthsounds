@@ -18,9 +18,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q UnityPy==1.25.4
-      - run: python tools/probe/raw_links.py
-      # Names only, no sounds. Goes back to this throwaway branch for a closer look.
-      - run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          mkdir -p results && cp raw-links.json.gz results/ && git add results && git commit -qm "Results" && git push -q origin HEAD:debug/art-probe
+      - run: python tools/probe/dbf.py
