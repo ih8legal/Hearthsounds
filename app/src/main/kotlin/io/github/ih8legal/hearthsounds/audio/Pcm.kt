@@ -30,8 +30,8 @@ object PcmMixer {
             for (i in samples.indices) sum[i] += samples[i]
         }
         val loudest = sum.maxOfOrNull(::abs) ?: 0
-        val scale = if (loudest > Short.MAX_VALUE) Short.MAX_VALUE.toFloat() / loudest else 1f
-        return Pcm(ShortArray(sum.size) { (sum[it] * scale).toInt().toShort() }, channels, rate)
+        val divisor = max(loudest, Short.MAX_VALUE.toInt())
+        return Pcm(ShortArray(sum.size) { (sum[it].toLong() * Short.MAX_VALUE / divisor).toShort() }, channels, rate)
     }
 
     private fun resample(

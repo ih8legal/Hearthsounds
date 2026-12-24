@@ -15,6 +15,8 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LibraryTest {
+    private val json = Json { ignoreUnknownKeys = true }
+
     private fun card(
         name: String,
         cost: Int?,
@@ -116,7 +118,7 @@ class LibraryTest {
              "cards":[{"id":"BE_1","name":"A","set":"BE","classes":["MAGE"],"type":"SPELL","rarity":"EPIC",
                        "sounds":[{"g":0,"l":"Play","f":["VO_A","Roar"]}]}]}
             """.trimIndent()
-        val index = Json { ignoreUnknownKeys = true }.decodeFromString(CardIndex.serializer(), text)
+        val index = json.decodeFromString(CardIndex.serializer(), text)
         val card = checkNotNull(index.card("BE_1"))
         assertNull(card.cost)
         assertEquals(listOf("VO_A", "Roar"), card.sounds.single().files)
