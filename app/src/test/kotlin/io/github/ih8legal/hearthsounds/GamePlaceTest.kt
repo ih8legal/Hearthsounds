@@ -27,18 +27,18 @@ class GamePlaceTest {
         start: Int,
         vararg numbers: Int,
     ): ByteArray {
-        val place = GamePlace(GameFile("aabbcc", start.toLong()), intArrayOf(0, *numbers))
+        val place = GamePlace(GameFile("aabbcc", start.toLong()), numbers.toList())
         return place.unpack(file.copyOfRange(place.range.first.toInt(), place.range.last.toInt() + 1))
     }
 
     @Test
     fun `it asks for the sound and the marks inside it, and nothing else`() {
         val file = GameFile("aabbcc", 1000)
-        assertEquals("aa/bb/aabbcc", GamePlace(file, intArrayOf(0, 0, 100)).path)
-        assertEquals(1001L..1100L, GamePlace(file, intArrayOf(0, 0, 100)).range)
-        assertEquals(1000L + piece - 9..1000L + piece + 11, GamePlace(file, intArrayOf(0, piece - 10, 20)).range)
-        assertEquals(1000L + piece + 2..1000L + piece + 21, GamePlace(file, intArrayOf(0, piece, 20)).range)
-        val far = GamePlace(GameFile("aabbcc", 268_000_000), intArrayOf(0, 58_000_000, 100)).range
+        assertEquals("aa/bb/aabbcc", GamePlace(file, listOf(0, 100)).path)
+        assertEquals(1001L..1100L, GamePlace(file, listOf(0, 100)).range)
+        assertEquals(1000L + piece - 9..1000L + piece + 11, GamePlace(file, listOf(piece - 10, 20)).range)
+        assertEquals(1000L + piece + 2..1000L + piece + 21, GamePlace(file, listOf(piece, 20)).range)
+        val far = GamePlace(GameFile("aabbcc", 268_000_000), listOf(58_000_000, 100)).range
         assertEquals(268_000_000L + 58_000_000 + 885 + 1, far.first)
     }
 
@@ -60,7 +60,7 @@ class GamePlaceTest {
 
     @Test
     fun `a download that was cut off is refused`() {
-        val place = GamePlace(GameFile("aabbcc", 0), intArrayOf(0, 0, 100))
+        val place = GamePlace(GameFile("aabbcc", 0), listOf(0, 100))
         assertThrows(IOException::class.java) { place.unpack(ByteArray(99)) }
     }
 

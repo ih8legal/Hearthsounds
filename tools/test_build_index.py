@@ -244,15 +244,18 @@ class GameFiles(unittest.TestCase):
 
     def test_only_what_the_cards_use(self):
         game = self.build("VO_Play", "Lost", "Gone")["game"]
-        self.assertEqual(game["sounds"], {"VO_Play": [0, 100, 20]})
+        self.assertEqual(game["sounds"], "VO_Play\t0 100 20")
         self.assertEqual(game["files"], [{"key": "cc33", "start": 900}])
         self.assertEqual(game["headers"], {"7": "c2V2ZW4="})
         self.assertEqual((game["version"], game["servers"]), ("37.2.2.1", ["https://one/", "https://two/"]))
 
     def test_names_match_in_any_case(self):
         game = self.build("Roar")["game"]
-        self.assertEqual(game["sounds"], {"Roar": [0, 300, 40, 5, 60, 40, 80]})
+        self.assertEqual(game["sounds"], "Roar\t0 300 40 5 60 40 80")
         self.assertEqual(game["headers"], {})
+
+    def test_each_sound_gets_a_line(self):
+        self.assertEqual(self.build("VO_Play", "Roar")["game"]["sounds"], "Roar\t0 300 40 5 60 40 80\nVO_Play\t1 100 20")
 
     def test_a_list_that_misses_most_sounds_is_refused(self):
         self.assertIn("only 1 of 3 sounds found in the game", b.check(self.build("VO_Play", "Lost", "Gone")))

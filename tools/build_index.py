@@ -245,15 +245,17 @@ def linked_sounds(cards):
 
 
 def game_files(game, cards):
-    """Where the game keeps these cards' sounds. A place is [file, start, stored, ...]; see sound_places.py."""
+    """Where the game keeps these cards' sounds, with a line for each: its name, a tab, the file's number,
+    and its place in that file (see sound_places.py). These are plain lines and not JSON so that the app
+    can leave them alone until someone opens a card, and so opens faster."""
     places = {name: place for name, place in game["sounds"].items() if place}
     any_case = {name.lower(): place for name, place in places.items()}
-    files, headers, sounds = {}, {}, {}
+    files, headers, lines = {}, {}, []
     for name in linked_sounds(cards):
         place = places.get(name) or any_case.get(name.lower())
         if place:
             checksum, file, *rest = place
-            sounds[name] = [files.setdefault(file, len(files)), *rest]
+            lines.append(f"{name}\t{' '.join(map(str, [files.setdefault(file, len(files)), *rest]))}")
             if checksum:
                 headers[str(checksum)] = game["headers"][str(checksum)]
     return {
@@ -261,8 +263,13 @@ def game_files(game, cards):
         "servers": game["servers"],
         "files": [dict(zip(("key", "start"), game["bundles"][i])) for i in files],
         "headers": headers,
-        "sounds": sounds,
+        "sounds": "\n".join(lines),
     }
+
+
+def in_game(index):
+    """How many of the cards' sounds are in the game, and how many there are."""
+    return len(index["game"]["sounds"].splitlines()), len(linked_sounds(index["cards"]))
 
 
 def build(cards, firestone, table, now, year=None, game=None):
@@ -349,7 +356,7 @@ def check(index):
     if any(not c["name"] for c in index["cards"]):
         problems.append("a card with no name")
     if "game" in index:
-        placed, linked = len(index["game"]["sounds"]), len(linked_sounds(index["cards"]))
+        placed, linked = in_game(index)
         if placed < linked * 0.9:
             problems.append(f"only {placed} of {linked} sounds found in the game")
     return problems
@@ -387,8 +394,7 @@ def main():
     print(f"{len(index['cards'])} cards in {len(index['sets'])} sets, {with_sounds} with sounds, {rows} sounds")
     print(f"{args.out.stat().st_size / 1e6:.1f} MB")
     if game:
-        placed, linked = len(index["game"]["sounds"]), len(linked_sounds(index["cards"]))
-        print(f"{placed} of {linked} sound files are in Hearthstone {game['version']}")
+        print(f"{'%d of %d' % in_game(index)} sound files are in Hearthstone {game['version']}")
     for s in index["sets"][:8]:
         voiced = sum(1 for c in index["cards"] if c["set"] == s["id"] and c.get("sounds"))
         print(f"  {s['name']}: {s['count']} cards, {voiced} with sounds")

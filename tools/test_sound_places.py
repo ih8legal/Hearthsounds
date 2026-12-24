@@ -1,3 +1,5 @@
+import contextlib
+import io
 import struct
 import unittest
 import zlib
@@ -113,7 +115,9 @@ class Headers(unittest.TestCase):
 
     def test_only_sounds_with_a_known_header_keep_their_place(self):
         found = {"sounds": {"A": [7, 0, 10, 20], "B": [8, 0, 30, 20], "PCM": [0, 0, 50, 20], "None": None}}
-        game_sounds.add_headers(found, {7: b"seven", 9: b"nine"})
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            game_sounds.add_headers(found, {7: b"seven", 9: b"nine"})
+        self.assertIn("Unknown Vorbis header 8: 1 sounds", printed.getvalue())
         self.assertEqual(found["headers"], {"7": "c2V2ZW4="})
         self.assertEqual(found["sounds"], {"A": [7, 0, 10, 20], "B": None, "PCM": [0, 0, 50, 20], "None": None})
 

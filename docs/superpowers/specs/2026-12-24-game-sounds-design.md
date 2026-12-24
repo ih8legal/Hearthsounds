@@ -19,9 +19,9 @@ When you open a card, the app fetches that card's sounds from Blizzard's own dow
 | Problem | What happens |
 |---|---|
 | Blizzard's server has no such file, or answers with something else | The app tries Blizzard's second server, then Firestone. |
-| The network blocks Blizzard | The first sounds take a few seconds longer. For the next five minutes the app asks Firestone first. |
+| The network blocks Blizzard | The first sounds can take ten seconds longer. For the next five minutes the app asks Firestone first. |
 | A download is damaged | It can't be decoded, so it isn't kept and the next server is tried. |
-| The game was updated an hour ago | Old files usually stay on the server for a while. If not, Firestone fills in until the next list. |
+| The game was updated an hour ago | A place never points at the wrong sound, because a file's address is made from its contents. If Blizzard has removed the old file, Firestone fills in until the next list. |
 | The job can't read the new version | The last list stays published. |
 | The published list is broken | The app keeps the list it has. |
 

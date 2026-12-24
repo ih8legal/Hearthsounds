@@ -127,7 +127,7 @@ class LibraryTest {
         val text =
             """
             {"version":"37","servers":["https://one/data/","https://two/data/"],"files":[{"key":"abcdef01","start":36}],
-             "headers":{"3605052372":"BXZvcmJpcw=="},"sounds":{"VO_A":[0,100,20]}}
+             "headers":{"3605052372":"BXZvcmJpcw=="},"sounds":"VO_A\t0 100 20\nVO_B with a space\t0 200 30 5 60 40 80"}
             """.trimIndent()
         val index = index().copy(game = json.decodeFromString(GameFiles.serializer(), text))
         assertEquals(
@@ -139,6 +139,7 @@ class LibraryTest {
             ),
             index.soundSources("VO_A").map { it.url to it.place?.range },
         )
+        assertEquals(237L..266L, index.soundSources("VO_B with a space").first().place?.range)
         assertEquals(2, index.soundSources("Roar").size)
         assertEquals("\u0005vorbis", index.game?.header(3605052372)?.decodeToString())
         assertNull(index.game?.header(1))
