@@ -33,7 +33,7 @@ Newest first, with the reason, so nobody reopens them by accident.
 - `python3 -m unittest discover -s tools` checks the index maker. It needs only Python.
 - `python3 tools/build_index.py --out app/src/main/assets/index.json` makes the card list. The app won't show cards without it. CI does this on every build.
 - `./gradlew :app:testDebugUnitTest :app:assembleDebug` needs the Android SDK, so in most cloud sandboxes only CI can run it.
-- CI also runs the app on an emulator and prints screenshots into the log of the "Print screenshots" step as base64 JPEGs.
+- CI also runs the app on an emulator and prints small screenshots into that step's log as base64 JPEGs, between SHOT-BEGIN and SHOT-END lines.
 
 ## Agents
 

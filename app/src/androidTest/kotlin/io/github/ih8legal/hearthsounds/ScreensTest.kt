@@ -18,6 +18,7 @@ import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
@@ -104,9 +105,15 @@ class ScreensTest {
         openCard("Sea Giant")
         compose.waitUntilAtLeastOneExists(hasContentDescription("Share Play") and isEnabled(), WAIT_MS)
         shot("5-card")
+        val player = (compose.activity.application as App).player
         text("Play").performClick()
-        Thread.sleep(500)
-        Phone.screenshot("6-playing")
+        compose.waitUntil("the sound is a third through", WAIT_MS) { (player.playback.value?.progress ?: 0f) > 0.33f }
+        assertTrue(player.playback.value?.playing == true)
+        text("Play").performClick()
+        shot("6-paused")
+        assertTrue(player.playback.value?.playing == false)
+        text("Play").performClick()
+        compose.waitUntil("the sound ends by itself", WAIT_MS) { player.playback.value == null }
         button("Share Play").performClick()
         text("Clip with art")
         shot("7-share")

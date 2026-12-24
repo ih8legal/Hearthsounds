@@ -23,13 +23,13 @@
 
 ## Tasks
 
-- [ ] 1. Index maker and tests. `build(cards, firestone, sets) -> dict`, `card_sounds(audio2, is_hero) -> list`. Labels, layers, random variants, duplicate cards, unknown sets.
-- [ ] 2. Library logic. `CardIndex.sections(setId, query, filters): List<ClassSection>`.
-- [ ] 3. Audio core. `PcmMixer.mix(List<Pcm>): Pcm`, `Waveform.peaks(Pcm, Int): FloatArray`, `WavWriter.write(Pcm, File)`.
-- [ ] 4. Art trimming. `ArtTrim.bounds(width, height, pixel): Bounds`.
-- [ ] 5. Sound loading and playback. `SoundStore.load(CardSound): LoadedSound`, `SoundPlayer.toggle(key, LoadedSound)`.
-- [ ] 6. Screens: library, set picker, filters, card page, full-screen art, about.
-- [ ] 7. Sharing: `SoundExporter.toM4a`, `ClipMaker.make`, save to phone.
-- [ ] 8. CI: index, unit tests, APK, emulator run with screenshots.
+- [x] 1. Index maker and tests. `build(cards, firestone, sets) -> dict`, `card_sounds(audio2, is_hero) -> list`. Labels, layers, random variants, duplicate cards, unknown sets.
+- [x] 2. Library logic. `CardIndex.sections(setId, query, filters): List<ClassSection>`.
+- [x] 3. Audio core. `PcmMixer.mix(List<Pcm>): Pcm`, `Waveform.peaks(Pcm, Int): FloatArray`, `WavWriter.write(Pcm, File)`.
+- [x] 4. Art trimming. `ArtTrim.bounds(width, height, pixel): Bounds`.
+- [x] 5. Sound loading and playback. `SoundStore.load(CardSound): LoadedSound`, `SoundPlayer.toggle(key, LoadedSound)`.
+- [x] 6. Screens: library, set picker, filters, card page, full-screen art, about.
+- [x] 7. Sharing: `SoundExporter.toM4a`, `ClipMaker.make`, save to phone.
+- [x] 8. CI: index, unit tests, APK, emulator run with screenshots.
 
 Later, once the sound source is agreed: publish the index nightly, let the app fetch it, and prepare a release.

@@ -111,9 +111,17 @@ fun LibraryScreen(
         return
     }
 
+    val focus = LocalFocusManager.current
+
+    /** Opens a sheet and puts the keyboard away, so it doesn't come back when the sheet closes. */
+    fun open(which: Sheet) {
+        focus.clearFocus()
+        sheet = which
+    }
+
     Column(Modifier.fillMaxSize().imePadding()) {
-        Header(index, chosen, grid, model, onSets = { sheet = Sheet.SETS }, onAbout = onAbout)
-        FilterChips(chosen.filters) { sheet = Sheet.FILTERS }
+        Header(index, chosen, grid, model, onSets = { open(Sheet.SETS) }, onAbout = onAbout)
+        FilterChips(chosen.filters) { open(Sheet.FILTERS) }
         results?.let { Cards(index, it, grid, onCard, onAllCards = { model.chooseSet(ALL_CARDS) }, Modifier.weight(1f)) }
     }
 
