@@ -50,6 +50,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -216,7 +217,8 @@ private fun SearchField(
 ) {
     val focus = LocalFocusManager.current
     // Typing shows at once. The search itself follows a moment later on another thread.
-    var text by rememberSaveable { mutableStateOf(query) }
+    // The view model keeps the query, so this must not be saved a second time here.
+    var text by remember { mutableStateOf(query) }
     val change = { new: String ->
         text = new
         onChange(new)

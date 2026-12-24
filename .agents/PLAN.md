@@ -17,7 +17,7 @@ Newest first, with the reason, so nobody reopens them by accident.
 - Don't use the Hearthstone Wiki (wiki.gg) for anything until its host answers the owner's message.
 - Firestone's sound links are for test builds only. Nobody has given permission to release with them.
 - No Blizzard art, sounds or logos in this repo. They load at run time.
-- The app reads one index file made by `tools/build_index.py`, so a data source can change without an app update.
+- The app reads one index file made by `tools/build_index.py`, so changing a data source never touches app code. The file is inside the app for now, so people still need a new build until T02 is done.
 - Android's standard font and stock Material 3. The owner tried a decorated look and turned it down.
 - The name "Hearthsounds" is a placeholder. It lives only in `strings.xml`.
 

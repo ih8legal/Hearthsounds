@@ -104,7 +104,12 @@ fun CardScreen(
                         urls = index::soundUrls,
                         small = card.sounds.size > FEW_SOUNDS,
                         shape = rowShape(first = i == 0, last = i == sounds.lastIndex),
-                        onShare = { sharing = SharedSound(card.name, sound.label, index.artUrl(card.id), it) },
+                        onShare = {
+                            sharing =
+                                SharedSound(card.name, sound.label, index.artUrl(card.id), it) {
+                                    app.sounds.load(sound, index::soundUrls).getOrThrow()
+                                }
+                        },
                     )
                 }
             }

@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,18 +76,22 @@ fun SoundRow(
     val app = LocalContext.current.applicationContext as App
     var state by remember(key) { mutableStateOf<RowState>(RowState.Loading) }
     var attempt by remember(key) { mutableIntStateOf(0) }
-    // Set when the person taps play before the sound is here.
-    var wanted by remember(key) { mutableStateOf(false) }
+    // True when the person tapped play before the sound was here, and hasn't picked another since.
+    val waiting by app.player.waiting.collectAsStateWithLifecycle()
+    val wanted = waiting == key
+    DisposableEffect(key) { onDispose { app.player.forget(key) } }
     LaunchedEffect(key, attempt) {
         state = RowState.Loading
         app.sounds.load(sound, urls).fold(
             onSuccess = {
                 state = RowState.Ready(it)
-                if (wanted) app.player.toggle(key, it)
+                if (app.player.waiting.value == key) app.player.toggle(key, it)
             },
-            onFailure = { state = RowState.Failed },
+            onFailure = {
+                state = RowState.Failed
+                app.player.forget(key)
+            },
         )
-        wanted = false
     }
     val playback by app.player.playback.collectAsStateWithLifecycle()
     val current = playback?.takeIf { it.key == key }
@@ -94,14 +99,14 @@ fun SoundRow(
     val playing = current?.playing == true
 
     fun loadAndPlay() {
-        wanted = true
+        app.player.want(key)
         attempt++
     }
 
     fun press() {
         when (val now = state) {
             is RowState.Ready -> if (!app.player.toggle(key, now.sound)) loadAndPlay()
-            RowState.Loading -> wanted = true
+            RowState.Loading -> app.player.want(key)
             RowState.Failed -> loadAndPlay()
         }
     }

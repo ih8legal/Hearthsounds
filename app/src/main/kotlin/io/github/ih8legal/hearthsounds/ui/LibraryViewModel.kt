@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.github.ih8legal.hearthsounds.App
 import io.github.ih8legal.hearthsounds.data.ALL_CARDS
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
 sealed interface IndexState {
     data object Loading : IndexState
@@ -52,6 +54,7 @@ data class Results(
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(
     app: Application,
+    private val saved: SavedStateHandle,
 ) : AndroidViewModel(app) {
     private val settings = app.getSharedPreferences("library", Context.MODE_PRIVATE)
 
@@ -81,7 +84,13 @@ class LibraryViewModel(
             (app as App).repository.load().fold(
                 onSuccess = { index ->
                     val last = settings.getString(KEY_SET, null)?.takeIf { it == ALL_CARDS || index.set(it) != null }
-                    choiceState.value = Choice(last ?: index.sets.firstOrNull()?.id ?: ALL_CARDS)
+                    // Android can close the app in the background. The search and filters come back after that.
+                    choiceState.value =
+                        Choice(
+                            last ?: index.sets.firstOrNull()?.id ?: ALL_CARDS,
+                            saved.get<String>(KEY_QUERY).orEmpty(),
+                            saved.get<String>(KEY_FILTERS)?.let { Json.decodeFromString<Filters>(it) } ?: Filters(),
+                        )
                     indexState.value = IndexState.Ready(index)
                 },
                 onFailure = { indexState.value = IndexState.Failed },
@@ -95,10 +104,12 @@ class LibraryViewModel(
     }
 
     fun search(text: String) {
+        saved[KEY_QUERY] = text
         choiceState.value = choiceState.value?.copy(query = text)
     }
 
     fun filter(filters: Filters) {
+        saved[KEY_FILTERS] = Json.encodeToString(filters)
         choiceState.value = choiceState.value?.copy(filters = filters)
     }
 
@@ -110,5 +121,7 @@ class LibraryViewModel(
     private companion object {
         const val KEY_SET = "set"
         const val KEY_GRID = "grid"
+        const val KEY_QUERY = "query"
+        const val KEY_FILTERS = "filters"
     }
 }

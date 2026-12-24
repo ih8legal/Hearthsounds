@@ -1,5 +1,6 @@
 package io.github.ih8legal.hearthsounds.data
 
+import kotlinx.serialization.Serializable
 import java.text.Normalizer
 
 const val ALL_CARDS = "ALL"
@@ -7,6 +8,7 @@ const val ALL_CARDS = "ALL"
 /** The last mana filter covers this cost and everything above it. */
 const val TOP_COST = 10
 
+@Serializable
 data class Filters(
     val classes: Set<String> = emptySet(),
     val costs: Set<Int> = emptySet(),

@@ -15,13 +15,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 
-/** One sound of one card, with what a shared file needs to say about it. */
-data class SharedSound(
+/**
+ * One sound of one card, with what a shared file needs to say about it.
+ *
+ * @property load gives the sound again. Android may have cleared its file since [sound] was made.
+ */
+class SharedSound(
     val cardName: String,
     val soundName: String,
     val artUrl: String,
     val sound: LoadedSound,
+    val load: suspend () -> LoadedSound,
 )
 
 class Sharing(
@@ -31,19 +37,21 @@ class Sharing(
     private val folder = File(context.cacheDir, "share")
 
     suspend fun clip(shared: SharedSound): File {
+        val sound = shared.load()
         val out = newFile(shared, "mp4")
         val art = loadArt(context, shared.artUrl)
         val picture =
             withContext(Dispatchers.Default) {
-                ClipPicture.draw(art, shared.cardName, shared.soundName, shared.sound.peaks)
+                ClipPicture.draw(art, shared.cardName, shared.soundName, sound.peaks)
             }
-        exporter.toClip(shared.sound.wav, shared.sound.durationMs, picture, out)
+        exporter.toClip(sound.wav, sound.durationMs, picture, out)
         return out
     }
 
     suspend fun soundFile(shared: SharedSound): File {
+        val sound = shared.load()
         val out = newFile(shared, "m4a")
-        exporter.toM4a(shared.sound.wav, out)
+        exporter.toM4a(sound.wav, out)
         return out
     }
 
@@ -91,11 +99,13 @@ class Sharing(
         extension: String,
     ): File =
         withContext(Dispatchers.IO) {
-            folder.mkdirs()
             // Old files stay a while, because the app they were sent to may still be reading them.
+            // For the same reason every file gets a folder of its own, so none is ever replaced.
             val old = System.currentTimeMillis() - KEEP_MS
-            folder.listFiles()?.filter { it.lastModified() < old }?.forEach(File::delete)
-            File(folder, FileNames.of(shared.cardName, shared.soundName, extension)).also(File::delete)
+            folder.listFiles()?.filter { it.lastModified() < old }?.forEach(File::deleteRecursively)
+            val own = File(folder, UUID.randomUUID().toString())
+            if (!own.mkdirs()) throw IOException("Couldn't make a folder to share from")
+            File(own, FileNames.of(shared.cardName, shared.soundName, extension))
         }
 
     private fun typeOf(file: File) = if (file.extension == "mp4") "video/mp4" else "audio/mp4"

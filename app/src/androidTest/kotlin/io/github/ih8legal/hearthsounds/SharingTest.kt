@@ -27,8 +27,8 @@ class SharingTest {
         val index = index()
         val card = index.cards.first { it.name == "Ragnaros the Firelord" && it.sounds.isNotEmpty() }
         val sound = card.sounds.first { it.label == "Play" }
-        val loaded = app.sounds.load(sound, index::soundUrls).getOrThrow()
-        return SharedSound(card.name, sound.label, index.artUrl(card.id), loaded)
+        val load = suspend { app.sounds.load(sound, index::soundUrls).getOrThrow() }
+        return SharedSound(card.name, sound.label, index.artUrl(card.id), load(), load)
     }
 
     private fun tracks(file: File): Map<String, MediaFormat> {
@@ -66,6 +66,25 @@ class SharingTest {
             val file = app.sharing.soundFile(shared)
             assertEquals("Ragnaros the Firelord - Play.m4a", file.name)
             assertLasts(shared.sound, tracks(file)["audio/mp4a-latm"])
+        }
+
+    @Test
+    fun sharingAgainLeavesTheFirstFileAlone() =
+        runBlocking {
+            val shared = ragnaros()
+            val first = app.sharing.soundFile(shared)
+            val size = first.length()
+            val second = app.sharing.soundFile(shared)
+            assertEquals(first.name, second.name)
+            assertTrue(size > 0 && first.length() == size && second.length() > 0)
+        }
+
+    @Test
+    fun aSoundIsLoadedAgainIfAndroidClearedItBeforeSharing() =
+        runBlocking {
+            val shared = ragnaros()
+            assertTrue(shared.sound.wav.delete())
+            assertLasts(shared.sound, tracks(app.sharing.soundFile(shared))["audio/mp4a-latm"])
         }
 
     @Test

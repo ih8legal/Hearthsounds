@@ -46,8 +46,23 @@ class SoundPlayer(
     private val state = MutableStateFlow<Playback?>(null)
     val playback: StateFlow<Playback?> = state.asStateFlow()
 
+    private val waitingState = MutableStateFlow<String?>(null)
+
+    /** The sound the person last asked for, if it is still loading. Asking for another one replaces it. */
+    val waiting: StateFlow<String?> = waitingState.asStateFlow()
+
     private var player: MediaPlayer? = null
     private var ticker: Job? = null
+
+    /** Remembers that this sound should play once it has loaded. */
+    fun want(key: String) {
+        waitingState.value = key
+    }
+
+    /** Drops the request for this sound, if it is the one being waited for. */
+    fun forget(key: String) {
+        waitingState.compareAndSet(key, null)
+    }
 
     /**
      * Plays the sound, pauses it if it is playing, or carries on if it is paused.
@@ -59,6 +74,7 @@ class SoundPlayer(
         key: String,
         sound: LoadedSound,
     ): Boolean {
+        waitingState.value = null
         val current = state.value
         when {
             current?.key != key -> return start(key, sound)
@@ -68,7 +84,13 @@ class SoundPlayer(
         return true
     }
 
+    /** Stops, and drops any request for a sound that is still loading. */
     fun stop() {
+        waitingState.value = null
+        end()
+    }
+
+    private fun end() {
         ticker?.cancel()
         player?.release()
         player = null
@@ -80,14 +102,14 @@ class SoundPlayer(
         key: String,
         sound: LoadedSound,
     ): Boolean {
-        stop()
+        end()
         val next = MediaPlayer()
         try {
             next.setAudioAttributes(attributes)
             next.setDataSource(sound.wav.path)
-            next.setOnCompletionListener { stop() }
+            next.setOnCompletionListener { end() }
             next.setOnErrorListener { _, _, _ ->
-                stop()
+                end()
                 true
             }
             next.prepare()
@@ -96,14 +118,15 @@ class SoundPlayer(
             return false
         }
         player = next
-        state.value = Playback(key, 0f, playing = true)
+        state.value = Playback(key, 0f, playing = false)
         resume()
         return true
     }
 
+    /** Stays paused if Android says no, for example during a call. */
     private fun resume() {
         val player = player ?: return
-        audio.requestAudioFocus(focus)
+        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return
         player.start()
         state.value = state.value?.copy(playing = true)
         ticker?.cancel()
