@@ -1,5 +1,6 @@
 package io.github.ih8legal.hearthsounds.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import coil3.compose.AsyncImage
 import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.art.artRequest
@@ -38,6 +41,7 @@ fun ArtScreen(
     cardName: String,
     onBack: () -> Unit,
 ) {
+    LightButtonsWhileShown()
     var zoom by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
 
@@ -83,5 +87,17 @@ fun ArtScreen(
             onBack,
             Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp),
         )
+    }
+}
+
+/** The background is black here, so the phone's navigation buttons have to be light. */
+@Composable
+private fun LightButtonsWhileShown() {
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window) {
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        val before = bars.isAppearanceLightNavigationBars
+        bars.isAppearanceLightNavigationBars = false
+        onDispose { bars.isAppearanceLightNavigationBars = before }
     }
 }

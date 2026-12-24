@@ -13,6 +13,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // The status bar always sits on the dark red header or on art.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
+        // AppRoot draws its own shade behind the navigation buttons, in the app's colors.
+        window.isNavigationBarContrastEnforced = false
         super.onCreate(savedInstanceState)
         setContent { AppTheme { AppRoot() } }
     }

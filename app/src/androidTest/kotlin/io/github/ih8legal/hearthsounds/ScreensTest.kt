@@ -10,7 +10,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -74,17 +73,12 @@ class ScreensTest {
         Phone.screenshot(name)
     }
 
-    /** @param last heroes often share a name with a neutral minion, which comes after them */
-    private fun openCard(
-        name: String,
-        last: Boolean = false,
-    ) {
+    private fun openCard(name: String) {
         button("change set").performClick()
         text("All cards").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement(name)
         compose.waitUntilAtLeastOneExists(hasText(name) and !hasSetTextAction(), WAIT_MS)
-        val found = compose.onAllNodes(hasText(name) and !hasSetTextAction())
-        (if (last) found.onLast() else found.onFirst()).performClick()
+        compose.onAllNodes(hasText(name) and !hasSetTextAction()).onFirst().performClick()
         button("Back")
     }
 
@@ -107,7 +101,7 @@ class ScreensTest {
 
     @Test
     fun cardWithSounds() {
-        openCard("Ragnaros the Firelord", last = true)
+        openCard("Sea Giant")
         compose.waitUntilAtLeastOneExists(hasContentDescription("Share Play") and isEnabled(), WAIT_MS)
         shot("5-card")
         text("Play").performClick()
@@ -139,7 +133,7 @@ class ScreensTest {
     @Test
     fun dark() {
         Phone.shell("cmd uimode night yes")
-        openCard("Ragnaros the Firelord", last = true)
+        openCard("Sea Giant")
         compose.waitUntilAtLeastOneExists(hasContentDescription("Share Play") and isEnabled(), WAIT_MS)
         shot("11-dark-card")
         button("Back").performClick()

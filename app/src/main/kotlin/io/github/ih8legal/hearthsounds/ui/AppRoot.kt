@@ -3,16 +3,25 @@ package io.github.ih8legal.hearthsounds.ui
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
@@ -67,5 +76,21 @@ fun AppRoot() {
             }
             composable("about") { AboutScreen(index?.built, onBack = { nav.popBackStack() }) }
         }
+        val screen by nav.currentBackStackEntryAsState()
+        if (screen?.destination?.route != "art/{id}") ButtonShade()
+    }
+}
+
+/** Keeps the back, home and recents buttons readable. Phones that use gestures have none, so it isn't drawn there. */
+@Composable
+private fun ButtonShade() {
+    val height = WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(height)
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.9f)),
+        )
     }
 }
