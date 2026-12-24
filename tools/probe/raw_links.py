@@ -26,7 +26,7 @@ def defs(job):
     objects,inside=container(load(job[0]));out={}
     for g in job[1]:
         p=inside.get(g)
-        if p is None: out[g]=None;continue
+        if not p or p not in objects: out[g]=None;continue
         for o in parts(objects,p):
             if o.type.name=='MonoBehaviour':
                 t=o.read_typetree()
@@ -40,10 +40,11 @@ def sounds(job):
     objects,inside=container(load(job[0]));out={}
     for g in job[1]:
         p=inside.get(g)
-        if p is None: out[g]=None;continue
+        if not p or p not in objects: out[g]=None;continue
         found=[];script=[];extra=None;name=objects[p].read_typetree()['m_Name'];todo=[(p,0)]
         while todo:
             go,depth=todo.pop(0)
+            if go not in objects: continue
             for o in parts(objects,go):
                 if o.type.name=='MonoBehaviour':
                     t=o.read_typetree()
