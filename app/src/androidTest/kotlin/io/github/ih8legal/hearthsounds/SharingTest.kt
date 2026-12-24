@@ -29,7 +29,7 @@ class SharingTest {
         val index = index()
         val card = index.cards.first { it.name == "Ragnaros the Firelord" && it.sounds.isNotEmpty() }
         val sound = card.sounds.first { it.label == "Play" }
-        val load = suspend { app.sounds.load(sound, index::soundUrls).getOrThrow() }
+        val load = suspend { app.sounds.load(sound, index).getOrThrow() }
         return SharedSound(card.name, sound.label, index.artUrl(card.id), load(), load)
     }
 

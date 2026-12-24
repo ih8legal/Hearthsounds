@@ -101,13 +101,13 @@ fun CardScreen(
                     SoundRow(
                         key = "${card.id} $group $i",
                         sound = sound,
-                        urls = index::soundUrls,
+                        index = index,
                         small = card.sounds.size > FEW_SOUNDS,
                         shape = rowShape(first = i == 0, last = i == sounds.lastIndex),
                         onShare = {
                             sharing =
                                 SharedSound(card.name, sound.label, index.artUrl(card.id), it) {
-                                    app.sounds.load(sound, index::soundUrls).getOrThrow()
+                                    app.sounds.load(sound, index).getOrThrow()
                                 }
                         },
                     )

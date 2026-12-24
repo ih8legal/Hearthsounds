@@ -5,6 +5,7 @@ import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.CardSet
 import io.github.ih8legal.hearthsounds.data.Filters
+import io.github.ih8legal.hearthsounds.data.GameFiles
 import io.github.ih8legal.hearthsounds.data.Names
 import io.github.ih8legal.hearthsounds.data.SetGroup
 import io.github.ih8legal.hearthsounds.data.matching
@@ -111,8 +112,36 @@ class LibraryTest {
     @Test
     fun `voice files are looked for in the voice folder first, others in the effects folder`() {
         val index = index()
-        assertEquals(listOf("https://voice/VO_A.ogg", "https://effects/VO_A.ogg"), index.soundUrls("VO_A"))
-        assertEquals(listOf("https://effects/Roar.ogg", "https://voice/Roar.ogg"), index.soundUrls("Roar"))
+        assertEquals(
+            listOf("https://voice/VO_A.ogg", "https://effects/VO_A.ogg"),
+            index.soundSources("VO_A").map { it.url },
+        )
+        assertEquals(
+            listOf("https://effects/Roar.ogg", "https://voice/Roar.ogg"),
+            index.soundSources("Roar").map { it.url },
+        )
+    }
+
+    @Test
+    fun `the game's own files come before the copies, on every server`() {
+        val text =
+            """
+            {"version":"37","servers":["https://one/data/","https://two/data/"],"files":[{"key":"abcdef01","start":36}],
+             "headers":{"3605052372":"BXZvcmJpcw=="},"sounds":{"VO_A":[0,100,20]}}
+            """.trimIndent()
+        val index = index().copy(game = json.decodeFromString(GameFiles.serializer(), text))
+        assertEquals(
+            listOf(
+                "https://one/data/ab/cd/abcdef01" to 137L..156L,
+                "https://two/data/ab/cd/abcdef01" to 137L..156L,
+                "https://voice/VO_A.ogg" to null,
+                "https://effects/VO_A.ogg" to null,
+            ),
+            index.soundSources("VO_A").map { it.url to it.place?.range },
+        )
+        assertEquals(2, index.soundSources("Roar").size)
+        assertEquals("\u0005vorbis", index.game?.header(3605052372)?.decodeToString())
+        assertNull(index.game?.header(1))
     }
 
     @Test

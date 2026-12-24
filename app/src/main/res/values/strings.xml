@@ -63,6 +63,6 @@
     <string name="saved_to_phone">Saved in Music/%1$s</string>
 
     <string name="about_unofficial">A free fan app. It isn\'t affiliated with or endorsed by Blizzard Entertainment. Hearthstone, its card art and its sounds belong to Blizzard Entertainment, Inc.</string>
-    <string name="about_sources">Card details and art come from HearthstoneJSON. Sounds come from Firestone.</string>
+    <string name="about_sources">Card details and art come from HearthstoneJSON. Sounds come from the game\'s own files on Blizzard\'s server, or from Firestone if that fails.</string>
     <string name="about_version">Version %1$s, cards from %2$s</string>
 </resources>

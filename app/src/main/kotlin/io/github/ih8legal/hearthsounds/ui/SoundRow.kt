@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ih8legal.hearthsounds.App
 import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.audio.LoadedSound
+import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.CardSound
 import java.util.Locale
 
@@ -68,7 +69,7 @@ fun seconds(ms: Long): String = String.format(Locale.getDefault(), "%.1f", ms / 
 fun SoundRow(
     key: String,
     sound: CardSound,
-    urls: (String) -> List<String>,
+    index: CardIndex,
     small: Boolean,
     shape: Shape,
     onShare: (LoadedSound) -> Unit,
@@ -82,7 +83,7 @@ fun SoundRow(
     DisposableEffect(key) { onDispose { app.player.forget(key) } }
     LaunchedEffect(key, attempt) {
         state = RowState.Loading
-        app.sounds.load(sound, urls).fold(
+        app.sounds.load(sound, index).fold(
             onSuccess = {
                 val plays = app.player.waiting.value != key || app.player.toggle(key, it)
                 state = if (plays) RowState.Ready(it) else RowState.Failed
