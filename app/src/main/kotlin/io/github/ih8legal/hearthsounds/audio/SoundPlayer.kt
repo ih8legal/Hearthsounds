@@ -49,17 +49,23 @@ class SoundPlayer(
     private var player: MediaPlayer? = null
     private var ticker: Job? = null
 
-    /** Plays the sound, pauses it if it is playing, or carries on if it is paused. */
+    /**
+     * Plays the sound, pauses it if it is playing, or carries on if it is paused.
+     *
+     * @return false if the sound's file is gone, because Android or [SoundStore] cleared it to free
+     * space. Loading the sound again makes a new one.
+     */
     fun toggle(
         key: String,
         sound: LoadedSound,
-    ) {
+    ): Boolean {
         val current = state.value
         when {
-            current?.key != key -> start(key, sound)
+            current?.key != key -> return start(key, sound)
             current.playing -> pause()
             else -> resume()
         }
+        return true
     }
 
     fun stop() {
@@ -73,7 +79,7 @@ class SoundPlayer(
     private fun start(
         key: String,
         sound: LoadedSound,
-    ) {
+    ): Boolean {
         stop()
         val next = MediaPlayer()
         try {
@@ -86,13 +92,13 @@ class SoundPlayer(
             }
             next.prepare()
         } catch (_: IOException) {
-            // Android cleared the file to free space. Opening the card again makes a new one.
             next.release()
-            return
+            return false
         }
         player = next
         state.value = Playback(key, 0f, playing = true)
         resume()
+        return true
     }
 
     private fun resume() {

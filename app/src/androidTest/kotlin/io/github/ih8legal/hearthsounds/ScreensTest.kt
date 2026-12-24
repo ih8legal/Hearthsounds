@@ -18,12 +18,14 @@ import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import org.junit.runner.RunWith
+import java.io.File
 
 /** Walks through the app with the real card list and real downloads, and takes pictures on the way. */
 @OptIn(ExperimentalTestApi::class)
@@ -83,6 +85,32 @@ class ScreensTest {
         button("Back")
     }
 
+    /**
+     * Taps the phone's screen itself. Compose's own clicks first wait for the screen to stop
+     * changing, which is only once the sound has ended.
+     */
+    private fun playPauseAndFinish() {
+        val player = (compose.activity.application as App).player
+        val row = text("Play").fetchSemanticsNode().boundsInWindow.center
+        val tap = { Phone.shell("input tap ${row.x.toInt()} ${row.y.toInt()}") }
+        tap()
+        compose.waitUntil("the sound is a third through", WAIT_MS) { (player.playback.value?.progress ?: 0f) > 0.33f }
+        Phone.screenshot("6-playing")
+        tap()
+        compose.waitUntil("the sound is paused", WAIT_MS) { player.playback.value?.playing == false }
+        val paused = player.playback.value
+        Thread.sleep(1_000)
+        assertEquals(paused, player.playback.value)
+        tap()
+        compose.waitUntil("the sound ends by itself", WAIT_MS) { player.playback.value == null }
+
+        // Android may clear the cache at any time. Tapping play then has to load the sound again.
+        assertTrue(File(compose.activity.cacheDir, "decoded").deleteRecursively())
+        tap()
+        compose.waitUntil("the sound loads again and plays", WAIT_MS) { player.playback.value?.playing == true }
+        compose.waitUntil("the sound ends again", WAIT_MS) { player.playback.value == null }
+    }
+
     @Test
     fun library() {
         button("change set")
@@ -105,15 +133,7 @@ class ScreensTest {
         openCard("Sea Giant")
         compose.waitUntilAtLeastOneExists(hasContentDescription("Share Play") and isEnabled(), WAIT_MS)
         shot("5-card")
-        val player = (compose.activity.application as App).player
-        text("Play").performClick()
-        compose.waitUntil("the sound is a third through", WAIT_MS) { (player.playback.value?.progress ?: 0f) > 0.33f }
-        assertTrue(player.playback.value?.playing == true)
-        text("Play").performClick()
-        shot("6-paused")
-        assertTrue(player.playback.value?.playing == false)
-        text("Play").performClick()
-        compose.waitUntil("the sound ends by itself", WAIT_MS) { player.playback.value == null }
+        playPauseAndFinish()
         button("Share Play").performClick()
         text("Clip with art")
         shot("7-share")

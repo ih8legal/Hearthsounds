@@ -93,14 +93,16 @@ fun SoundRow(
     val ready = (state as? RowState.Ready)?.sound
     val playing = current?.playing == true
 
+    fun loadAndPlay() {
+        wanted = true
+        attempt++
+    }
+
     fun press() {
         when (val now = state) {
-            is RowState.Ready -> app.player.toggle(key, now.sound)
+            is RowState.Ready -> if (!app.player.toggle(key, now.sound)) loadAndPlay()
             RowState.Loading -> wanted = true
-            RowState.Failed -> {
-                wanted = true
-                attempt++
-            }
+            RowState.Failed -> loadAndPlay()
         }
     }
     val playLabel = stringResource(if (playing) R.string.pause_sound else R.string.play_sound, sound.label)

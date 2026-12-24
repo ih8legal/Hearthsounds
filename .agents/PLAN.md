@@ -21,12 +21,16 @@ Newest first, with the reason, so nobody reopens them by accident.
 - Android's standard font and stock Material 3. The owner tried a decorated look and turned it down.
 - The name "Hearthsounds" is a placeholder. It lives only in `strings.xml`.
 
+- The `android-app-build` skill describes a log viewer that isn't copied here. It is GPL-3.0 code and this app doesn't need it.
+
 ## Lessons
 
 - Firestone's card file has no sound links for the newest set until some weeks after release, though the sound files are already on its server.
 - Voice files start with `VO` and are usually in `enUS/`; the rest are in `common/`. A few are in the other folder, so try both.
 - About three in four pictures from HearthstoneJSON have flat bars around them: mostly white, sometimes gray, black or colored, and old ones can be ragged. `ArtTrim` was tuned on 780 cards. 512 px is the largest size they have.
 - Heroes and minions can share a name (Ragnaros the Firelord), so look cards up by id.
+
+- Compose's test clicks wait until the screen stops changing. While a sound plays that is only at its end, so tests tap with `input tap`.
 
 ## Build and check
 
