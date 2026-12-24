@@ -27,6 +27,8 @@ A script turns public card data into one small index file, and the app reads onl
 | Which sounds belong to a card | Firestone's card file | Good for older sets. Missing for 132 of the 135 cards in the newest set. |
 | Sound files | Firestone's file server | Works, but no stated terms. Test builds only until someone gives permission. |
 
+Since December 24 the sound files come from the game itself: see `2026-12-24-game-sounds-design.md`.
+
 The owner has asked wiki.gg, which hosts the Hearthstone Wiki, whether the app may load its sound files. If they agree, the wiki replaces Firestone, because it covers the newest set. Nothing may use the wiki until they answer.
 
 ## Not in version 1
