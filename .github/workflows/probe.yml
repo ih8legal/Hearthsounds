@@ -7,12 +7,17 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/first-build
+          path: app-repo
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -q UnityPy==1.25.4
-      - run: python3 tools/build_index.py --out index.json > /dev/null
-      - run: python3 tools/probe/manifest.py
+      - run: time python app-repo/tools/game_sounds.py --out game-sounds.json
+      - run: python app-repo/tools/build_index.py --out old.json && python app-repo/tools/build_index.py --out new.json --game-sounds game-sounds.json
+      - run: python tools/probe/links.py
