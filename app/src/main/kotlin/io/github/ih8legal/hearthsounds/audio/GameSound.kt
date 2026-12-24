@@ -34,7 +34,7 @@ class GameSound(
         if (bank.getInt(8) != 1 || headersSize < 8 || dataAt < headersAt || dataSize < 0 || dataSize > bytes.size - dataAt) {
             throw IOException("Not one whole sound")
         }
-        data = bank.duplicate().position(dataAt).limit(dataAt + dataSize).slice()
+        data = ByteBuffer.wrap(bytes, dataAt, dataSize).slice()
 
         val facts = bank.getLong(headersAt)
         var rate = RATES.getOrNull((facts shr 1 and 0xF).toInt() - 1)

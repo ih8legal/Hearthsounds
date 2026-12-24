@@ -67,8 +67,9 @@ class GameSoundsTest {
     }
 
     private fun samples(sound: LoadedSound): ShortArray {
-        val data = ByteBuffer.wrap(sound.wav.readBytes()).order(ByteOrder.LITTLE_ENDIAN).position(WAV_HEADER)
-        return data.slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().let { s -> ShortArray(s.remaining()).also { s.get(it) } }
+        val wav = sound.wav.readBytes()
+        val data = ByteBuffer.wrap(wav, WAV_HEADER, wav.size - WAV_HEADER).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        return ShortArray(data.remaining()).also { data.get(it) }
     }
 
     /** 1 for the same sound at any volume, about 0 for unrelated ones. */
