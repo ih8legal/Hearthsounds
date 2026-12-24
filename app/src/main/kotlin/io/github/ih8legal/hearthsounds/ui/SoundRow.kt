@@ -93,7 +93,7 @@ fun SoundRow(
     val ready = (state as? RowState.Ready)?.sound
     val playing = current?.playing == true
 
-    val press = {
+    fun press() {
         when (val now = state) {
             is RowState.Ready -> app.player.toggle(key, now.sound)
             RowState.Loading -> wanted = true
@@ -112,7 +112,7 @@ fun SoundRow(
     ) {
         Row(
             Modifier
-                .clickable(onClickLabel = playLabel, role = Role.Button, onClick = press)
+                .clickable(onClickLabel = playLabel, role = Role.Button, onClick = ::press)
                 .fillMaxWidth()
                 .heightIn(min = if (small) 60.dp else 90.dp)
                 .padding(start = if (small) 8.dp else 12.dp, end = 6.dp),
