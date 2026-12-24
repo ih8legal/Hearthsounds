@@ -1,0 +1,42 @@
+# Hearthsounds design
+
+Approved by the owner on December 23, 2026. Mockups and the original write-up are in the owner's Claude account.
+
+## What it is
+
+A free, unofficial Android app for Hearthstone players. Art comes first: browse a set's card art, open a card to see it large and hear its sounds, and send a sound to a friend.
+
+## Rules
+
+- Native Material 3, Android's standard font, light and dark. Colors come from Blizzard's card library: deep red, parchment, gold, mana blue. Don't copy Blizzard's own buttons, frames, lettering or logo.
+- Library: one set at a time, grouped by class, lowest mana first. Large art or compact list. Filters: class, mana, type, rarity. "All cards" searches everything.
+- Sounds appear only on a card's own page, never in the library.
+- Each sound has a waveform drawn from the real audio, a play button and a share button. Starting one sound stops the last.
+- Sharing hands a file to Android's share menu: a square MP4 clip with the art, or an M4A sound file. "Save to phone" puts the M4A in Music.
+- Tapping a card's art opens it full screen with zoom.
+- Free, no ads, no accounts. The app says it is unofficial and credits Blizzard and its data sources.
+
+## Data
+
+A script turns public card data into one small index file, and the app reads only that file.
+
+| Piece | Source | State on December 23, 2026 |
+|---|---|---|
+| Cards | HearthstoneJSON | 8,342 collectible cards. Free to use. |
+| Art | HearthstoneJSON | 512 px. Newer cards have white bars at the sides, which the app trims. |
+| Which sounds belong to a card | Firestone's card file | Good for older sets. Missing for 132 of the 135 cards in the newest set. |
+| Sound files | Firestone's file server | Works, but no stated terms. Test builds only until someone gives permission. |
+
+The owner has asked wiki.gg, which hosts the Hearthstone Wiki, whether the app may load its sound files. If they agree, the wiki replaces Firestone, because it covers the newest set. Nothing may use the wiki until they answer.
+
+## Not in version 1
+
+Battlegrounds, tokens, other languages, favorites, accounts, in-app messages, iPhone.
+
+## Approaches
+
+| Approach | Good | Bad |
+|---|---|---|
+| Small index made by a script (chosen) | Small download, and a source can be swapped without touching the app | One more thing to maintain |
+| App reads the source directly | Least to build | 43 MB file, and any change breaks installed copies |
+| Extract sounds from the game | No outside source | Needs a game install and hosting Blizzard's audio |

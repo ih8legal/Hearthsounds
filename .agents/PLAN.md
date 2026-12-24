@@ -1,0 +1,51 @@
+# Plan
+
+Manager: Claude
+
+## Goal
+
+A free, unofficial Android app for browsing Hearthstone card art, hearing each card's sounds and sharing them. Design: `docs/superpowers/specs/2026-12-23-hearthsounds-design.md`. First build: `docs/superpowers/plans/2026-12-23-first-build.md`.
+
+## Out of scope
+
+Battlegrounds, tokens, other languages, favorites, accounts, in-app messages, iPhone.
+
+## Decisions
+
+Newest first, with the reason, so nobody reopens them by accident.
+
+- Don't use the Hearthstone Wiki (wiki.gg) for anything until its host answers the owner's message.
+- Firestone's sound links are for test builds only. Nobody has given permission to release with them.
+- No Blizzard art, sounds or logos in this repo. They load at run time.
+- The app reads one index file made by `tools/build_index.py`, so a data source can change without an app update.
+- Android's standard font and stock Material 3. The owner tried a decorated look and turned it down.
+- The name "Hearthsounds" is a placeholder. It lives only in `strings.xml`.
+
+## Lessons
+
+- Firestone's card file has no sound links for the newest set until some weeks after release, though the sound files are already on its server.
+- Voice files start with `VO` and are usually in `enUS/`; the rest are in `common/`. A few are in the other folder, so try both.
+- Newer art from HearthstoneJSON has white bars at the left and right.
+
+## Build and check
+
+- `python3 -m unittest discover -s tools` checks the index maker. It needs only Python.
+- `python3 tools/build_index.py --out app/src/main/assets/index.json` makes the card list. The app won't show cards without it. CI does this on every build.
+- `./gradlew :app:testDebugUnitTest :app:assembleDebug` needs the Android SDK, so in most cloud sandboxes only CI can run it.
+- CI also runs the app on an emulator and prints screenshots into the log of the "Print screenshots" step as base64 JPEGs.
+
+## Agents
+
+| Agent | Smoke test passed | Notes (limits, reset time) |
+|---|---|---|
+| Claude | yes | Manager |
+
+## Tasks
+
+Live status comes from `python3 .agents/relay.py status`, not this table.
+
+| ID | Task | Depends on |
+|---|---|---|
+| T01 | First build, on `feat/first-build` | |
+| T02 | Publish the index nightly and let the app fetch it | An agreed sound source |
+| T03 | Release build and signing | T01, the owner's signing secrets |

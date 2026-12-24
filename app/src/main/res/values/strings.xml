@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hearthsounds</string>
+
+    <string name="all_cards">All cards</string>
+    <string name="search_cards">Search %1$d cards</string>
+    <string name="clear_search">Clear search</string>
+    <string name="change_set">%1$s, change set</string>
+    <string name="show_list">Switch to list view</string>
+    <string name="show_grid">Switch to card view</string>
+    <string name="about">About</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="costs_mana">Costs %1$d mana</string>
+
+    <string name="choose_a_set">Choose a set</string>
+    <string name="standard">Standard</string>
+    <string name="wild">Wild</string>
+    <string name="heroes">Heroes</string>
+    <string name="set_info">%1$d, %2$d cards</string>
+    <string name="cards_count">%1$d cards</string>
+    <string name="selected">Selected</string>
+
+    <string name="filters">Filters</string>
+    <string name="clear_all">Clear all</string>
+    <string name="filter_class">Class</string>
+    <string name="filter_mana">Mana</string>
+    <string name="filter_mana_cost">Mana cost</string>
+    <string name="filter_type">Type</string>
+    <string name="filter_rarity">Rarity</string>
+    <string name="show_cards">Show %1$d cards</string>
+    <string name="show_one_card">Show 1 card</string>
+    <string name="no_matches">No cards match</string>
+    <string name="no_matches_help">Try another word, or clear the filters.</string>
+    <string name="load_failed">The card list couldn\'t be opened</string>
+    <string name="load_failed_help">Install the app again. If that doesn\'t help, this build was made without its card list.</string>
+
+    <string name="view_art">View art full screen</string>
+    <string name="about_this_card">About this card</string>
+    <string name="card_class">Class</string>
+    <string name="card_type">Type</string>
+    <string name="card_rarity">Rarity</string>
+    <string name="card_set">Set</string>
+    <string name="card_artist">Artist</string>
+    <string name="type_and_mana">%1$s, %2$d mana</string>
+    <string name="sounds">Sounds</string>
+    <string name="no_sounds">No sounds for this card yet.</string>
+    <string name="play_sound">Play %1$s</string>
+    <string name="pause_sound">Pause %1$s</string>
+    <string name="share_sound">Share %1$s</string>
+    <string name="sound_failed">Couldn\'t load. Tap to try again.</string>
+
+    <string name="share_card">Share %1$s</string>
+    <string name="share_info">%1$s, %2$s seconds</string>
+    <string name="clip_with_art">Clip with art</string>
+    <string name="clip_help">A short video that plays in the chat</string>
+    <string name="sound_file">Sound file</string>
+    <string name="sound_help">Just the audio, to keep or use as a ringtone</string>
+    <string name="save_to_phone">Save to phone</string>
+    <string name="making_file">Getting it ready…</string>
+    <string name="share_failed">That didn\'t work. Check your connection and try again.</string>
+    <string name="saved_to_phone">Saved in Music/%1$s</string>
+
+    <string name="about_unofficial">A free fan app. It isn\'t affiliated with or endorsed by Blizzard Entertainment. Hearthstone, its card art and its sounds belong to Blizzard Entertainment, Inc.</string>
+    <string name="about_sources">Card details and art come from HearthstoneJSON. Sounds come from Firestone.</string>
+    <string name="about_version">Version %1$s, cards from %2$s</string>
+</resources>

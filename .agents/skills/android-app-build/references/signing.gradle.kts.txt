@@ -1,0 +1,27 @@
+// app/build.gradle.kts: sign with the shared key when CI (or the developer) provides it.
+// With nothing provided, builds fall back to the default debug key, so a fresh clone still builds.
+//
+// Env vars: KEYSTORE_PATH, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
+val keystorePath: String? = providers.environmentVariable("KEYSTORE_PATH").orNull
+
+android {
+    signingConfigs {
+        if (keystorePath != null) {
+            create("shared") {
+                storeFile = file(keystorePath)
+                storePassword = providers.environmentVariable("KEYSTORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("KEY_PASSWORD").get()
+            }
+        }
+    }
+    buildTypes {
+        // Debug and release both use the shared key, so any build installs over any other.
+        debug {
+            if (keystorePath != null) signingConfig = signingConfigs.getByName("shared")
+        }
+        release {
+            if (keystorePath != null) signingConfig = signingConfigs.getByName("shared")
+        }
+    }
+}
