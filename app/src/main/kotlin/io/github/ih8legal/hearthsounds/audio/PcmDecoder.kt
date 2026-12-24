@@ -24,7 +24,9 @@ object PcmDecoder {
     ): Pcm =
         try {
             val bytes = file.readBytes()
-            if (GameSound.isOne(bytes)) decode(GameSound(bytes), header) else decodeFile(file)
+            val pcm = if (GameSound.isOne(bytes)) decode(GameSound(bytes), header) else decodeFile(file)
+            if (pcm.samples.isEmpty()) throw IOException("The sound is empty")
+            pcm
         } catch (e: RuntimeException) {
             // This is how Android's decoders report a damaged sound.
             throw IOException("Can't read ${file.name}", e)
@@ -138,7 +140,6 @@ object PcmDecoder {
                 val shorts = bytes.asShortBuffer()
                 ShortArray(shorts.remaining()).also(shorts::get)
             }
-        if (samples.isEmpty()) throw IOException("The sound is empty")
         return Pcm(samples, channels, rate)
     }
 }

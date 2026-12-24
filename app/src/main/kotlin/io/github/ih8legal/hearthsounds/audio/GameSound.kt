@@ -28,13 +28,12 @@ class GameSound(
         val bank = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         if (bytes.size < SHORT_START) throw IOException("The sound bank is cut off")
         val headersAt = if (bank.getInt(4) == 0) LONG_START else SHORT_START
-        val headersSize = bank.getInt(12)
-        val dataAt = headersAt + headersSize + bank.getInt(16)
-        val dataSize = bank.getInt(20)
-        if (bank.getInt(8) != 1 || headersSize < 8 || dataAt < headersAt || dataSize < 0 || dataSize > bytes.size - dataAt) {
+        val sizes = listOf(12, 16, 20).map(bank::getInt) // of the headers, the names and the sound
+        if (bank.getInt(8) != 1 || sizes[0] < 8 || sizes.any { it !in 0..bytes.size } || headersAt + sizes.sum() > bytes.size) {
             throw IOException("Not one whole sound")
         }
-        data = ByteBuffer.wrap(bytes, dataAt, dataSize).slice()
+        val dataAt = headersAt + sizes[0] + sizes[1]
+        data = ByteBuffer.wrap(bytes, dataAt, sizes[2]).slice()
 
         val facts = bank.getLong(headersAt)
         var rate = RATES.getOrNull((facts shr 1 and 0xF).toInt() - 1)
@@ -48,9 +47,10 @@ class GameSound(
             val about = bank.getInt(at)
             val size = about shr 1 and 0xFFFFFF
             if (size > dataAt - at - 4) throw IOException("The sound bank is damaged")
+            val value = if (size < 4) null else bank.getInt(at + 4)
             when (about ushr 25) {
-                ABOUT_RATE -> rate = bank.getInt(at + 4)
-                ABOUT_VORBIS -> checksum = bank.getInt(at + 4).toLong() and 0xFFFFFFFFL
+                ABOUT_RATE -> rate = value
+                ABOUT_VORBIS -> checksum = value?.toLong()?.and(0xFFFFFFFFL)
             }
             more = about and 1 == 1
             at += 4 + size
@@ -97,7 +97,7 @@ class GameSound(
     /** The samples of a sound that isn't packed. */
     fun plain(): ShortArray {
         val from = data.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-        return ShortArray(minOf(from.remaining(), frames * channels)).also { from.get(it) }
+        return ShortArray(minOf(from.remaining().toLong(), frames.toLong() * channels).toInt()).also { from.get(it) }
     }
 
     companion object {
