@@ -1,0 +1,114 @@
+package io.github.ih8legal.hearthsounds.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.core.content.edit
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.ih8legal.hearthsounds.App
+import io.github.ih8legal.hearthsounds.data.ALL_CARDS
+import io.github.ih8legal.hearthsounds.data.CardIndex
+import io.github.ih8legal.hearthsounds.data.ClassSection
+import io.github.ih8legal.hearthsounds.data.Filters
+import io.github.ih8legal.hearthsounds.data.matching
+import io.github.ih8legal.hearthsounds.data.sections
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+sealed interface IndexState {
+    data object Loading : IndexState
+
+    data object Failed : IndexState
+
+    data class Ready(
+        val index: CardIndex,
+    ) : IndexState
+}
+
+/** What the person asked to see. */
+data class Choice(
+    val setId: String,
+    val query: String = "",
+    val filters: Filters = Filters(),
+)
+
+/** The cards for a [choice], which stays with them so the screen knows when they changed. */
+data class Results(
+    val choice: Choice,
+    val sections: List<ClassSection>,
+    val count: Int,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LibraryViewModel(
+    app: Application,
+) : AndroidViewModel(app) {
+    private val settings = app.getSharedPreferences("library", Context.MODE_PRIVATE)
+
+    private val indexState = MutableStateFlow<IndexState>(IndexState.Loading)
+    val index: StateFlow<IndexState> = indexState.asStateFlow()
+
+    private val choiceState = MutableStateFlow<Choice?>(null)
+    val choice: StateFlow<Choice?> = choiceState.asStateFlow()
+
+    private val gridState = MutableStateFlow(settings.getBoolean(KEY_GRID, true))
+    val grid: StateFlow<Boolean> = gridState.asStateFlow()
+
+    val results: StateFlow<Results?> =
+        combine(indexState, choiceState.filterNotNull()) { index, choice -> index to choice }
+            .mapLatest { (state, choice) ->
+                val index = (state as? IndexState.Ready)?.index ?: return@mapLatest null
+                Results(
+                    choice,
+                    index.sections(choice.setId, choice.query, choice.filters),
+                    index.matching(choice.setId, choice.query, choice.filters).size,
+                )
+            }.flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    init {
+        viewModelScope.launch {
+            (app as App).repository.load().fold(
+                onSuccess = { index ->
+                    val last = settings.getString(KEY_SET, null)?.takeIf { it == ALL_CARDS || index.set(it) != null }
+                    choiceState.value = Choice(last ?: index.sets.firstOrNull()?.id ?: ALL_CARDS)
+                    indexState.value = IndexState.Ready(index)
+                },
+                onFailure = { indexState.value = IndexState.Failed },
+            )
+        }
+    }
+
+    fun chooseSet(id: String) {
+        settings.edit { putString(KEY_SET, id) }
+        choiceState.value = choiceState.value?.copy(setId = id)
+    }
+
+    fun search(text: String) {
+        choiceState.value = choiceState.value?.copy(query = text)
+    }
+
+    fun filter(filters: Filters) {
+        choiceState.value = choiceState.value?.copy(filters = filters)
+    }
+
+    fun showGrid(grid: Boolean) {
+        settings.edit { putBoolean(KEY_GRID, grid) }
+        gridState.value = grid
+    }
+
+    private companion object {
+        const val KEY_SET = "set"
+        const val KEY_GRID = "grid"
+    }
+}

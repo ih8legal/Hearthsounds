@@ -1,0 +1,53 @@
+package io.github.ih8legal.hearthsounds
+
+import android.app.Application
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
+import io.github.ih8legal.hearthsounds.audio.SoundPlayer
+import io.github.ih8legal.hearthsounds.audio.SoundStore
+import io.github.ih8legal.hearthsounds.data.CardRepository
+import io.github.ih8legal.hearthsounds.share.Sharing
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import okhttp3.OkHttpClient
+
+class App :
+    Application(),
+    SingletonImageLoader.Factory {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val client by lazy {
+        OkHttpClient
+            .Builder()
+            .addInterceptor { chain ->
+                chain.proceed(
+                    chain
+                        .request()
+                        .newBuilder()
+                        .header("User-Agent", USER_AGENT)
+                        .build(),
+                )
+            }.build()
+    }
+
+    val repository by lazy { CardRepository(assets) }
+    val sounds by lazy { SoundStore(cacheDir, client, scope) }
+    val player by lazy { SoundPlayer(this, scope) }
+    val sharing by lazy { Sharing(this) }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader
+            .Builder(context)
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }
+            .crossfade(true)
+            .build()
+
+    private companion object {
+        /** Tells the free services this app relies on who is asking. */
+        const val USER_AGENT = "Hearthsounds/${BuildConfig.VERSION_NAME} (+https://github.com/ih8legal/Hearthsounds)"
+    }
+}

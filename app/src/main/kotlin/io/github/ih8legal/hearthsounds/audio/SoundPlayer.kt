@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 /** What is playing or paused. [progress] runs from 0 to 1. */
 data class Playback(
@@ -37,7 +38,9 @@ class SoundPlayer(
         AudioFocusRequest
             .Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(attributes)
-            .setOnAudioFocusChangeListener { change -> if (change <= AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause() }
+            .setOnAudioFocusChangeListener { change ->
+                if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause()
+            }
             .build()
 
     private val state = MutableStateFlow<Playback?>(null)
@@ -72,17 +75,22 @@ class SoundPlayer(
         sound: LoadedSound,
     ) {
         stop()
-        player =
-            MediaPlayer().apply {
-                setAudioAttributes(attributes)
-                setDataSource(sound.wav.path)
-                setOnCompletionListener { this@SoundPlayer.stop() }
-                setOnErrorListener { _, _, _ ->
-                    this@SoundPlayer.stop()
-                    true
-                }
-                prepare()
+        val next = MediaPlayer()
+        try {
+            next.setAudioAttributes(attributes)
+            next.setDataSource(sound.wav.path)
+            next.setOnCompletionListener { stop() }
+            next.setOnErrorListener { _, _, _ ->
+                stop()
+                true
             }
+            next.prepare()
+        } catch (_: IOException) {
+            // Android cleared the file to free space. Opening the card again makes a new one.
+            next.release()
+            return
+        }
+        player = next
         state.value = Playback(key, 0f, playing = true)
         resume()
     }
