@@ -18,4 +18,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q UnityPy==1.25.4
-      - run: python tools/probe/few.py
+      - run: python tools/probe/one_sound.py
