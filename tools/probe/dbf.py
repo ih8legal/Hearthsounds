@@ -1,30 +1,31 @@
-"""Looks at the game's own tables, and at the odd sound prefabs."""
-import collections,json,re,sys,time,warnings
-sys.path.insert(0,'app-repo/tools');sys.path.insert(0,'tools/probe')
+"""Which cards the game calls collectible, and what it knows about characters."""
+import collections,json,re,sys,urllib.request,gzip,warnings
+sys.path.insert(0,'app-repo/tools')
 from game_files import Game
-import raw_links as r
 import UnityPy,UnityPy.config
 warnings.simplefilter('ignore')
-def short(x,n=700):
-    s=json.dumps(x,default=lambda b:repr(b)[:60],ensure_ascii=False);return s[:n]+(' …%d'%len(s) if len(s)>n else '')
 g=Game().open('Windows','enUS','Production');by={f[0].replace('\\','/').split('/')[-1]:f for f in g.files}
 level=next(f for f in g.files if f[0].endswith('/level0'));UnityPy.config.FALLBACK_UNITY_VERSION=re.search(rb'\d{4}\.\d+\.\d+[abfp]\d+',g.read(level)).group().decode()
-t=time.time();env=UnityPy.load(g.read(by['dbf.unity3d']));print('DBF load',round(time.time()-t,1),collections.Counter(o.type.name for o in env.objects).most_common(5))
-objs=[]
-for o in env.objects:
-    if o.type.name=='AssetBundle': names={v['asset']['m_PathID']:k for k,v in o.read_typetree()['m_Container']}
-big=sorted(((o.byte_size,names.get(o.path_id,'?'),o) for o in env.objects if o.type.name in('MonoBehaviour','TextAsset')),key=lambda x:-x[0])
-for s,n,o in big[:14]: print('TABLE',s,n,o.type.name)
-print('ALL',[n.split('/')[-1] for _,n,_ in sorted(big,key=lambda x:x[1])][:400])
-for want in ('card.asset','card_tag.asset','cardtag','character','hero'):
-    for s,n,o in big:
-        if n.split('/')[-1].lower()==want or (want in('cardtag','character') and want in n.lower()):
-            t=time.time();x=o.read_typetree();rec=x.get('Records') or next((v for v in x.values() if isinstance(v,list)),[]);print('READ',n,len(rec),round(time.time()-t,1),'s',short(rec[:2],1500))
-            if n.lower().endswith('card_tag.asset'):
-                print('TAG FIELDS',list(rec[0]));tg=collections.Counter(e.get('m_tagId') for e in rec);print('COLLECTIBLE?',tg.get(321),'2839',tg.get(2839))
-            break
-# card xml, in case the tags live there
-for n in by:
-    if re.search('cardxml|carddefs',n,re.I): print('XML',n,by[n][2])
-for f in g.files:
-    if re.search(r'xml|CardDef',f[0]) and f[2]>1e6: print('BIG XML',f[0],f[2])
+T={}
+for o in UnityPy.load(g.read(by['dbf.unity3d'])).objects:
+    if o.type.name=='MonoBehaviour':
+        x=o.read_typetree()
+        if x['m_Name'] in('CARD','CARD_TAG','CHARACTER','CARD_HERO','CLASS','CARD_SET'): T[x['m_Name']]=next(v for v in x.values() if isinstance(v,list))
+print('TABLES',{k:len(v) for k,v in T.items()})
+card={c['m_ID']:c for c in T['CARD']};mini={k:c['m_noteMiniGuid'] for k,c in card.items()}
+tags=collections.defaultdict(dict)
+for t in T['CARD_TAG']:
+    if not t['m_isReferenceTag']: tags[t['m_cardId']][t['m_tagId']]=t['m_tagValue']
+coll={mini[k] for k,v in tags.items() if v.get(321) and k in mini}
+ix=json.loads(gzip.decompress(urllib.request.urlopen(urllib.request.Request('https://raw.githubusercontent.com/ih8legal/Hearthsounds/card-list/index.json.gz')).read()))
+ids={c['id'] for c in ix['cards']};print('COLLECTIBLE',len(coll),'ours',len(ids),'ours but not collectible',sorted(ids-coll)[:20])
+print('EXTRA',collections.Counter(re.sub(r'_.*','',i) for i in coll-ids).most_common(25))
+print('CHARACTER',json.dumps(T.get('CHARACTER',[])[:3],ensure_ascii=False)[:900])
+who=collections.defaultdict(list)
+for k,v in tags.items():
+    if 2839 in v and k in mini: who[v[2839]].append((mini[k],card[k]['m_name']['m_locValues'][0]))
+print('WHO',len(who));
+for n in sorted(who)[:14]+[61,82,85,190,73,513,42,429]: print('WHO',n,who[n][:7])
+print('NO TAG',[ (i) for i in sorted(ids) if i.startswith('HERO_') and not any(i==m for v in who.values() for m,_ in v)][:20])
+print('CARD FIELDS',list(T['CARD'][0]))
+print('CLASS',json.dumps(T.get('CLASS',[])[:14],ensure_ascii=False)[:1200])
