@@ -11,6 +11,7 @@ if __name__=='__main__':
     ggm=[f for f in win if f[0].endswith('level0')][0];ver=re.search(rb'\d{4}\.\d+\.\d+[abfp]\d+',g.read(ggm)).group().decode()
     aud=[f for f in win if re.search(r'-audio-\d+\.unity3d$',f[0])]
     print('FETCH',len(aud),'files',round(sum(f[2] for f in aud)/1e9,2),'GB')
+    left=g.index([g.ekey[f[1]] for f in aud]);print('LOOSE FILES',len(left),'IN ARCHIVES',len(g.where),round(time.time()-t),'s')
     allc=[]
     with cf.ThreadPoolExecutor(8) as net,cf.ProcessPoolExecutor(4) as cpu:
         for i in range(0,len(aud),32):
