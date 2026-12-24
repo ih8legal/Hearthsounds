@@ -4,10 +4,12 @@
     python3 tools/build_index.py --out app/src/main/assets/index.json
         [--sounds firestone|none] [--game-sounds game-sounds.json]
 
-Cards and art come from HearthstoneJSON. Links from cards to sounds come from Firestone's
-card file for now; see the design doc for why that may change. Cards it has no sounds for
-yet get theirs from the names in the game itself, listed by game_sounds.py. The app never
-talks to any of them for card data, so a source can be swapped here without touching the app.
+Cards and art come from HearthstoneJSON. Which sounds belong to a card comes from Firestone's
+card file. Cards it has no sounds for yet get theirs from the names in the game itself. The app
+never talks to any of them for card data, so a source can be swapped here without touching it.
+
+The list from game_sounds.py also says where the game keeps each sound. With it, the app gets the
+sounds from Blizzard's server and only falls back on Firestone's copies.
 """
 
 import argparse
@@ -238,11 +240,36 @@ def clean(text):
     return text or None
 
 
-def build(cards, firestone, table, today, year=None, game_names=()):
+def linked_sounds(cards):
+    return sorted({name for card in cards for row in card.get("sounds", []) for name in row["f"]})
+
+
+def game_files(game, cards):
+    """Where the game keeps these cards' sounds. A place is [file, start, stored, ...]; see sound_places.py."""
+    places = {name: place for name, place in game["sounds"].items() if place}
+    any_case = {name.lower(): place for name, place in places.items()}
+    files, headers, sounds = {}, {}, {}
+    for name in linked_sounds(cards):
+        place = places.get(name) or any_case.get(name.lower())
+        if place:
+            checksum, file, *rest = place
+            sounds[name] = [files.setdefault(file, len(files)), *rest]
+            if checksum:
+                headers[str(checksum)] = game["headers"][str(checksum)]
+    return {
+        "version": game["version"],
+        "servers": game["servers"],
+        "files": [dict(zip(("key", "start"), game["bundles"][i])) for i in files],
+        "headers": headers,
+        "sounds": sounds,
+    }
+
+
+def build(cards, firestone, table, now, year=None, game=None):
     """The whole index. `firestone` maps card id to its entry, or is empty for no sounds.
-    `game_names` are the names of the sounds in the game, for cards Firestone has no sounds for."""
+    `game` is the list from game_sounds.py."""
     ids = {c["id"] for c in cards}
-    named = names_by_card(game_names, ids)
+    named = names_by_card(game["sounds"] if game else (), ids)
     out, counts, unknown = [], {}, []
     for c in cards:
         code = c.get("set")
@@ -285,7 +312,7 @@ def build(cards, firestone, table, today, year=None, game_names=()):
                 {
                     "id": code,
                     "name": code.replace("_", " ").title(),
-                    "year": year or int(today[:4]),
+                    "year": year or int(now[:4]),
                     "group": "standard",
                     "count": n,
                 }
@@ -293,9 +320,9 @@ def build(cards, firestone, table, today, year=None, game_names=()):
     order = {"standard": 0, "wild": 1, "heroes": 2}
     rank = {code: i for i, code in enumerate(table)}
     sets.sort(key=lambda s: (order[s["group"]], rank.get(s["id"], -1)))
-    return {
+    index = {
         "schema": 1,
-        "built": today,
+        "built": now,
         "art": ART,
         "voice": VOICE,
         "effects": EFFECTS,
@@ -303,7 +330,10 @@ def build(cards, firestone, table, today, year=None, game_names=()):
         "groups": GROUPS,
         "sets": sets,
         "cards": out,
-    }, sorted(set(unknown))
+    }
+    if game:
+        index["game"] = game_files(game, out)
+    return index, sorted(set(unknown))
 
 
 def check(index):
@@ -318,6 +348,10 @@ def check(index):
         problems.append("the same card twice")
     if any(not c["name"] for c in index["cards"]):
         problems.append("a card with no name")
+    if "game" in index:
+        placed, linked = len(index["game"]["sounds"]), len(linked_sounds(index["cards"]))
+        if placed < linked * 0.9:
+            problems.append(f"only {placed} of {linked} sounds found in the game")
     return problems
 
 
@@ -338,8 +372,9 @@ def main():
     cards = fetch(CARDS_URL)
     firestone = {c["id"]: c for c in fetch(FIRESTONE_URL)} if args.sounds == "firestone" else {}
     table = json.loads(SETS_FILE.read_text())
-    game = json.loads(args.game_sounds.read_text()) if args.game_sounds else {"names": []}
-    index, unknown = build(cards, firestone, table, datetime.date.today().isoformat(), game_names=game["names"])
+    game = json.loads(args.game_sounds.read_text()) if args.game_sounds else None
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    index, unknown = build(cards, firestone, table, now, game=game)
 
     problems = check(index)
     if problems:
@@ -351,6 +386,9 @@ def main():
     rows = sum(len(c.get("sounds", [])) for c in index["cards"])
     print(f"{len(index['cards'])} cards in {len(index['sets'])} sets, {with_sounds} with sounds, {rows} sounds")
     print(f"{args.out.stat().st_size / 1e6:.1f} MB")
+    if game:
+        placed, linked = len(index["game"]["sounds"]), len(linked_sounds(index["cards"]))
+        print(f"{placed} of {linked} sound files are in Hearthstone {game['version']}")
     for s in index["sets"][:8]:
         voiced = sum(1 for c in index["cards"] if c["set"] == s["id"] and c.get("sounds"))
         print(f"  {s['name']}: {s['count']} cards, {voiced} with sounds")

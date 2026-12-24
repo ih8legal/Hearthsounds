@@ -1,7 +1,10 @@
 import struct
 import unittest
+import zlib
 
+import game_sounds
 import sound_places as s
+import vorbis_headers
 
 try:
     import lz4.block
@@ -97,6 +100,22 @@ class Places(unittest.TestCase):
         for broken in (bank(b"sound")[:-1], b"OggS" + bytes(80)):
             with self.assertRaises(ValueError):
                 s.read_bank(broken)
+
+
+class Headers(unittest.TestCase):
+    def test_the_table_is_read_and_checked(self):
+        numbers = "0x05,0x76,0x6f,\n    0x72,0x62,"
+        name = f"{zlib.crc32(bytes([5, 0x76, 0x6f, 0x72, 0x62])):08x}"
+        table = f"static const uint8_t vcb_{name}[] = {{\n    {numbers}\n}};\nstatic const int other[] = {{ 1 }};"
+        self.assertEqual(vorbis_headers.parse(table), {int(name, 16): b"\x05vorb"})
+        with self.assertRaises(ValueError):
+            vorbis_headers.parse(table.replace("0x72", "0x73"))
+
+    def test_only_sounds_with_a_known_header_keep_their_place(self):
+        found = {"sounds": {"A": [7, 0, 10, 20], "B": [8, 0, 30, 20], "PCM": [0, 0, 50, 20], "None": None}}
+        game_sounds.add_headers(found, {7: b"seven", 9: b"nine"})
+        self.assertEqual(found["headers"], {"7": "c2V2ZW4="})
+        self.assertEqual(found["sounds"], {"A": [7, 0, 10, 20], "B": None, "PCM": [0, 0, 50, 20], "None": None})
 
 
 if __name__ == "__main__":

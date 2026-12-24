@@ -13,10 +13,13 @@ build_index.py uses the list for two things:
   say which card they belong to.
 
 No sound is saved. The files are over 2 GB to read, so run it once per game version. CI keeps
-the list.
+the list. It holds the game's version, the servers, the files with sounds as [key, where the pieces
+start], the Vorbis headers by checksum, and for each sound's name [checksum, file, *place].
 """
 
 import argparse
+import base64
+import collections
 import concurrent.futures
 import json
 import pathlib
@@ -24,6 +27,7 @@ import re
 import sys
 import warnings
 
+import vorbis_headers
 from game_files import Game, check, unpack
 from sound_places import PCM_16, VORBIS, find, pieces_start, read_bank, read_bundle, span, take
 
@@ -76,7 +80,7 @@ def read_back(stored, first, place):
 
 
 def list_sounds(game):
-    """{"bundles": [[key, where its pieces start]], "sounds": {name: [checksum, bundle, *place] or None}}."""
+    """Reads every file with card sounds, and notes where each sound is."""
     game.open("Windows", "enUS", "Production")
     level = next(f for f in game.files if f[0].endswith("/level0"))
     unity = UNITY_VERSION.search(game.read(level)).group().decode()
@@ -98,6 +102,18 @@ def list_sounds(game):
     return {"bundles": bundles, "sounds": {name: best[name][1] for name in sorted(best)}}
 
 
+def add_headers(found, known):
+    """Adds the Vorbis headers the sounds need, and drops the place of a sound whose header nobody has."""
+    needed = collections.Counter(place[0] for place in found["sounds"].values() if place and place[0])
+    for checksum in needed.keys() - known.keys():
+        print(f"Unknown Vorbis header {checksum}: {needed[checksum]} sounds can't be played from the game")
+    for name, place in found["sounds"].items():
+        if place and place[0] and place[0] not in known:
+            found["sounds"][name] = None
+    kept = sorted(needed.keys() & known.keys())
+    found["headers"] = {str(checksum): base64.b64encode(known[checksum]).decode() for checksum in kept}
+
+
 def main():
     parser = argparse.ArgumentParser()
     group = parser.add_mutually_exclusive_group(required=True)
@@ -108,13 +124,17 @@ def main():
     if args.version:
         print(game.version)
         return
+    known = vorbis_headers.download()
     found = list_sounds(game)
+    add_headers(found, known)
     sounds = found["sounds"]
     placed = sum(1 for place in sounds.values() if place)
     if placed < 30000:
         sys.exit(f"Not written: only {placed} sounds can be fetched")
     head = {"version": game.version, "servers": game.servers}
-    args.out.write_text(json.dumps(head | found, ensure_ascii=False, separators=(",", ":")))
+    part = args.out.with_suffix(".part")
+    part.write_text(json.dumps(head | found, ensure_ascii=False, separators=(",", ":")))
+    part.replace(args.out)  # so a half-written list never counts as one
     print(f"{len(sounds)} sounds in Hearthstone {game.version}, {placed} can be fetched one by one")
 
 
