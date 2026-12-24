@@ -7,6 +7,10 @@ fam=collections.defaultdict(lambda:[0,0])
 for f in aud:
     k=re.sub(r'(-[0-9a-f]{8})?-audio-\d+\.unity3d$','',f[0].split('/')[-1]);fam[k][0]+=1;fam[k][1]+=f[2]
 for k,(n,b) in sorted(fam.items(),key=lambda x:-x[1][1]): print(f'FAM {b/1e6:8.1f} MB {n:4d} {k}')
+ggm=[f for f in win if re.search(r'(globalgamemanagers|level0)$',f[0])];print('GGM',[(f[0],f[2]) for f in ggm])
+g.index([g.ekey[f[1]] for f in ggm])
+ver=re.search(rb'\d{4}\.\d+\.\d+[abfp]\d+',g.read(min(ggm,key=lambda f:f[2]))).group().decode();print('UNITY',ver)
+import UnityPy.config;UnityPy.config.FALLBACK_UNITY_VERSION=ver
 one=[f for f in aud if 'soundotherminion_base_enus' in f[0]];one=[min(one,key=lambda f:abs(f[2]-3e6))]
 one+=[min([f for f in aud if 'soundspell_base_global' in f[0]],key=lambda f:abs(f[2]-3e6))]
 t=time.time();miss=g.index([g.ekey[f[1]] for f in one]);print('NOT IN ARCHIVES',len(miss),round(time.time()-t),'s')
