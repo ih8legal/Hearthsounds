@@ -1,80 +1,42 @@
-import collections, gzip, json, sys, urllib.request
-
+import collections, gzip, json, random, re, urllib.request
 UA = "Hearthsounds-dev/0.1 (+https://github.com/ih8legal/Hearthsounds)"
-
-
-def get(url, limit=None):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Encoding": "gzip"})
+def get(url):
+    r = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Encoding": "gzip"}), timeout=120).read()
+    return gzip.decompress(r) if r[:2] == b"\x1f\x8b" else r
+def head(url):
     try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            raw = r.read(limit) if limit else r.read()
-            enc = r.headers.get("Content-Encoding")
-            print(f"GET {url}\n  {r.status} type={r.headers.get('Content-Type')} enc={enc} wire={len(raw)} final={r.url} lm={r.headers.get('Last-Modified')} cors={r.headers.get('Access-Control-Allow-Origin')}")
-            if raw[:2] == b"\x1f\x8b" and not limit:
-                raw = gzip.decompress(raw)
-            return raw
-    except Exception as e:
-        print(f"GET {url}\n  FAILED {e}")
-        return None
-
-
-def cut(o, n=900):
-    s = json.dumps(o, ensure_ascii=False)
-    return s if len(s) <= n else s[:n] + "…"
-
-
-hs = get("https://api.hearthstonejson.com/v1/latest/enUS/cards.collectible.json")
-if hs:
-    cards = json.loads(hs)
-    print("HSJSON collectible", len(cards), "bytes", len(hs))
-    print("keys", collections.Counter(k for c in cards for k in c).most_common(60))
-    print("sets", collections.Counter(c.get("set") for c in cards).most_common())
-    print("types", collections.Counter(c.get("type") for c in cards).most_common())
-    print("classes", collections.Counter(c.get("cardClass") for c in cards).most_common())
-    print("rarity", collections.Counter(c.get("rarity") for c in cards).most_common())
-    print("multi", cut([c for c in cards if c.get("classes")][:2]))
-    for i in ("BE_732", "EX1_116", "HERO_01"):
-        print(i, cut(next((c for c in cards if c["id"] == i), None), 1500))
-    print("cost>10", [(c["id"], c["cost"]) for c in cards if c.get("cost", 0) > 10][:12])
-
-fs = get("https://static.firestoneapp.com/data/cards/cards_enUS.gz.json") or get("https://static.zerotoheroes.com/data/cards/cards_enUS.gz.json")
-if fs:
-    data = json.loads(fs)
-    data = data if isinstance(data, list) else list(data.values())
-    print("FIRESTONE", len(data), "bytes", len(fs))
-    coll = [c for c in data if c.get("collectible")]
-    print("collectible", len(coll), "with audio2", sum(1 for c in coll if c.get("audio2")), "with audio", sum(1 for c in coll if c.get("audio")))
-    by = {c["id"]: c for c in data}
-    print("keys", collections.Counter(k for c in coll for k in c).most_common(60))
-    for i in ("BE_732", "EX1_116", "HERO_01", "BE_204"):
-        c = by.get(i)
-        if c:
-            print(i, "audio2", cut(c.get("audio2"), 3500))
-            print(i, "rest", cut({k: v for k, v in c.items() if k not in ("audio", "audio2")}, 1200))
-    groups = collections.Counter()
-    effects = collections.Counter()
-    for c in coll:
-        for g, effs in (c.get("audio2") or {}).items():
-            groups[g if len(g) < 26 else g[:12] + "…"] += 1
-            for e in effs:
-                effects[e] += 1
-    print("groups", groups.most_common(70))
-    print("effects", effects.most_common(40))
-    miss = collections.Counter(c.get("set") for c in coll if not c.get("audio2"))
-    print("no audio by set", miss.most_common(60))
-    print("no audio by type", collections.Counter(c.get("type") for c in coll if not c.get("audio2")).most_common())
-    ext = collections.Counter(s.rsplit(".", 1)[-1] for c in coll for g in (c.get("audio2") or {}).values() for e in g.values() for s in (e.get("mainSounds") or []))
-    print("ext", ext)
-    if hs:
-        a = {c["id"] for c in cards}
-        b = {c["id"] for c in coll}
-        print("in HSJSON not FS", len(a - b), sorted(a - b)[:20], "in FS not HSJSON", len(b - a), sorted(b - a)[:20])
-
-for u in (
-    "https://static.firestoneapp.com/audio/sounds/enUS/VO_BE_732_Male_StoneGiant_Play_01.ogg",
-    "https://static.firestoneapp.com/audio/sounds/common/BE_732_KronnTheImpaler_Stinger.ogg",
-    "https://art.hearthstonejson.com/v1/512x/BE_732.webp",
-    "https://art.hearthstonejson.com/v1/512x/HERO_01.webp",
-    "https://art.hearthstonejson.com/v1/orig/EX1_116.png",
-):
-    get(u)
+        with urllib.request.urlopen(urllib.request.Request(url, method="HEAD", headers={"User-Agent": UA}), timeout=30) as r: return r.status
+    except urllib.error.HTTPError as e: return e.code
+    except Exception as e: return str(e)[:20]
+hs = json.loads(get("https://api.hearthstonejson.com/v1/latest/enUS/cards.collectible.json"))
+fs = {c["id"]: c for c in json.loads(get("https://static.firestoneapp.com/data/cards/cards_enUS.gz.json"))}
+m = collections.defaultdict(collections.Counter)
+for c in hs: m[(c["set"], bool(c.get("isMiniSet")))][fs[c["id"]]["set"]] += 1
+print("SETMAP", {f"{k[0]}{'*' if k[1] else ''}": dict(v) for k, v in m.items()})
+def norm(g):
+    g = re.sub(r"\d+", "#", g)
+    g = re.sub(r"^GAMEPLAY_EMOTE_HERO_#[A-Z]*_", "GE:", g, flags=re.I)
+    g = re.sub(r"^VO_.*?(Male|Female|Male_Female|Neutral)_[A-Za-z]+_", "VO:", g, flags=re.I)
+    return g
+heroes = [c for c in fs.values() if c.get("collectible") and c.get("type") == "Hero"]
+k = collections.Counter(norm(g) for c in heroes for g in (c.get("audio2") or {}))
+print("HEROKEYS", len(k), k.most_common(170))
+k = collections.Counter(norm(g) for c in fs.values() if c.get("collectible") and c.get("type") != "Hero" for g in (c.get("audio2") or {}))
+print("CARDKEYS", len(k), k.most_common(60))
+def show(i):
+    a = fs[i].get("audio2") or {}
+    print("CARD", i, fs[i]["name"], json.dumps({g: {e: (v.get("mainSounds"), [r["sound"] for r in v.get("randomSounds") or []]) for e, v in x.items()} for g, x in a.items()})[:3800])
+mod = [c["id"] for c in heroes if c.get("audio2") and not any(g.startswith("GAMEPLAY") for g in c["audio2"])]
+print("modern heroes", len(mod))
+for i in mod[:2] + ["CATA_190h", "ICC_833", "GDB_310", "TIME_619"]:
+    if i in fs: show(i)
+rnd = [c for c in fs.values() if c.get("collectible") and any(e.get("randomSounds") for g in (c.get("audio2") or {}).values() for e in g.values())]
+print("with random", len(rnd), [c["id"] for c in rnd[:10]])
+for c in rnd[:2]: show(c["id"])
+sp = [c["id"] for c in fs.values() if c.get("collectible") and c.get("type") == "Spell" and c.get("audio2")]
+print("spells with audio", len(sp)); [show(i) for i in sp[:3]]
+random.seed(4)
+files = sorted({s for c in fs.values() if c.get("collectible") for g in (c.get("audio2") or {}).values() for e in g.values() for s in e.get("mainSounds") or []})
+print("unique files", len(files), "VO", sum(f.upper().startswith("VO") for f in files))
+for f in random.sample([f for f in files if f.upper().startswith("VO")], 16) + random.sample([f for f in files if not f.upper().startswith("VO")], 16):
+    print("FILE", f, head("https://static.firestoneapp.com/audio/sounds/enUS/" + urllib.request.quote(f)), head("https://static.firestoneapp.com/audio/sounds/common/" + urllib.request.quote(f)))
