@@ -1,7 +1,7 @@
 """Works out which few bytes of the game's files hold one sound.
 
 A sound is wrapped three times. Going through the layers once here lets the app fetch a single
-sound, usually about 35 KB, without the megabytes around it:
+sound, usually about 30 KB, without the megabytes around it:
 
 1. Blizzard's container ("BLTE"). Sound files are stored in pieces of 64 KB, and before each piece
    comes a one-byte mark that says "not packed".

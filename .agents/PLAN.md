@@ -30,7 +30,7 @@ Newest first, with the reason, so nobody reopens them by accident.
 - Firestone's card file has no sound links for the newest set until some weeks after release, though the sound files are already on its server. `tools/game_sounds.py` fills the gap with the sounds' names from the game itself.
 - Blizzard's download server hands out the game's files one by one, and any part of a file, so nothing needs an emulator or an installed game. The game's own file list has scrambled names, so the names have to be read from the sound files (over 2 GB, about a minute in CI, once per game version).
 - The game's sounds are Vorbis without the header that describes the codes. The vgmstream project has a table of all of them, and 7 are enough for the cards. If the job prints "Unknown Vorbis header", look for a newer version of that table.
-- The game holds 29,320 of the 30,069 sound files that cards use, about 1.6 GB. Without Firestone, 112 cards would lose all their sounds. (Hearthstone 37.2.2, Dec 2026.)
+- The game holds 29,320 of the 30,069 sound files that cards use, about 1 GB. Without Firestone, 112 cards would lose all their sounds. (Hearthstone 37.2.2, Dec 2026.)
 - `ByteBuffer.position()` and the like return a plain `Buffer` on Android, so chained calls that work on a desktop don't compile.
 - GitHub stops scheduled jobs after 60 days without any activity in the repo. If the card list gets old, start the "Card list" job by hand.
 - Voice files start with `VO` and are usually in `enUS/`; the rest are in `common/`. A few are in the other folder, so try both.

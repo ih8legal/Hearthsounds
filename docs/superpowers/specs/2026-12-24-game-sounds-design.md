@@ -9,7 +9,7 @@ When you open a card, the app fetches that card's sounds from Blizzard's own dow
 ## How it works
 
 1. **Card list.** A GitHub job reads the current Hearthstone version from Blizzard's server and notes where each sound sits: which file, which bytes, and how they are packed. It saves places, not sounds.
-2. **App.** To play a sound, the app asks the server for just those bytes, usually about 35 KB. It unwraps them, adds the Vorbis header that the game leaves out, and decodes the sound with Android's own decoder. The rest (waveform, playing, sharing) works as before.
+2. **App.** To play a sound, the app asks the server for just those bytes, usually about 30 KB. It unwraps them, adds the Vorbis header that the game leaves out, and decodes the sound with Android's own decoder. The rest (waveform, playing, sharing) works as before.
 3. **Fresh list.** The "Card list" job runs twice a day. When something changed, it publishes the new list on the `card-list` branch. The app looks there each time it opens, and downloads the list only if it is new.
 
 `tools/sound_places.py` explains the layers around a sound. `GameFiles.kt`, `GameSound.kt` and `PcmDecoder.kt` are the app's side.
