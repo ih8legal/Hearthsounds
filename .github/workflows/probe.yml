@@ -7,21 +7,15 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          ref: feat/game-sounds
-      # Reads the whole game again over the secure connections, without the cache.
+          ref: main
+          path: app-repo
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q UnityPy==1.25.4 && time python tools/game_sounds.py --out game-sounds.json
-      - uses: ./.github/actions/card-list
-        id: list
-      - env:
-          CURRENT: ${{ steps.list.outputs.version }}
-        run: |
-          listed=$(jq -r .game.version app/src/main/assets/index.json)
-          echo "current $CURRENT listed $listed"
-          [ "$listed" = "$CURRENT" ]
+      - run: pip install -q UnityPy==1.25.4
+      - run: python tools/probe/files.py
