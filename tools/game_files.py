@@ -111,6 +111,13 @@ def parse_archive_index(data):
                 yield data[at : at + 16].hex(), start, size
 
 
+def check(file, data):
+    name, content_key, _ = file
+    if hashlib.md5(data).hexdigest() != content_key:
+        raise ValueError(f"{name} arrived damaged")
+    return data
+
+
 class Game:
     def __init__(self):
         versions = self._row("/versions")
@@ -135,6 +142,9 @@ class Game:
         """Gets the file list for a platform and language, such as "Windows" and "enUS"."""
         servers = self._row("/cdns")
         self._path, self._hosts = servers[1], servers[2].split()
+        # Where anyone can read a stored file: one of these, then two pairs from its key, then the key.
+        secure = [s.split("?")[0] for s in servers[3].split() if s.startswith("https://")]
+        self.servers = [f"{s}{self._path}/data/" for s in secure]
         build = self._config(self._build)
         bits, files = parse_install(unpack(self._item("data", build["install"].split()[1])))
         self._stored = parse_encoding(unpack(self._item("data", build["encoding"].split()[1])))
@@ -147,14 +157,15 @@ class Game:
                     self._places[key] = (archive, start, size)
         return self
 
+    def where(self, file):
+        """Where a file is stored: (key, start, size). One with a key of its own has no size."""
+        key = self._stored[file[1]]
+        return self._places.get(key, (key, 0, None))
+
+    def download(self, file):
+        """A file the way it is stored. See unpack()."""
+        key, start, size = self.where(file)
+        return self._item("data", key) if size is None else self._item("data", key, "", start, size)
+
     def read(self, file):
-        name, content_key, _ = file
-        key = self._stored[content_key]
-        if key in self._places:
-            archive, start, size = self._places[key]
-            data = unpack(self._item("data", archive, "", start, size))
-        else:
-            data = unpack(self._item("data", key))
-        if hashlib.md5(data).hexdigest() != content_key:
-            raise ValueError(f"{name} arrived damaged")
-        return data
+        return check(file, unpack(self.download(file)))
