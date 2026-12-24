@@ -17,7 +17,7 @@ import zlib
 UA = "Hearthsounds/0.1 (+https://github.com/ih8legal/Hearthsounds)"
 PATCH_SERVER = "http://us.patch.battle.net:1119/hsb"
 REGION = "us"
-INDEX_BLOCK, INDEX_ENTRY, INDEX_FOOTER = 4096, 24, 28
+INDEX_BLOCK, INDEX_ENTRY, INDEX_SUMMARY, INDEX_FOOTER = 4096, 24, 24, 28
 
 
 def fetch(url, start=None, size=None):
@@ -94,8 +94,12 @@ def parse_encoding(data):
 
 
 def parse_archive_index(data):
-    """Yields (stored key, start, size) for the files inside one archive."""
-    for block in range(0, len(data) - INDEX_FOOTER, INDEX_BLOCK):
+    """Yields (stored key, start, size) for the files inside one archive.
+
+    After the blocks of entries come a last key and a checksum for each block, then a footer.
+    """
+    blocks = (len(data) - INDEX_FOOTER) // (INDEX_BLOCK + INDEX_SUMMARY)
+    for block in range(0, blocks * INDEX_BLOCK, INDEX_BLOCK):
         for at in range(block, block + INDEX_BLOCK - INDEX_ENTRY + 1, INDEX_ENTRY):
             size, start = struct.unpack(">II", data[at + 16 : at + 24])
             if size:

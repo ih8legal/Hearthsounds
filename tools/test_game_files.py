@@ -36,8 +36,12 @@ class Formats(unittest.TestCase):
         self.assertEqual(g.parse_encoding(data), {"aa" * 16: "bb" * 16, "cc" * 16: "dd" * 16})
 
     def test_an_archive_index(self):
-        block = (b"\xab" * 16 + struct.pack(">II", 30, 400)).ljust(4096, b"\0")
-        self.assertEqual(list(g.parse_archive_index(block + bytes(28))), [("ab" * 16, 400, 30)])
+        full = b"".join(bytes([i]) * 16 + struct.pack(">II", 30, 400 + i) for i in range(1, 171)).ljust(4096, b"\0")
+        last = (b"\xab" * 16 + struct.pack(">II", 31, 900)).ljust(4096, b"\0")
+        summary = (b"\xaa" * 16 + b"\1" * 8) + (b"\xab" * 16 + b"\2" * 8)
+        found = list(g.parse_archive_index(full + last + summary + bytes(28)))
+        self.assertEqual(len(found), 171)
+        self.assertEqual((found[0], found[-1]), (("01" * 16, 401, 30), ("ab" * 16, 900, 31)))
 
 
 class Choice(unittest.TestCase):
