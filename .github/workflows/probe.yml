@@ -3,21 +3,18 @@ on:
   push:
     branches: ["debug/art-probe"]
 permissions:
-  contents: read
+  contents: write
 jobs:
   probe:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - run: pip install -q UnityPy==1.25.4
-      - run: time python tools/probe/app/game_sounds.py --out game-sounds.json
-      - run: python tools/probe/app/build_index.py --out index.json --game-sounds game-sounds.json
-      - run: python tools/probe/stats.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: game-sound-places
-          path: game-sounds.json
+          ref: feat/game-sounds
+      - uses: ./.github/actions/card-list
+      # Tries the real publishing script, but on this throwaway branch.
+      - run: |
+          sed -i 's#^branch=.*#branch=debug/art-probe#' tools/ci/publish_list.sh
+          bash tools/ci/publish_list.sh app/src/main/assets/index.json
+          bash tools/ci/publish_list.sh app/src/main/assets/index.json
