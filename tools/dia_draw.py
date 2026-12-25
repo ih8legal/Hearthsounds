@@ -32,8 +32,8 @@ FRAG = {
 BLEND = {0: moderngl.ZERO, 1: moderngl.ONE, 2: moderngl.DST_COLOR, 3: moderngl.SRC_COLOR, 4: moderngl.ONE_MINUS_DST_COLOR, 5: moderngl.SRC_ALPHA, 6: moderngl.ONE_MINUS_SRC_COLOR, 7: moderngl.DST_ALPHA, 8: moderngl.ONE_MINUS_DST_ALPHA, 9: 0x0308, 10: moderngl.ONE_MINUS_SRC_ALPHA}
 QUEUE = {"Background": 1000, "Geometry": 2000, "AlphaTest": 2450, "Transparent": 3000, "Overlay": 4000}
 class Painter:
-    def __init__(self, D, size=512):
-        self.D, self.size = D, size; self.gl = moderngl.create_standalone_context(backend="egl"); self.programs, self.textures = {}, {}; self.fxmask = "c.a"
+    def __init__(self, D, size=512, gl=None):
+        self.D, self.size = D, size; self.gl = gl or moderngl.create_standalone_context(backend="egl"); self.programs, self.textures = {}, {}; self.fxmask = "c.a"
         self.color = self.gl.texture((size, size), 4, samples=0); self.fbo = self.gl.framebuffer([self.color], self.gl.depth_renderbuffer((size, size))); self.white = self.gl.texture((1, 1), 4, b"\xff" * 4); self.grey = self.gl.texture((1, 1), 4, b"\x80\x80\x80\xff"); self.black = self.gl.texture((1, 1), 4, b"\0\0\0\0")
     def program(self, name):
         key = name if name in FRAG else "*"

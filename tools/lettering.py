@@ -34,7 +34,7 @@ def parse(t):
 
 def layout(T, face, lines, fixed):
     """(the size of a letter, lines of words)"""
-    space = face.advance(" "); wide = lambda w: sum(face.width(t) for t, _, _ in w); cut = T.get("cut"); em = T["size"]; low = T.get("smallest")
+    space = face.advance(" "); wide = lambda w: sum(face.width(t) for t, _, _ in w); cut = T.get("cut") and [*T["cut"], T.get("cutAtTop", False)]; em = T["size"]; low = T.get("smallest")
     if T.get("fills"):
         widest = max(sum(map(wide, l)) + space * (len(l) - 1) for l in lines if l); return min(em, T["height"] / (((len(lines) - 1) * T["lines"] + 1) * face.high), T["width"] / widest), lines
     def wrap(w, h, top):
