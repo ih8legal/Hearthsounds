@@ -27,7 +27,7 @@ pick = [n for g in groups.values() for n in random.sample(g, min(3, len(g)))]
 print("GROUPS", len(groups), "PICK", len(pick))
 def draw(c, art, golden=False):
     tags = d["tags"].get(c["id"], {}); frame, has = about(d, c, tags); cl = c.get("classes") or [c.get("cardClass", "NEUTRAL")]
-    cl = [x for x in cl if x in CLASSES]; has |= {"school"} if c.get("spellSchool") else {"no school"}
+    cl = [x for x in cl if x in CLASSES] or ["NEUTRAL"]; has |= {"school"} if c.get("spellSchool") else {"no school"}
     ref = d["own_marks"].get(c["id"]) or d["marks"].get(d["sets"].get(c["id"])); mark = ref and d["refs"].get(ref)
     return C.draw(frame, has, art, cl if len(cl) < 3 else ["NEUTRAL"], mark=mark)
 rows, fits = [], collections.defaultdict(list)
