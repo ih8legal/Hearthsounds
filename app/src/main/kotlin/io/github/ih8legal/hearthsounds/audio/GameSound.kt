@@ -24,9 +24,8 @@ class GameSound(
     private val data: ByteBuffer
 
     init {
-        if (!isOne(bytes)) throw IOException("Not a sound bank")
+        if (bytes.size < SHORT_START || MARK.indices.any { bytes[it] != MARK[it] }) throw IOException("Not a sound bank")
         val bank = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        if (bytes.size < SHORT_START) throw IOException("The sound bank is cut off")
         val headersAt = if (bank.getInt(4) == 0) LONG_START else SHORT_START
         val sizes = listOf(12, 16, 20).map(bank::getInt) // of the headers, the names and the sound
         if (bank.getInt(8) != 1 || sizes[0] < 8 || sizes.any { it !in 0..bytes.size } || headersAt + sizes.sum() > bytes.size) {
@@ -102,17 +101,15 @@ class GameSound(
         return ShortArray(size.toInt()).also { from.get(it) }
     }
 
-    companion object {
-        private val MARK = "FSB5".toByteArray()
-        private const val SHORT_START = 60
-        private const val LONG_START = 64
-        private const val PCM_16 = 2
-        private const val VORBIS = 15
-        private const val ABOUT_RATE = 2
-        private const val ABOUT_VORBIS = 11
-        private val RATES = listOf(8000, 11000, 11025, 16000, 22050, 24000, 32000, 44100, 48000)
-        private val CHANNELS = listOf(1, 2, 6, 8)
-
-        fun isOne(bytes: ByteArray): Boolean = bytes.size > MARK.size && MARK.indices.all { bytes[it] == MARK[it] }
+    private companion object {
+        val MARK = "FSB5".toByteArray()
+        const val SHORT_START = 60
+        const val LONG_START = 64
+        const val PCM_16 = 2
+        const val VORBIS = 15
+        const val ABOUT_RATE = 2
+        const val ABOUT_VORBIS = 11
+        val RATES = listOf(8000, 11000, 11025, 16000, 22050, 24000, 32000, 44100, 48000)
+        val CHANNELS = listOf(1, 2, 6, 8)
     }
 }

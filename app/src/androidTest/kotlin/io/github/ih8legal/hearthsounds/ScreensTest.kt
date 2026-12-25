@@ -76,6 +76,10 @@ class ScreensTest {
         Phone.screenshot(name)
     }
 
+    private fun scrollTo(text: String) {
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text))
+    }
+
     private fun openCard(name: String) {
         button("change set").performClick()
         text("All cards").performClick()
@@ -139,7 +143,6 @@ class ScreensTest {
         shot("7-share")
     }
 
-    /** Its sounds are linked by their names in the game, not by Firestone's card file. */
     @Test
     fun cardFromTheNewestSet() {
         openCard("Grafted Knight")
@@ -161,8 +164,22 @@ class ScreensTest {
     fun hero() {
         openCard("Magni Bronzebeard")
         compose.waitUntilAtLeastOneExists(hasText("Emotes"), WAIT_MS)
-        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Emotes"))
+        scrollTo("Emotes")
         shot("10-hero")
+    }
+
+    @Test
+    fun whatAHeroSaysAboutOthers() {
+        openCard("Illidan Stormrage")
+        text("Emotes")
+        scrollTo("Start against Jaraxxus")
+        shot("14-hero-against-others")
+        scrollTo("Spectral Sight")
+        shot("15-hero-about-cards")
+        button("Back").performClick()
+        openCard("Fireball")
+        text("Kael'thas")
+        shot("16-heroes-about-a-card")
     }
 
     @Test

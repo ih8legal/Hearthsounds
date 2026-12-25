@@ -33,9 +33,10 @@ class CardRepositoryTest {
 
     private fun list(
         built: String,
-        schema: Int = 1,
+        schema: Int = 2,
         cards: String = """{"id":"A","name":"Made $built","set":"BE","classes":["MAGE"],"type":"MINION","rarity":"RARE"}""",
-    ) = """{"schema":$schema,"built":"$built","art":"a","voice":"v","effects":"e","ext":".ogg","groups":[],"sets":[],"cards":[$cards]}"""
+        game: String = """{"version":"37","servers":[],"files":[],"headers":{},"sounds":""}""",
+    ) = """{"schema":$schema,"built":"$built","art":"a","groups":[],"sets":[],"cards":[$cards],"game":$game}"""
 
     private fun zipped(text: String) = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(text.toByteArray()) } }.toByteArray()
 
@@ -101,6 +102,20 @@ class CardRepositoryTest {
     }
 
     @Test
+    fun anUpdateOfTheAppCanNeedAnotherLayoutThanTheSavedListHas() {
+        published = zipped(list("2026-12-25T12:00:00Z"))
+        repository(list("2026-12-24T12:00:00Z")).refresh()
+        val updated = repository(list("2026-12-23T12:00:00Z", schema = 3))
+        assertEquals("2026-12-23T12:00:00Z", updated.built())
+
+        mark = "\"3\""
+        published = zipped(list("2026-12-26T12:00:00Z", schema = 3))
+        assertEquals("2026-12-26T12:00:00Z", updated.refresh())
+        assertEquals("2026-12-26T12:00:00Z", updated.built())
+        assertEquals(listOf("index-2.json.gz", "index-3.json.gz"), asked.map { it.url.pathSegments.last() })
+    }
+
+    @Test
     fun problemsLeaveTheOldListInPlace() {
         val app = repository(list("2026-12-24T12:00:00Z"))
         val later = "2026-12-30T12:00:00Z"
@@ -110,8 +125,9 @@ class CardRepositoryTest {
                 "404: Not Found".toByteArray(),
                 zipped(list(later)).copyOf(100),
                 zipped(list(later).dropLast(5)),
-                zipped(list(later, schema = 2)),
+                zipped(list(later, schema = 1)),
                 zipped(list(later, cards = "")),
+                zipped(list(later, game = "null")),
             )
         for (body in bad) {
             published = body
@@ -142,6 +158,7 @@ class CardRepositoryTest {
             Phone.report("The whole card list loads in ${(System.nanoTime() - start) / 1_000_000} ms")
             assertTrue(index.built, Regex("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ").matches(index.built))
             val head = context.assets.open("index.json").use { it.buffered().iterator().asSequence().take(100).toList() }
-            assertTrue("\"built\":\"${index.built}\"" in head.toByteArray().decodeToString())
+            val about = "{\"schema\":${index.schema},\"built\":\"${index.built}\""
+            assertTrue(head.toByteArray().decodeToString().startsWith(about))
         }
 }

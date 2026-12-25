@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
-"""List the sounds in the current Hearthstone version, and where Blizzard's server keeps each one.
+"""List every card's sounds in the current Hearthstone version, and where Blizzard's server keeps each one.
 
     pip install UnityPy==1.25.4
     python3 tools/game_sounds.py --out game-sounds.json
     python3 tools/game_sounds.py --version
 
-build_index.py uses the list for two things:
+Everything in the list comes from the game's own files. build_index.py makes the app's card list with it.
 
-- The app fetches a sound straight from the game's files, by the place noted here. How a place
-  works is in sound_places.py.
-- Card data sites link a new set's sounds weeks late, but the sounds' names in the game already
-  say which card they belong to.
+- cards: for each collectible card with sounds, its moments and their clips. See card_links.py.
+- heroes, characters, names: which character a hero is, what characters are called, and the names of
+  cards that are in a condition.
+- sounds: for each clip's number, [name, header checksum, file, *place]. How a place works is in
+  sound_places.py. A clip that can't be fetched on its own only has a name.
+- files, headers, servers: the files with sounds as [key, where the pieces start], the Vorbis headers by
+  checksum, and where to get the files.
 
-No sound is saved. The files are over 2 GB to read, so run it once per game version. CI keeps
-the list. It holds the game's version, the servers, the files with sounds as [key, where the pieces
-start], the Vorbis headers by checksum, and for each sound's name [checksum, file, *place].
+No sound is saved. There are over 2 GB to read, so run it once per game version. CI keeps the list.
 """
 
 import argparse
@@ -25,44 +26,78 @@ import json
 import pathlib
 import re
 import sys
-import warnings
 
 import vorbis_headers
+from card_links import match_case, read_definition, read_manifest, read_sound, read_tables
 from game_files import Game, check, unpack
 from sound_places import PCM_16, VORBIS, find, pieces_start, read_bank, read_bundle, span, take
+from unity_file import UnityFile
 
-SOUND_FILE = re.compile(r"([^/]+?)(?:-[0-9a-f]{8})?-audio-\d+\.unity3d$")
-# Story fights, Battlegrounds, Mercenaries, pets and background music have no collectible cards.
-NOT_CARDS = re.compile(r"mission|adventure|_bgs_|_merc_|_pet_|_box_|^musicexpansion|^heromusic")
 UNITY_VERSION = re.compile(rb"\d{4}\.\d+\.\d+[abfp]\d+")
 AT_ONCE = 16
 
 
-def wanted(path):
-    found = SOUND_FILE.search(path)
-    return bool(found) and not NOT_CARDS.search(found.group(1))
+class Reader:
+    """Opens the game's Unity files, one by one or many at a time."""
+
+    def __init__(self, game):
+        self._game = game.open("Windows", "enUS", "Production")
+        self._files = {file[0].rsplit("/", 1)[-1]: file for file in game.files}
+        self._unity = UNITY_VERSION.search(game.read(self._files["level0"])).group().decode()
+
+    def one(self, name):
+        return UnityFile(self._game.read(self._files[name]), self._unity)
+
+    def many(self, what, numbers, where, work):
+        """Runs `work` on each file that has things with these numbers. Gives (file, what it returned)."""
+        wanted = collections.defaultdict(list)
+        for number in sorted(numbers):
+            if where.get(number) in self._files:
+                wanted[where[number]].append(number)
+        files = sorted((self._files[name] for name in wanted), key=lambda file: -file[2])
+        print(f"{what}: {len(files)} files, {sum(f[2] for f in files) / 1e6:.0f} MB", file=sys.stderr, flush=True)
+        with concurrent.futures.ThreadPoolExecutor(8) as net, concurrent.futures.ProcessPoolExecutor() as cpu:
+            for i in range(0, len(files), AT_ONCE):
+                part = files[i : i + AT_ONCE]
+                stored = net.map(self._game.download, part)
+                jobs = [(f, s, wanted[f[0].rsplit("/", 1)[-1]], self._unity) for f, s in zip(part, stored)]
+                yield from zip(part, cpu.map(work, jobs))
 
 
-def sounds_in(job):
-    """The sounds in one file: where its pieces start, and [(name, header checksum, place or None)]."""
-    file, stored, unity = job
-    import UnityPy
-    import UnityPy.config
+def _read_all(job, read):
+    file, stored, numbers, unity = job
+    things = UnityFile(check(file, unpack(stored)), unity)
+    # Some numbers are of things that were taken out of the game.
+    return {number: read(things, things.inside[number]) for number in numbers if things.inside.get(number)}
 
-    warnings.simplefilter("ignore")
-    UnityPy.config.FALLBACK_UNITY_VERSION = unity
+
+def definitions_in(job):
+    return _read_all(job, read_definition)
+
+
+def prefabs_in(job):
+    return _read_all(job, read_sound)
+
+
+def clips_in(job):
+    """All sounds in one file: where its pieces start, and {number: [name, checksum, *place] or [name]}."""
+    file, stored, _, unity = job
     data = check(file, unpack(stored))
     blocks, files = read_bundle(data)
     first = pieces_start(stored)
-    out = []
-    for thing in UnityPy.load(data).objects:
-        if thing.type.name == "AudioClip":
-            clip = thing.read()
-            begins = files.get(clip.m_Resource.m_Source.split("/")[-1])
-            place = None
-            if first is not None and begins is not None and clip.m_Resource.m_Size:
-                place = find(blocks, begins + clip.m_Resource.m_Offset, clip.m_Resource.m_Size)
-            out.append((clip.m_Name, *read_back(stored, first, place)))
+    things = UnityFile(data, unity)
+    numbers = {place: number for number, place in things.inside.items()}
+    out = {}
+    for thing in things.places("AudioClip"):
+        clip = things.tree(thing)
+        at = clip["m_Resource"]
+        begins = files.get(at["m_Source"].split("/")[-1])
+        place = None
+        if first is not None and begins is not None and at["m_Size"]:
+            place = find(blocks, begins + at["m_Offset"], at["m_Size"])
+        checksum, place = read_back(stored, first, place)
+        if thing in numbers:
+            out[numbers[thing]] = [clip["m_Name"], checksum, *place] if place else [clip["m_Name"]]
     return first, out
 
 
@@ -79,37 +114,57 @@ def read_back(stored, first, place):
     return 0, None
 
 
-def list_sounds(game):
-    """Reads every file with card sounds, and notes where each sound is."""
-    game.open("Windows", "enUS", "Production")
-    level = next(f for f in game.files if f[0].endswith("/level0"))
-    unity = UNITY_VERSION.search(game.read(level)).group().decode()
-    files = [f for f in game.files if wanted(f[0])]
-    print(f"Reading {len(files)} files, {sum(f[2] for f in files) / 1e9:.1f} GB", file=sys.stderr)
-    bundles, best = [], {}
-    with concurrent.futures.ThreadPoolExecutor(8) as net, concurrent.futures.ProcessPoolExecutor() as cpu:
-        for i in range(0, len(files), AT_ONCE):
-            part = files[i : i + AT_ONCE]
-            jobs = [(f, stored, unity) for f, stored in zip(part, net.map(game.download, part))]
-            for file, (first, found) in zip(part, cpu.map(sounds_in, jobs)):
-                key, start, _ = game.where(file)
-                bundles.append([key, start + (first or 0)])
-                for name, checksum, place in found:
-                    # A few names are in several files. English beats other voices, then the smaller download.
-                    rank = (place is None, "_enus" not in file[0], place[1] if place else 0)
-                    if name not in best or rank < best[name][0]:
-                        best[name] = (rank, [checksum, len(bundles) - 1, *place] if place else None)
-    return {"bundles": bundles, "sounds": {name: best[name][1] for name in sorted(best)}}
+def read_game(game):
+    reader = Reader(game)
+    cards, where = read_manifest(reader.one("asset_manifest.unity3d"))
+    tables = read_tables(reader.one("dbf.unity3d"))
+    cards = {card: number for card, number in cards.items() if card in tables.collectible}
+
+    definitions, prefabs = {}, {}
+    for _, found in reader.many("Card definitions", set(cards.values()), where, definitions_in):
+        definitions |= found
+    wanted = {prefab for moments in definitions.values() for _, prefab in moments}
+    for _, found in reader.many("Sound prefabs", wanted, where, prefabs_in):
+        prefabs |= found
+
+    links = {}
+    for card, number in cards.items():
+        entries = []
+        for moment, prefab in definitions.get(number, []):
+            music, lines = prefabs.get(prefab, (False, []))
+            if lines:
+                entries.append(["music" if music else moment, lines])
+        if entries:
+            links[card] = entries
+
+    lines = [line for entries in links.values() for _, lines in entries for line in lines]
+    match_case(lines, tables.names)
+    files, sounds = [], {}
+    for file, (first, found) in reader.many("Sounds", {c for line in lines for c in line[0]}, where, clips_in):
+        key, start, _ = game.where(file)
+        for number, (name, *place) in found.items():
+            sounds[number] = [name, place[0], len(files), *place[1:]] if place else [name]
+        files.append([key, start + (first or 0)])
+
+    asked = {line[1][2] for line in lines if len(line) > 1 and line[1][1] == "card"}
+    return {
+        "cards": links,
+        "heroes": {card: who for card, who in tables.heroes.items() if card in cards or card in asked},
+        "characters": tables.characters,
+        "names": {card: tables.names[card] for card in sorted(asked) if card in tables.names},
+        "files": files,
+        "sounds": sounds,
+    }
 
 
 def add_headers(found, known):
     """Adds the Vorbis headers the sounds need, and drops the place of a sound whose header nobody has."""
-    needed = collections.Counter(place[0] for place in found["sounds"].values() if place and place[0])
+    needed = collections.Counter(sound[1] for sound in found["sounds"].values() if len(sound) > 1 and sound[1])
     for checksum in needed.keys() - known.keys():
-        print(f"Unknown Vorbis header {checksum}: {needed[checksum]} sounds can't be played from the game")
-    for name, place in found["sounds"].items():
-        if place and place[0] and place[0] not in known:
-            found["sounds"][name] = None
+        print(f"Unknown Vorbis header {checksum}: {needed[checksum]} sounds can't be played")
+    for sound in found["sounds"].values():
+        if len(sound) > 1 and sound[1] and sound[1] not in known:
+            del sound[1:]
     kept = sorted(needed.keys() & known.keys())
     found["headers"] = {str(checksum): base64.b64encode(known[checksum]).decode() for checksum in kept}
 
@@ -125,17 +180,17 @@ def main():
         print(game.version)
         return
     known = vorbis_headers.download()
-    found = list_sounds(game)
+    found = read_game(game)
     add_headers(found, known)
-    sounds = found["sounds"]
-    placed = sum(1 for place in sounds.values() if place)
-    if placed < 30000:
-        sys.exit(f"Not written: only {placed} sounds can be fetched")
+    placed = sum(1 for sound in found["sounds"].values() if len(sound) > 1)
+    if len(found["cards"]) < 5000 or placed < 25000:
+        sys.exit(f"Not written: only {len(found['cards'])} cards with sounds and {placed} sounds to fetch")
     head = {"version": game.version, "servers": game.servers}
     part = args.out.with_suffix(".part")
     part.write_text(json.dumps(head | found, ensure_ascii=False, separators=(",", ":")))
     part.replace(args.out)  # so a half-written list never counts as one
-    print(f"{len(sounds)} sounds in Hearthstone {game.version}, {placed} can be fetched one by one")
+    print(f"{len(found['cards'])} cards with sounds in Hearthstone {game.version}")
+    print(f"{placed} of {len(found['sounds'])} sounds can be fetched one by one")
 
 
 if __name__ == "__main__":

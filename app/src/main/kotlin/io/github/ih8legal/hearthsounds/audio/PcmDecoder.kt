@@ -2,7 +2,6 @@ package io.github.ih8legal.hearthsounds.audio
 
 import android.media.AudioFormat
 import android.media.MediaCodec
-import android.media.MediaExtractor
 import android.media.MediaFormat
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -10,12 +9,12 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Decodes a whole sound with Android's own decoders. */
+/** Decodes a whole sound from the game with Android's own Vorbis decoder. */
 object PcmDecoder {
     private const val TIMEOUT_US = 10_000L
 
     /**
-     * @param header finds a Vorbis header by its checksum, for sounds in the game's own format
+     * @param header finds a Vorbis header by its checksum
      * @throws IOException if the sound can't be read, whatever the reason
      */
     fun decode(
@@ -23,12 +22,11 @@ object PcmDecoder {
         header: (Long) -> ByteArray?,
     ): Pcm =
         try {
-            val bytes = file.readBytes()
-            val pcm = if (GameSound.isOne(bytes)) decode(GameSound(bytes), header) else decodeFile(file)
+            val pcm = decode(GameSound(file.readBytes()), header)
             if (pcm.samples.isEmpty()) throw IOException("The sound is empty")
             pcm
         } catch (e: RuntimeException) {
-            // This is how Android's decoders report a damaged sound.
+            // This is how Android's decoder reports a damaged sound.
             throw IOException("Can't read ${file.name}", e)
         }
 
@@ -55,24 +53,6 @@ object PcmDecoder {
         // The last packet can hold a few samples more than the sound.
         val size = minOf(pcm.samples.size, sound.frames * pcm.channels)
         return Pcm(pcm.samples.copyOf(size), pcm.channels, pcm.sampleRate)
-    }
-
-    private fun decodeFile(file: File): Pcm {
-        val extractor = MediaExtractor()
-        try {
-            extractor.setDataSource(file.path)
-            val track =
-                (0 until extractor.trackCount).firstOrNull {
-                    extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-                } ?: throw IOException("No audio in ${file.name}")
-            extractor.selectTrack(track)
-            return run(extractor.getTrackFormat(track)) { buffer ->
-                val size = extractor.readSampleData(buffer, 0)
-                if (size < 0) null else Packet(size, extractor.sampleTime).also { extractor.advance() }
-            }
-        } finally {
-            extractor.release()
-        }
     }
 
     private class Packet(

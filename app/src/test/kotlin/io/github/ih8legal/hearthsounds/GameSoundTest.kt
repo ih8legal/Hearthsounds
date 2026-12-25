@@ -3,10 +3,8 @@ package io.github.ih8legal.hearthsounds
 import io.github.ih8legal.hearthsounds.audio.GameSound
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -103,8 +101,6 @@ class GameSoundTest {
         for ((what, bytes) in bad) assertThrows(what, IOException::class.java) { GameSound(bytes) }
         assertThrows(IOException::class.java) { GameSound(bank(byteArrayOf(9, 0, 1))).packets() }
         assertThrows(IOException::class.java) { GameSound(bank(ByteArray(6), kind = 2, frames = 2)).plain() }
-        assertTrue(GameSound.isOne(good))
-        assertFalse(GameSound.isOne("OggS plus more".toByteArray()))
     }
 
     @Test

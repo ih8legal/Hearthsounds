@@ -4,6 +4,7 @@ import io.github.ih8legal.hearthsounds.data.ALL_CARDS
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.CardSet
+import io.github.ih8legal.hearthsounds.data.CardSound
 import io.github.ih8legal.hearthsounds.data.Filters
 import io.github.ih8legal.hearthsounds.data.GameFiles
 import io.github.ih8legal.hearthsounds.data.Names
@@ -30,15 +31,13 @@ class LibraryTest {
 
     private fun index(vararg cards: Card) =
         CardIndex(
-            schema = 1,
+            schema = 2,
             built = "2026-12-24",
             art = "https://art/{id}.webp",
-            voice = "https://voice/",
-            effects = "https://effects/",
-            ext = ".ogg",
             groups = listOf("Sounds"),
             sets = listOf(CardSet("BE", "Newest", 2026, SetGroup.STANDARD, cards.size)),
             cards = cards.toList(),
+            game = GameFiles("37", emptyList(), emptyList(), emptyMap(), ""),
         )
 
     private fun names(
@@ -110,55 +109,28 @@ class LibraryTest {
     }
 
     @Test
-    fun `voice files are looked for in the voice folder first, others in the effects folder`() {
-        val index = index()
-        assertEquals(
-            listOf("https://voice/VO_A.ogg", "https://effects/VO_A.ogg"),
-            index.soundSources("VO_A").map { it.url },
-        )
-        assertEquals(
-            listOf("https://effects/Roar.ogg", "https://voice/Roar.ogg"),
-            index.soundSources("Roar").map { it.url },
-        )
-    }
-
-    @Test
-    fun `the game's own files come before the copies, on every server`() {
-        val text =
-            """
-            {"version":"37","servers":["https://one/data/","https://two/data/"],"files":[{"key":"abcdef01","start":36}],
-             "headers":{"3605052372":"BXZvcmJpcw=="},"sounds":"VO_A\t0 100 20\nVO_B with a space\t0 200 30 5 60 40 80"}
-            """.trimIndent()
-        val index = index().copy(game = json.decodeFromString(GameFiles.serializer(), text))
-        assertEquals(
-            listOf(
-                "https://one/data/ab/cd/abcdef01" to 137L..156L,
-                "https://two/data/ab/cd/abcdef01" to 137L..156L,
-                "https://voice/VO_A.ogg" to null,
-                "https://effects/VO_A.ogg" to null,
-            ),
-            index.soundSources("VO_A").map { it.url to it.place?.range },
-        )
-        assertEquals(237L..266L, index.soundSources("VO_B with a space").first().place?.range)
-        assertEquals(2, index.soundSources("Roar").size)
-        assertEquals("\u0005vorbis", index.game?.header(3605052372)?.decodeToString())
-        assertNull(index.game?.header(1))
-    }
-
-    @Test
     fun `the index file is read, with missing fields left empty`() {
         val text =
             """
-            {"schema":1,"built":"2026-12-24","art":"a/{id}","voice":"v","effects":"e","ext":".ogg","groups":["Sounds"],
+            {"schema":2,"built":"2026-12-24","art":"a/{id}","groups":["Sounds"],
              "sets":[{"id":"BE","name":"Newest","year":2026,"group":"standard","count":1}],"later":true,
              "cards":[{"id":"BE_1","name":"A","set":"BE","classes":["MAGE"],"type":"SPELL","rarity":"EPIC",
-                       "sounds":[{"g":0,"l":"Play","f":["VO_A","Roar"]}]}]}
+                       "sounds":"0\tPlay\tVO_A\tRoar\n3\tStart of the game\tVO_B\nnonsense\n0\tNo file"},
+                      {"id":"BE_2","name":"B","set":"BE","classes":["MAGE"],"type":"SPELL","rarity":"EPIC"}],
+             "game":{"version":"37","servers":["https://one/"],"files":[{"key":"abcdef01","start":36}],
+                     "headers":{"3605052372":"BXZvcmJpcw=="},"sounds":"Roar\t0 100 20\nVO_B with a space\t0 200 30 5 60 40 80"}}
             """.trimIndent()
         val index = json.decodeFromString(CardIndex.serializer(), text)
         val card = checkNotNull(index.card("BE_1"))
         assertNull(card.cost)
-        assertEquals(listOf("VO_A", "Roar"), card.sounds.single().files)
+        val rows = listOf(CardSound(0, "Play", listOf("VO_A", "Roar")), CardSound(3, "Start of the game", listOf("VO_B")))
+        assertEquals(rows, card.sounds)
+        assertEquals(emptyList<CardSound>(), index.card("BE_2")?.sounds)
         assertEquals("a/BE_1", index.artUrl(card.id))
         assertEquals(SetGroup.STANDARD, index.set("BE")?.group)
+        assertEquals(listOf(null, 137L..156L), card.sounds.first().files.map { index.game.place(it)?.range })
+        assertEquals(237L..266L, index.game.place("VO_B with a space")?.range)
+        assertEquals("\u0005vorbis", index.game.header(3605052372)?.decodeToString())
+        assertNull(index.game.header(1))
     }
 }

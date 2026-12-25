@@ -168,7 +168,7 @@ private fun SoundName(
     name: String,
     modifier: Modifier,
 ) {
-    Text(name, modifier, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(name, modifier, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
 }
 
 /** The gold play mark. The whole row is the button, so this is only a picture. */

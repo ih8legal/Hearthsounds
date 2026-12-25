@@ -42,7 +42,7 @@ class CardRepository(
     suspend fun refresh(current: CardIndex): CardIndex? =
         withContext(Dispatchers.IO) {
             runCatching {
-                val request = Request.Builder().url(PUBLISHED)
+                val request = Request.Builder().url("$PUBLISHED/index-${current.schema}.json.gz")
                 if (seen.exists()) request.header("If-None-Match", seen.readText())
                 client.newCall(request.build()).execute().use { if (it.code == HTTP_OK) keep(it, current) else null }
             }.getOrNull()
@@ -66,27 +66,32 @@ class CardRepository(
         }
     }
 
-    /** After an update of the app, the list inside it can be the newer one. */
-    private fun savedIfNewer(): CardIndex? =
-        try {
-            if (saved.exists() && built(saved.inputStream()) > built(bundled())) read(saved.inputStream()) else null
+    /** After an update of the app, the list inside it can be the newer one, or have another layout. */
+    private fun savedIfNewer(): CardIndex? {
+        if (!saved.exists()) return null
+        return try {
+            val (schema, built) = about(saved.inputStream())
+            val (ourSchema, ourBuilt) = about(bundled())
+            if (schema == ourSchema && built > ourBuilt) read(saved.inputStream()) else null
         } catch (_: Exception) {
             folder.deleteRecursively() // It can't be read, so get it again.
             null
         }
+    }
 
     @OptIn(ExperimentalSerializationApi::class)
     private fun read(list: InputStream): CardIndex = list.use { json.decodeFromStream(CardIndex.serializer(), it) }
 
-    /** When a list was made. That is near its start, and reading all of it takes a while. */
-    private fun built(list: InputStream): String {
+    /** A list's layout and when it was made. Both are at its start, and reading all of it takes a while. */
+    private fun about(list: InputStream): MatchResult.Destructured {
         val start = list.buffered().use { it.iterator().asSequence().take(START).toList() }
-        return BUILT.find(start.toByteArray().decodeToString())?.groupValues?.get(1).orEmpty()
+        return checkNotNull(ABOUT.find(start.toByteArray().decodeToString())).destructured
     }
 
     private companion object {
-        const val PUBLISHED = "https://raw.githubusercontent.com/ih8legal/Hearthsounds/card-list/index.json.gz"
+        /** There is a list for each layout, so apps that can only read an older one don't get the newest. */
+        const val PUBLISHED = "https://raw.githubusercontent.com/ih8legal/Hearthsounds/card-list"
         const val START = 200
-        val BUILT = Regex("\"built\":\"([^\"]+)\"")
+        val ABOUT = Regex("^\\{\"schema\":(\\d+),\"built\":\"([^\"]+)\"")
     }
 }
