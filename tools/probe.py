@@ -1,12 +1,12 @@
-"""Scratch: how are the golden and signature versions of the art made?"""
-import base64, collections, io, json, re, sys, traceback
+"""Scratch: what the golden materials and their animations use, and the text of the two shaders on a Mac."""
+import collections, json, re, sys, zlib
 from card_links import number, read_manifest, read_tables
-from game_files import Game, check, unpack
+from game_files import Game, check, parse_install, unpack
 from game_sounds import Reader
 from unity_file import UnityFile
 
 FIELDS = ["m_PortraitTexturePath", "m_GoldenPortraitTexturePath", "m_GoldenPortraitMaterialPath", "m_GoldenUberShaderAnimationPath",
-          "m_SignaturePortraitTexturePath", "m_SignaturePortraitMaterialPath", "m_SignatureUberShaderAnimationPath", "m_DiamondPortraitTexturePath"]
+          "m_SignaturePortraitTexturePath", "m_SignaturePortraitMaterialPath", "m_SignatureUberShaderAnimationPath"]
 
 
 def definitions(job):
@@ -20,103 +20,78 @@ def definitions(job):
     return out
 
 
-def materials(job):
+def trees(job):
     file, stored, numbers, unity = job
     things = UnityFile(check(file, unpack(stored)), unity)
+    return {n: things.tree(things.inside[n]) for n in numbers if things.inside.get(n)}
+
+
+def element(e):
+    """An animated number, without what is switched off."""
     out = {}
-    for n in numbers:
-        place = things.inside.get(n)
-        if place:
-            t = things.tree(place)
-            s = t["m_SavedProperties"]
-            out[n] = {"name": t["m_Name"], "shader": t["m_Shader"]["m_PathID"], "keywords": t.get("m_ValidKeywords") or t.get("m_ShaderKeywords"),
-                      "textures": {k: [v["m_Texture"]["m_FileID"], v["m_Texture"]["m_PathID"], v["m_Scale"], v["m_Offset"]] for k, v in s["m_TexEnvs"] if v["m_Texture"]["m_PathID"]},
-                      "floats": dict(s["m_Floats"]), "colors": dict(s["m_Colors"])}
+    if e["incrementingValue"]:
+        out["inc"] = [e["incrementingElement"], e["incrementingSpeed"], e["incrementingLastValue"]]
+    c = e["animationCurve"]
+    if c["enabled"]:
+        out["curve"] = {"keys": [[k["time"], k["value"], k["inSlope"], k["outSlope"], k.get("weightedMode"), k.get("inWeight"), k.get("outWeight")] for k in c["animationCurve"]["m_Curve"]],
+                        "wrap": [c["animationCurve"]["m_PreInfinity"], c["animationCurve"]["m_PostInfinity"]], "speed": c["speed"], "scale": c["scale"], "offset": c["offset"]}
+    r = e["randomAnimation"]
+    if r["enabled"]:
+        out["random"] = {k: v for k, v in r.items() if k not in ("enabled", "intensityCurve")} | {"curve": len(r["intensityCurve"]["m_Curve"])}
+    if e["colorAnimation"]["enabled"]:
+        out["color"] = e["colorAnimation"]
     return out
-
-
-def shaders(job):
-    file, stored, numbers, unity = job
-    things = UnityFile(check(file, unpack(stored)), unity)
-    out = {}
-    for place in things.places("Shader"):
-        try:
-            out[place] = things.tree(place)["m_ParsedForm"]["m_Name"]
-        except Exception as e:
-            out[place] = repr(e)
-    return out
-
-
-def shot(name, image, width=400):
-    image = image.convert("RGB")
-    image.thumbnail((width, 2000))
-    data = io.BytesIO()
-    image.save(data, "JPEG", quality=80)
-    text = base64.b64encode(data.getvalue()).decode()
-    print("SHOT-BEGIN", name)
-    for i in range(0, len(text), 2000):
-        print(text[i:i + 2000])
-    print("SHOT-END", flush=True)
 
 
 def main():
     game = Game()
     reader = Reader(game)
-    names = [f[0].rsplit("/", 1)[-1] for f in game.files]
-    print("SHADER FILES", [(f[0], f[2]) for f in game.files if "shader" in f[0].lower()])
     cards, where = read_manifest(reader.one("asset_manifest.unity3d"))
     tables = read_tables(reader.one("dbf.unity3d"))
     cards = {card: n for card, n in cards.items() if card in tables.collectible}
     found = {}
     for _, part in reader.many("Card definitions", set(cards.values()), where, definitions):
         found |= part
-    print("FILES BY KIND", collections.Counter(re.sub(r"-[0-9a-f]{8}-", "-X-", where.get(v, "?")) for t in found.values() for k, v in t.items() if "Texture" in k).most_common(30))
-    looks = {}
-    wanted = {t[k] for t in found.values() for k in ("m_GoldenPortraitMaterialPath", "m_SignaturePortraitMaterialPath") if k in t}
-    for _, part in reader.many("Materials", wanted, where, materials):
+    looks, moves = {}, {}
+    for _, part in reader.many("Materials", {t[k] for t in found.values() for k in t if "Material" in k}, where, trees):
         looks |= part
-    kinds = {}
-    for f in game.files:
-        if "shader" in f[0].lower() and f[0].endswith(".unity3d"):
-            things = reader.one(f[0].rsplit("/", 1)[-1])
-            for place in things.places("Shader"):
-                try:
-                    kinds[place] = things.tree(place)["m_ParsedForm"]["m_Name"]
-                except Exception as e:
-                    kinds[place] = repr(e)[:80]
-    print("SHADERS KNOWN", len(kinds))
-    for field in ("m_GoldenPortraitMaterialPath", "m_SignaturePortraitMaterialPath"):
-        count = collections.Counter()
-        example = {}
-        for card, n in cards.items():
-            m = looks.get(found.get(n, {}).get(field))
-            if m:
-                key = kinds.get(m["shader"], m["shader"])
-                count[key] += 1
-                example.setdefault(key, card)
-        print("SHADERS OF", field, sum(count.values()))
-        for key, c in count.most_common(60):
-            print("  SHADER", c, key, example[key])
-    for card in ("EX1_298", "BE_012", "BE_005", "CS2_029", "AV_100", "EX1_116"):
-        t = found.get(cards.get(card), {})
-        for field in ("m_GoldenPortraitMaterialPath", "m_SignaturePortraitMaterialPath"):
-            if t.get(field) in looks:
-                print("MATERIAL", card, field, json.dumps(looks[t[field]]))
-    texture_formats = collections.Counter()
-    for card in ("BE_012", "BE_005", "AV_100", "EX1_298"):
-        t = found.get(cards.get(card), {})
-        for field in ("m_PortraitTexturePath", "m_GoldenPortraitTexturePath", "m_SignaturePortraitTexturePath", "m_DiamondPortraitTexturePath", "m_GoldenUberShaderAnimationPath"):
-            n = t.get(field)
-            if not n or n not in where:
-                continue
-            things = reader.one(where[n])
-            thing = things._things[things.inside[n]]
-            if thing.type.name == "Texture2D":
-                tree = thing.read_typetree()
-                print("TEXTURE", card, field, tree["m_Name"], tree["m_Width"], tree["m_Height"], tree["m_TextureFormat"], tree["m_MipCount"], tree["m_CompleteImageSize"], tree.get("m_StreamData"), where[n])
-                shot(f"{card}-{field[2:12]}", thing.read().image)
-            else:
-                print("ANIMATION", card, thing.type.name, json.dumps(thing.read_typetree(), default=str)[:3000])
+    for _, part in reader.many("Animations", {t[k] for t in found.values() for k in t if "Animation" in k}, where, trees):
+        moves |= part
+    names = {7247280551388784969: "uber", 414888057257242881: "old"}
+    keywords, textures = collections.Counter(), collections.Counter()
+    for m in looks.values():
+        kind = names.get(m["m_Shader"]["m_PathID"], "other")
+        for k in m.get("m_ValidKeywords") or [""]:
+            keywords[kind, k] += 1
+        for k, v in m["m_SavedProperties"]["m_TexEnvs"]:
+            if v["m_Texture"]["m_PathID"]:
+                textures[kind, k, (v["m_Scale"]["x"], v["m_Scale"]["y"], v["m_Offset"]["x"], v["m_Offset"]["y"]) != (1, 1, 0, 0)] += 1
+    print("KEYWORDS", sorted(keywords.items(), key=str))
+    print("TEXTURES", sorted(textures.items(), key=str))
+    print("ANIMATION FIELDS", sorted({k for t in moves.values() for k in t}), sorted({k for t in moves.values() for a in t["animations"] for k in a}))
+    use = collections.Counter()
+    for t in moves.values():
+        for a in t["animations"]:
+            for e in a["animationElement"]:
+                for how in element(e):
+                    use[a["materialPropertyName"], a["propertyType"], e["element"], how] += 1
+    for key, n in sorted(use.items(), key=str):
+        print("  USE", n, key)
+    print("MATERIAL INDEX", collections.Counter(a["materialIndex"] for t in moves.values() for a in t["animations"]))
+    for card in ("BE_012", "AV_100", "BE_005"):
+        for field in ("m_GoldenUberShaderAnimationPath", "m_SignatureUberShaderAnimationPath"):
+            t = moves.get(found[cards[card]].get(field))
+            if t:
+                print("MOVES", card, field, json.dumps({k: v for k, v in t.items() if k not in ("animations", "m_GameObject", "m_Script")}))
+                for a in t["animations"]:
+                    on = {e["element"]: element(e) for e in a["animationElement"] if element(e)}
+                    print("   ", a["materialPropertyName"], a["propertyType"], a["materialIndex"], json.dumps(on))
+
+    # The Mac's shaders
+    build = game._config(game._build)
+    tags, files = parse_install(unpack(game._item("data", build["install"].split()[1])))
+    print("TAGS", sorted(tags))
+    print("PLATFORM FOLDERS", collections.Counter("/".join(f[0].split("/")[:2]) for f in files if f[0].endswith(".unity3d")).most_common(8))
 
 
 main()
