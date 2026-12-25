@@ -46,9 +46,16 @@ for num in pool:
             r = cv2.matchTemplate(ink, m, cv2.TM_CCOEFF_NORMED); _, v, _, p = cv2.minMaxLoc(r)
             if v > best[0]: best = (float(v), n, key, p[0] - 4, p[1] - 4, share, L, em)
     v, n, key, dx, dy, share, L, em = best
+    tune = {}
+    if any(b for l in lines for _, b in l) and v > .75:
+        for bw in (0, .01, .02, .03, .04, .05):
+            for bt in (0, .03, .06, .09, .12):
+                m = mask(L, F, em, em * LINE * T["lines"], (x1 - x0 - 8, y1 - y0 - 8), (cx - x0 - 4, cy - y0 - 4), bw, bt); tune[f"{bw} {bt}"] = round(float(cv2.matchTemplate(ink, m, cv2.TM_CCOEFF_NORMED).max()), 4)
+    from words import words
+    W_ = [[round(sum(F.width(t) for t, _ in w_), 4) for w_ in words(l)] for l in lines]; B_ = [[any(b for _, b in w_) for w_ in words(l)] for l in lines]
     wid = [round((sum(F.width(t) for x in l for t, _ in x) + F.advance(" ") * (len(l) - 1)) * em / w, 3) for l in L]
     nxt = [round((F.width("".join(t for t, _ in L[i + 1][0])) + F.advance(" ")) * em / w + wid[i], 3) if i + 1 < len(L) else None for i in range(len(L))]
-    rows.append([num, c["name"], c["type"], bool(c.get("races")), bool(c.get("spellSchool")), fixed, round(v, 3), n, dx, dy, wid, nxt, round(em * LINE * T["lines"] * len(L) / h, 3), len("".join(t for l in lines for t, _ in l)), W])
+    rows.append([num, c["name"], c["type"], bool(c.get("races")), bool(c.get("spellSchool")), fixed, round(v, 3), n, dx, dy, wid, nxt, round(em * LINE * T["lines"] * len(L) / h, 3), len("".join(t for l in lines for t, _ in l)), W, W_, key, tune, round(F.advance(" "), 4), [round(T["width"] * k / (T["size"] * k), 3), round(T["height"] / T["size"], 3), T.get("cut")], B_, [len(x) for l in lines for x in words(l) for x in ["".join(t for t, _ in x)]]])
 import lzma
 b = base64.b64encode(lzma.compress(json.dumps(rows).encode())).decode(); print("BLOB-BEGIN rows")
 for i in range(0, len(b), 4000): print(b[i:i + 4000])
