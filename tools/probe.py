@@ -1,64 +1,55 @@
-"""Scratch: which class is on which side, golden cards, and their class colors."""
-import base64, collections, io, itertools, json, random, sys
+"""Scratch: how large the texts are and where their lines end on Blizzard's own pictures."""
+import base64, collections, io, json, random, sys
 import cv2, numpy as np
 from PIL import Image
 from collect import load
 from cards import Cards, about, CLASSES, GEMS
-from match import align, get, library, over
-def shot(name, image, quality=85):
-    b = io.BytesIO(); image.convert("RGB").save(b, "JPEG", quality=quality); t = base64.b64encode(b.getvalue()).decode(); print("SHOT-BEGIN", name)
-    for i in range(0, len(t), 2000): print(t[i:i + 2000])
-    print("SHOT-END", flush=True)
-d = load(); lib = library(); C = Cards(d)
+from match import get, library, over
+from words import Font, plain, wrap, mask
+d = load(); lib = library(); C = Cards(d); S0 = 300.0
 hsj = {c["dbfId"]: c for c in json.loads(get("https://api.hearthstonejson.com/v1/latest/enUS/cards.collectible.json"))}
-RUNES = ((2196, "BLOOD"), (2197, "FROST"), (2198, "UNHOLY"))
-def draw(c, art, golden=False, swap=False, tint=(1, 1, 1), without=()):
+fonts = {t["m_Name"]: Font(bytes(x & 255 for x in t["m_FontData"])) for t in d["fonts"].values()}
+F = fonts["FranklinGothic"]; LINE = 21.6015625 / 16
+print("FONTS", {k: (len(f.data), round(f.advance("n"), 3)) for k, f in fonts.items()})
+def draw(c, art):
     tags = d["tags"].get(c["id"], {}); frame, has = about(d, c, tags); cl = c.get("classes") or [c.get("cardClass", "NEUTRAL")]
     cl = [x for x in cl if x in CLASSES] or ["NEUTRAL"]; has |= {"school"} if c.get("spellSchool") else {"no school"}
     ref = d["own_marks"].get(c["id"]) or d["marks"].get(d["sets"].get(c["id"])); mark = ref and d["refs"].get(ref)
-    if swap: cl = cl[::-1]
-    return C.draw(frame + "_Premium" * golden, has - set(without), art, max([x for x in has if isinstance(x, int)], default=0), sum(([n] * tags.get(x, 0) for x, n in RUNES), []), cl if len(cl) < 3 else ["NEUTRAL"], mark=mark, gem=GEMS.get(c.get("rarity")), tints=(tint,))
-def load_both(num, golden=False):
-    c = hsj[num]; o = over(Image.open(io.BytesIO(get(lib[num]["imageGold" if golden else "image"])))); art = np.asarray(Image.open(io.BytesIO(get(f"https://art.hearthstonejson.com/v1/512x/{c['id']}.jpg"))).convert("RGBA"))
-    t = C.gl.texture((art.shape[1], art.shape[0]), 4, art[::-1].tobytes()); t.build_mipmaps(); return c, o, t
-STARTS = {(518, 375, False): ((1.8918, 63.5, 99.2),), (558, 404, False): ((1.9, 34.2, 99),), (518, 375, True): ((1.8386, 62, 112.8),)}
-def compare(o, im, golden=False):
-    s = STARTS[(*o.shape[:2], golden)][0]; m = np.array([[s[0], 0, s[1]], [0, s[0], s[2]]], np.float32); H, W = o.shape[:2]
-    back = cv2.warpAffine(over(Image.fromarray(im)), m, (W, H), flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP); return back, np.abs(back.astype(int) - o).max(2)
-random.seed(5); pairs = collections.defaultdict(list)
-for num in lib:
-    c = hsj.get(num); cl = [x for x in (c or {}).get("classes", []) if x in CLASSES]
-    if len(cl) == 2 and c["set"] != "HERO_SKINS": pairs[tuple(cl)].append(num)
-table = []
-for pair, nums in sorted(pairs.items()):
-    votes = []
-    for num in random.sample(nums, min(3, len(nums))):
-        try: c, o, t = load_both(num)
-        except Exception as e: continue
-        if (*o.shape[:2], False) not in STARTS: continue
-        a, b = (float((compare(o, draw(c, t, swap=s))[1] > 40).mean()) for s in (False, True)); votes.append(round(b - a, 4))
-    table.append((pair, len(nums), votes)); print("PAIR", *pair, len(nums), "left", (pair[1] if sum(votes) > 0 else pair[0]), votes)
-print("PAIRS", len(table))
-# golden cards: with or without the dragon's shadow, and the class colors
-color = collections.defaultdict(list); best = []
-gold = [n for n in lib if lib[n]["imageGold"] and n in hsj and hsj[n]["type"] in ("MINION", "SPELL", "WEAPON")]
-by = collections.defaultdict(list)
-for n in gold: by[hsj[n]["type"], hsj[n].get("cardClass"), hsj[n].get("rarity") == "LEGENDARY"].append(n)
-for k, nums in by.items():
-    for num in random.sample(nums, min(3, len(nums))):
-        try: c, o, t = load_both(num, True)
-        except Exception as e: print("MISSING", num, repr(e)[:60]); continue
-        if o.shape[:2] != (518, 375): print("SIZE", num, o.shape); continue
-        one = compare(o, draw(c, t, True, tint=(1, 1, 1)), True)[0].astype(float); two = compare(o, draw(c, t, True, tint=(0, 0, 0)), True)[0].astype(float)
-        m = cv2.erode((np.abs(one - two).max(2) > 60).astype(np.uint8), np.ones((3, 3))) > 0
-        if m.sum() > 200: color[c.get("cardClass")].append([float(np.median(o[..., i][m] / np.maximum(one[..., i][m], 1))) for i in range(3)])
-        tint = np.median(color[c.get("cardClass")], 0) if color[c.get("cardClass")] else (1, 1, 1)
-        back, diff = compare(o, draw(c, t, True, tint=tuple(tint)), True); best.append((float((diff > 48).mean()), num, c["name"], k, o, back, diff))
-for k, v in color.items(): print("COLOR", k, len(v), np.median(v, 0).round(3).tolist(), np.std(v, 0).round(3).tolist())
-best.sort(key=lambda r: -r[0])
-for r in best[:12]: print("GOLD", round(r[0], 4), *r[1:4])
-seen, some = set(), []
-for r in best:
-    if r[3] not in seen and (r[3][0], r[3][2]) not in [(s[3][0], s[3][2]) for s in some[-1:]]: seen.add(r[3]); some.append(r)
-out = [np.hstack([cv2.resize(x, (300, 414)) for x in (r[4], r[5], np.repeat(r[6][..., None], 3, 2).astype(np.uint8))]) for r in some[:9]]
-shot("gold", Image.fromarray(np.vstack([np.hstack(out[i:i + 3]) for i in range(0, len(out) // 3 * 3, 3)])), 82)
+    return frame, C.draw(frame, has, art, max([x for x in has if isinstance(x, int)], default=0), sum(([n] * tags.get(x, 0) for x, n in ((2196, "BLOOD"), (2197, "FROST"), (2198, "UNHOLY"))), []), cl if len(cl) < 3 else ["NEUTRAL"], mark=mark, gem=GEMS.get(c.get("rarity")))
+STARTS = {(518, 375): (1.8918, 63.5, 99.2), (558, 404): (1.9, 34.2, 99)}
+random.seed(11); pool = [n for n in lib if n in hsj and hsj[n].get("text") and hsj[n]["set"] != "HERO_SKINS"]; random.shuffle(pool)
+rows = []; white = C.white; count = collections.Counter()
+for num in pool:
+    c = hsj[num]
+    if count[c["type"]] >= {"MINION": 150, "SPELL": 110, "WEAPON": 40, "LOCATION": 25, "HERO": 12}[c["type"]]: continue
+    if any(x in c["text"] for x in "{@"): continue
+    site = lib[num]["text"]  # the picture and the text must be from the same time
+    o = over(Image.open(io.BytesIO(get(lib[num]["image"])))); H, W = o.shape[:2]
+    if (H, W) not in STARTS: continue
+    count[c["type"]] += 1
+    s, tx, ty = STARTS[H, W]; frame, im = draw(c, white)
+    back = cv2.warpAffine(over(Image.fromarray(im)), np.array([[s, 0, tx], [0, s, ty]], np.float32), (W, H), flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP)
+    T = C.frames[frame]["texts"]["text"]; at = T["at"]; k = (at[0] ** 2 + at[4] ** 2 + at[8] ** 2) ** .5; px = S0 / s
+    cx, cy = ((at[3] + 1.35) * S0 - tx) / s, ((2.1 - at[11]) * S0 - ty) / s; w, h = T["width"] * k * px, T["height"] * k * px
+    x0, y0, x1, y1 = int(cx - w / 2) - 6, int(cy - h / 2) - 6, int(cx + w / 2) + 6, int(cy + h / 2) + 6
+    g = lambda a: cv2.cvtColor(a, cv2.COLOR_RGB2GRAY)[y0:y1, x0:x1].astype(np.float32)
+    ink = (g(back) - g(o)) if frame not in ("Weapon",) else (g(o) - g(back)); ink = np.clip(ink / 130, -0.3, 1)
+    lines, fixed = plain(c); best = (-1,)
+    for n in range(0, 14):
+        em = T["size"] * k * px * 0.95 ** n; seen = set()
+        for share in ([None] if fixed else np.linspace(0.62, 1.12, 26)):
+            L = [w_ for w_ in ([sum(([(t, b)] for t, b in l), [])] for l in lines)] if False else wrap(lines, F, (lambda i: 1e9) if fixed else (lambda i, q=share: q * w / em))
+            key = tuple(len(l) for l in L)
+            if key in seen: continue
+            seen.add(key); m = mask(L, F, em, em * LINE * T["lines"], (x1 - x0 - 8, y1 - y0 - 8), (cx - x0 - 4, cy - y0 - 4))
+            if m.max() < .2: continue
+            r = cv2.matchTemplate(ink, m, cv2.TM_CCOEFF_NORMED); _, v, _, p = cv2.minMaxLoc(r)
+            if v > best[0]: best = (float(v), n, key, p[0] - 4, p[1] - 4, share, L, em)
+    v, n, key, dx, dy, share, L, em = best
+    wid = [round((sum(F.width(t) for x in l for t, _ in x) + F.advance(" ") * (len(l) - 1)) * em / w, 3) for l in L]
+    nxt = [round((F.width("".join(t for t, _ in L[i + 1][0])) + F.advance(" ")) * em / w + wid[i], 3) if i + 1 < len(L) else None for i in range(len(L))]
+    rows.append([num, c["name"], c["type"], bool(c.get("races")), bool(c.get("spellSchool")), fixed, round(v, 3), n, dx, dy, wid, nxt, round(em * LINE * T["lines"] * len(L) / h, 3), len("".join(t for l in lines for t, _ in l)), W])
+import lzma
+b = base64.b64encode(lzma.compress(json.dumps(rows).encode())).decode(); print("BLOB-BEGIN rows")
+for i in range(0, len(b), 4000): print(b[i:i + 4000])
+print("BLOB-END"); print("COUNT", count, "median fit", np.median([r[6] for r in rows]))
