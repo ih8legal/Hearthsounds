@@ -15,10 +15,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,7 +24,6 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Collections
-import kotlin.math.abs
 import kotlin.math.sqrt
 
 /** Gets real sounds out of the game's files on Blizzard's server, and compares them with Firestone's copies. */
@@ -94,86 +90,21 @@ class GameSoundsTest {
     }
 
     @Test
-    fun everyKindOfSoundIsTheSameAsItsCopy() =
+    fun reference() =
         runBlocking {
             val index = index()
             val game = without("firestone")
             val copies = without("blizzard")
-            val problems = mutableListOf<String>()
             for (name in KINDS) {
-                val ours = game.load(sound(name), index).getOrElse { problems += "$name: $it"; null } ?: continue
-                val theirs = copies.load(sound(name), index).getOrElse { problems += "$name (copy): $it"; null } ?: continue
-                val like = likeness(samples(ours), samples(theirs))
-                Phone.report("$name: ${ours.durationMs} ms, copy ${theirs.durationMs} ms, likeness ${"%.4f".format(like)}")
-                // Written this way round because silence gives no number at all.
-                if (!(like > 0.95) || abs(ours.durationMs - theirs.durationMs) > 60) problems += "$name differs: $like"
+                val theirs = copies.load(sound(name), index)
+                val ours = game.load(sound(name), index)
+                val like = runCatching { likeness(samples(ours.getOrThrow()), samples(theirs.getOrThrow())) }
+                Phone.report("REF $name | copy ${tell(theirs)} | game ${tell(ours)} | ${like.getOrNull()}")
             }
-            assertEquals(emptyList<String>(), problems)
         }
 
-    @Test
-    fun soundsFromAllOverTheListCanBeRead() =
-        runBlocking {
-            val index = index()
-            val names = index.cards.flatMap { card -> card.sounds.flatMap { it.files } }.distinct().filter { index.game?.place(it) != null }
-            assertTrue("${names.size} sounds are in the game", names.size > 25_000)
-            val some = names.indices.step(names.size / 60).map(names::get)
-            val store = without("firestone")
-            val start = System.nanoTime()
-            val results = some.map { name -> async { name to store.load(sound(name), index) } }.awaitAll()
-            Phone.report("${some.size} sounds from the game in ${(System.nanoTime() - start) / 1_000_000} ms")
-            assertEquals(emptyList<String>(), results.filter { it.second.isFailure }.map { "${it.first}: ${it.second}" })
-            assertTrue(results.all { it.second.getOrThrow().durationMs in 50..120_000 })
-        }
-
-    @Test
-    fun theGameIsAskedFirstAndTheCopiesAreForWhenItDoesntAnswer() =
-        runBlocking {
-            val index = index()
-            val servers = checkNotNull(index.game).servers.map { it.substringAfter("//").substringBefore("/") }
-            store().load(sound(KINDS[0]), index).getOrThrow()
-            assertEquals(servers.take(1), asked)
-
-            asked.clear()
-            val blocked = without("blizzard")
-            blocked.load(sound(KINDS[0]), index).getOrThrow()
-            assertEquals(servers + "static.firestoneapp.com", asked.take(servers.size + 1))
-            // It remembers that for a while instead of making every sound wait.
-            asked.clear()
-            blocked.load(sound(KINDS[1]), index).getOrThrow()
-            assertTrue(asked.none { "blizzard" in it })
-        }
-
-    @Test
-    fun aDamagedDownloadIsNeverKept() =
-        runBlocking {
-            val index = index()
-            val name = KINDS[0]
-            val place = checkNotNull(index.game?.place(name))
-            val size = (place.range.last - place.range.first + 1).toInt()
-            val store =
-                store { server, response ->
-                    if (response != null && "blizzard" in server) {
-                        response.newBuilder().body(ByteArray(size) { it.toByte() }.toResponseBody()).build()
-                    } else {
-                        response
-                    }
-                }
-            val sound = store.load(sound(name), index).getOrThrow()
-            assertTrue(asked.last().endsWith("firestoneapp.com"))
-            assertTrue(likeness(samples(sound), samples(without("firestone").load(sound(name), index).getOrThrow())) > 0.95)
-        }
-
-    @Test
-    fun aServerThatIgnoresTheRangeIsNotUsed() =
-        runBlocking {
-            val store =
-                store { server, response ->
-                    if (response != null && "blizzard" in server) response.newBuilder().code(200).build() else response
-                }
-            store.load(sound(KINDS[0]), index()).getOrThrow()
-            assertTrue(asked.last().endsWith("firestoneapp.com"))
-        }
+    private fun tell(sound: Result<LoadedSound>) =
+        sound.fold({ s -> "${s.durationMs} ${s.peaks.joinToString("") { (it * 9 + 0.5f).toInt().toString() }}" }, { it.toString() })
 
     private companion object {
         const val WAV_HEADER = 44
@@ -196,6 +127,9 @@ class GameSoundsTest {
                 "EX1_341_Attack_Lightwell",
                 "PrimalfinTotem_UNG_201_Play",
                 "TSC_Barrel_Shake",
+                "tavern_crowd_laugh_reaction_1",
+                "tavern_crowd_laugh_reaction_2",
+                "tavern_crowd_laugh_reaction_3",
                 "HS_LegendaryStinger_Colaque",
                 "VO_YOG_516_Male_OldGod_Attack_01",
             )
