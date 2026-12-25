@@ -232,9 +232,9 @@ private class GlProgram(
         checkGl("194: GLES30.glGetProgramiv(name, GLES30.GL_ACTIVE_UNIFORMS, count, 0)")
         numbers =
             (0 until count[0]).associate { i ->
-                val about = IntArray(2)
-                val own = GLES30.glGetActiveUniform(name, i, about, 0, about, 1).removeSuffix("[0]")
-                own to (GLES30.glGetUniformLocation(name, own) to about[1])
+                val size = IntArray(1); val kind = IntArray(1)
+                val own = GLES30.glGetActiveUniform(name, i, size, 0, kind, 0).removeSuffix("[0]")
+                own to (GLES30.glGetUniformLocation(name, own) to kind[0])
             }
     }
 
