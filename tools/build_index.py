@@ -583,13 +583,16 @@ def fetch(url):
     return json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
 
 
+TYPES = ["HERO", "LOCATION", "MINION", "SPELL", "WEAPON"]
+
+
 def check_frames(index, frames):
-    """The same for how to draw whole cards."""
+    """The same for how to draw whole cards. A type that the game has only just got isn't a problem: until someone adds
+    its frame, the app shows ready-made pictures of those cards."""
     cards = index["cards"]
-    kinds = sorted({c["type"] for c in cards})
     problems = [
         f"no {version} frame for a {kind.lower()}"
-        for kind in kinds
+        for kind in TYPES
         for version in ("normal", "golden")
         if version not in frames["frames"].get(kind, {})
     ]
@@ -656,6 +659,9 @@ def main():
         print(f"Left out because it has no name in build_index.py yet: {emote}, which {heroes} heroes have")
     if unknown:
         print("Not in tools/sets.json yet: " + ", ".join(unknown))
+    new = sorted({c["type"] for c in index["cards"]} - set(TYPES))
+    if new:
+        print("Without a frame in tools/game_frames.py yet: " + ", ".join(new))
 
 
 if __name__ == "__main__":

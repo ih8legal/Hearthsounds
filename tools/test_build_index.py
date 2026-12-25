@@ -403,6 +403,8 @@ class Build(unittest.TestCase):
         self.assertEqual(index["frames"], hashlib.sha1(text.encode()).hexdigest()[:12])
         expected = {"files": [{"key": "aa11", "start": 10}], "cards": {"A": cards["A"]}}
         self.assertEqual(json.loads(text), frames | expected)
+        frames["frames"] |= dict.fromkeys(["HERO", "LOCATION", "SPELL", "WEAPON"], {"normal": {}, "golden": {}})
+        index["cards"][1]["type"] = "SOMETHING_NEW"
         problems = ["no golden frame for a minion", "only 1 cards with the icon of their set"]
         self.assertEqual(b.check_frames(index, frames), problems)
 

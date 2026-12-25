@@ -8,6 +8,7 @@ import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.DrawingLists
 import io.github.ih8legal.hearthsounds.data.Loads
 import io.github.ih8legal.hearthsounds.data.PartStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -48,7 +49,9 @@ class CardPictures(
 ) {
     /** Everything that has to do with OpenGL happens here. */
     private val thread = Executors.newSingleThreadExecutor { Thread(it, "cards") }.asCoroutineDispatcher()
-    private val painter by lazy(LazyThreadSafetyMode.NONE) { CardPainter() }
+
+    /** Only for the [thread]. */
+    private var painter: CardPainter? = null
 
     private val lock = Mutex()
     private var lastKit: Kit? = null
@@ -91,29 +94,61 @@ class CardPictures(
             }
         }
 
-    private suspend fun <T> oneOfAFew(draw: suspend () -> T): T = withContext(Dispatchers.Default) { drawing.withPermit { draw() } }
+    private suspend fun <T> oneOfAFew(draw: suspend () -> T): T =
+        withContext(Dispatchers.Default) {
+            drawing.withPermit {
+                try {
+                    draw()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: IllegalStateException) {
+                    startOver()
+                    throw e
+                }
+            }
+        }
+
+    /** Android can take everything away that was on the graphics chip. The next card starts with nothing then. */
+    private suspend fun startOver() {
+        lock.withLock { lastKit = null }
+        withContext(thread) { painter = null }
+    }
 
     private suspend fun kit(index: CardIndex): Kit =
         lock.withLock {
-            lastKit?.takeIf { it.mark == index.frames }
-                ?: Kit(index.frames, lists.get(FRAMES, index.frames, index.schema)).also {
-                    lastKit?.close()
-                    lastKit = it
-                }
+            lastKit?.takeIf { it.mark == index.frames } ?: newKit(index).also {
+                lastKit?.close()
+                lastKit = it
+            }
         }
+
+    private suspend fun newKit(index: CardIndex): Kit {
+        val list = lists.get(FRAMES, index.frames, index.schema)
+        return Kit(index.frames, list, withContext(thread) { painter ?: CardPainter().also { painter = it } })
+    }
 
     /** Everything that was loaded for one list. */
     private inner class Kit(
         val mark: String,
         val list: FrameList,
+        private val ownPainter: CardPainter,
     ) {
         private val pieces = Loads<Int, ByteArray>(scope, most = 16_000_000, size = { it.size.toLong() })
         private val letters = Loads<Int, LetterPainter>(scope, most = 8)
         private val meshes = Loads<Int, GlMesh>(scope, most = Long.MAX_VALUE)
         private val textures =
-            Loads<Int, GlTexture>(scope, most = MOST_TEXTURES, size = { it.bytes }) { scope.launch(thread) { painter.delete(it) } }
+            Loads<Int, GlTexture>(scope, most = MOST_TEXTURES, size = { it.bytes }) { texture ->
+                scope.launch(thread) { if (ownPainter === painter) ownPainter.delete(texture) }
+            }
 
         suspend fun close() = textures.clear()
+
+        private suspend fun <T> paint(work: CardPainter.() -> T): T =
+            withContext(thread) {
+                // Another painter doesn't know the meshes and textures of this one.
+                if (ownPainter !== painter) throw IOException("What was on the graphics chip is gone")
+                ownPainter.work()
+            }
 
         private suspend fun piece(number: Int): ByteArray =
             pieces.get(number) { parts.load(list.piece(number), list.servers) { it } }
@@ -122,12 +157,12 @@ class CardPictures(
             letters.get(number) { list.font(number).let { LetterPainter(it, piece(it.piece)) } }
 
         private suspend fun mesh(number: Int): GlMesh {
-            if (number == CardLayer.SQUARE) return withContext(thread) { painter.square }
+            if (number == CardLayer.SQUARE) return ownPainter.square
             return meshes.get(number) {
                 val mesh = list.mesh(number)
                 val points = directBuffer(piece(mesh.pointsPiece), mesh.pointsStart, mesh.pointCount * mesh.pointSize)
                 val corners = directBuffer(piece(mesh.cornersPiece), mesh.cornersStart, mesh.cornerCount * mesh.cornerSize)
-                withContext(thread) { painter.mesh(mesh, points, corners) }
+                paint { mesh(mesh, points, corners) }
             }
         }
 
@@ -135,7 +170,7 @@ class CardPictures(
             textures.get(number) {
                 val source = list.texture(number)
                 val pixels = parts.load(source.place, list.servers) { directBuffer(source.pixels(it)) }
-                withContext(thread) { painter.texture(source, pixels) }
+                paint { texture(source, pixels) }
             }
 
         /** @param art the card's art, or null to leave a hole in its place */
@@ -153,19 +188,19 @@ class CardPictures(
             val written = coroutineScope { texts.map { async { it.first to write(it.second, it.first, density) } }.awaitAll() }
             while (true) {
                 val textures = loadAll(layers.flatMap { it.textures }.distinct(), ::texture)
-                withContext(thread) {
+                paint {
                     val pictures = mutableListOf<GlTexture>()
                     try {
-                        val ownArt = art?.let(painter::texture)?.also { pictures += it }
+                        val ownArt = art?.let(::texture)?.also { pictures += it }
                         val painted = layers.map { it.on(meshes.getValue(it.mesh), textures, ownArt) }
                         val writing =
                             written.map { (room, picture) ->
-                                val texture = painter.texture(picture).also { pictures += it }
+                                val texture = texture(picture).also { pictures += it }
                                 GlLayer(meshes.getValue(room.mesh ?: CardLayer.SQUARE), 0, room.place(), Brush.TEXT, texture)
                             }
-                        painter.paint(painted + writing, box, width)
+                        paint(painted + writing, box, width)
                     } finally {
-                        pictures.forEach(painter::delete)
+                        pictures.forEach(::delete)
                     }
                 }?.let { return it }
                 // Another card's textures needed the room before this one was painted.
@@ -211,7 +246,7 @@ class CardPictures(
             width: Int,
         ): Bitmap {
             val shape = GlLayer(mesh(layer.mesh), layer.piece, layer.at, Brush.SHAPE)
-            return withContext(thread) { checkNotNull(painter.paint(listOf(shape), box, width)) }
+            return paint { checkNotNull(paint(listOf(shape), box, width)) }
         }
 
         /** Where the corners of the art would be. It lies flat and isn't turned, so the outermost points are enough. */
