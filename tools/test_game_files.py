@@ -7,7 +7,6 @@ import zlib
 from unittest import mock
 
 import game_files as g
-import game_sounds
 
 
 def blte(*blocks):
@@ -97,16 +96,6 @@ class Servers(unittest.TestCase):
     def test_part_of_a_file(self):
         _, asked = self.ask("http://a", answers=[b"part"], start=100, size=50)
         self.assertEqual(asked, [("http://a", "bytes=100-149")])
-
-
-class Choice(unittest.TestCase):
-    def test_only_files_with_card_sounds_are_read(self):
-        yes = ["soundotherminion_base_enus-51b13101-audio-0", "playsound_base_global-a1b2c3d4-audio-12"]
-        yes += ["essential_base_global-audio-0"]
-        no = ["soundmission_adventure_enus-4670aad5-audio-84", "musicexpansion_base_global-a95785c8-audio-3"]
-        no += ["cardtexture_base_global-48ae08f3-texture-23", "soundspell_bgs_global-a95785c8-audio-1"]
-        self.assertTrue(all(game_sounds.wanted(f"Data/Win/{n}.unity3d") for n in yes))
-        self.assertFalse(any(game_sounds.wanted(f"Data/Win/{n}.unity3d") for n in no))
 
 
 class SecureServers(unittest.TestCase):

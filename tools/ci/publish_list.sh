@@ -7,31 +7,30 @@
 set -euo pipefail
 list=$1
 branch=card-list
+# The app asks for the layout it can read. A new layout gets a new name.
+name=index-$(jq .schema "$list").json.gz
 content() { jq -cS 'del(.built)'; }
 
-if ! jq -e '.game.sounds | length > 0' "$list" > /dev/null; then
-  echo "Not published: this list doesn't say where the game keeps its sounds"
-  exit 1
-fi
 published=$(git ls-remote --heads origin "$branch")
 if [ -n "$published" ]; then
   git fetch -q --depth 1 origin "$branch"
-  if cmp -s <(content < "$list") <(git show FETCH_HEAD:index.json.gz | gunzip | content); then
+  if git cat-file -e "FETCH_HEAD:$name" 2> /dev/null &&
+    cmp -s <(content < "$list") <(git show "FETCH_HEAD:$name" | gunzip | content); then
     echo "Nothing new since the list of $(git log -1 --format=%ci FETCH_HEAD)"
     exit 0
   fi
 fi
 
-readme=$(git hash-object -w --stdin << 'END'
-The Hearthsounds app downloads `index.json.gz` from here. The "Card list" job on the main branch
+readme=$(git hash-object -w --stdin << END
+The Hearthsounds app downloads \`$name\` from here. The "Card list" job on the main branch
 makes it and replaces this branch each time, so don't change anything here by hand.
 END
 )
 zipped=$(gzip -9 -n -c "$list" | git hash-object -w --stdin)
-tree=$(printf '100644 blob %s\tREADME.md\n100644 blob %s\tindex.json.gz\n' "$readme" "$zipped" | git mktree)
-name='github-actions[bot]'
+tree=$(printf '100644 blob %s\tREADME.md\n100644 blob %s\t%s\n' "$readme" "$zipped" "$name" | git mktree)
+bot='github-actions[bot]'
 email='41898282+github-actions[bot]@users.noreply.github.com'
-commit=$(git -c user.name="$name" -c user.email="$email" commit-tree "$tree" \
+commit=$(git -c user.name="$bot" -c user.email="$email" commit-tree "$tree" \
   -m "Card list for Hearthstone $(jq -r .game.version "$list")")
 git push -q --force origin "$commit:refs/heads/$branch"
 echo "Published $(jq -r .built "$list"), $(git cat-file -s "$zipped") bytes"

@@ -14,16 +14,16 @@ runs:
       shell: bash
       run: echo "version=$(python3 tools/game_sounds.py --version || echo unknown)" >> "$GITHUB_OUTPUT"
 
-    # Where the game's sounds are changes only when the game does. If a new list can't be made, the
-    # last one is used: most sounds don't move. The number in the key goes up when game-sounds.json
-    # gets a new layout.
+    # The game's sounds change only when the game does. If a new list can't be made, the last one is
+    # used: most sounds don't move. The number in the key goes up when game-sounds.json gets a new
+    # layout.
     - name: Find the list of the game's sounds
       id: sounds
       uses: actions/cache/restore@v4
       with:
         path: game-sounds.json
-        key: game-sounds-2-${{ steps.game.outputs.version }}
-        restore-keys: game-sounds-2-
+        key: game-sounds-3-${{ steps.game.outputs.version }}
+        restore-keys: game-sounds-3-
 
     - uses: actions/setup-python@v5
       if: steps.sounds.outputs.cache-hit != 'true' && steps.game.outputs.version != 'unknown'
@@ -44,11 +44,10 @@ runs:
       uses: actions/cache/save@v4
       with:
         path: game-sounds.json
-        key: game-sounds-2-${{ steps.game.outputs.version }}
+        key: game-sounds-3-${{ steps.game.outputs.version }}
 
     - name: Make the card list
       shell: bash
       run: |
-        python3 tools/build_index.py --out app/src/main/assets/index.json \
-          $([ -f game-sounds.json ] && echo --game-sounds game-sounds.json)
+        python3 tools/build_index.py --game-sounds game-sounds.json --out app/src/main/assets/index.json
         ls -l app/src/main/assets
