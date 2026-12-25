@@ -1,22 +1,27 @@
-"""Scratch: how far the scenes reach over their cards, and how a minion falls."""
-import json
-import numpy as np
-from like import Like
-from model_like import Show
-L = Like(path="/tmp/cache/game-frames-d.json"); S = Show("/tmp/cache/diamonds-list.json", L.gl, size=512); by = {c["id"]: c for c in L.hsj.values()}
-BOX = (-1.8, 1.8, -2.0, 2.2); W, H = L.size; x0, x1, z0, z1 = BOX
-L.view = (2 / (x1 - x0), -(x1 + x0) / (x1 - x0), 2 / (z1 - z0), -(z1 + z0) / (z1 - z0))
-def extent(card, at):
-    m = S.d["models"][S.d["cards"][card]]; a = L.about(by[card], L.white); a["has"].add("model"); a["model"] = S.draw(m, at, at); a["backdrop"] = (*m["backdrop"], 1.)
-    for k in ("plane", "wall"):
-        if k in m: a[k] = L.own(S.points(m[k]))
-    L.frame(a, "diamond"); im = L.shot(); al = im[..., 3] > 25; h, w = al.shape; ys, xs = np.nonzero(al)
-    full = (xs.min() / w * (x1 - x0) + x0, (xs.max() + 1) / w * (x1 - x0) + x0, z1 - (ys.max() + 1) / h * (z1 - z0), z1 - ys.min() / h * (z1 - z0))
-    X = np.arange(w) / w * (x1 - x0) + x0; Z = z1 - np.arange(h) / h * (z1 - z0); out = al & ~((X[None] > -1.2) & (X[None] < 1.22) & (Z[:, None] > -1.61) & (Z[:, None] < 1.779)); return full, out.mean() / max(al.mean(), 1e-9)
-seen = set()
-for card, n in sorted(S.d["cards"].items()):
-    if n in seen: continue
-    seen.add(n); m = S.d["models"][n]
-    try: r = [extent(card, m["length"] * k / 9) for k in range(9)]
-    except Exception as e: print("FAILED", card, repr(e)[:100]); continue
-    e = np.array([x for x, _ in r]); o = max(x for _, x in r); print("REACH" if o > 0 else "FITS", card, np.round([e[:, 0].min(), e[:, 1].max(), e[:, 2].min(), e[:, 3].max()], 2), "outside", round(100 * o, 2), "%", "own" if "plane" in m else "")
+"""Scratch: how a minion falls on the board."""
+from game_files import Game
+from game_sounds import Reader
+from game_parts import Parts
+from look import Look, r, tidy
+game = Game(); reader = Reader(game); parts = Parts(game, reader); look = Look(parts)
+def keys(c): return [[r(k["time"]), tidy(k["value"]), tidy(k["inSlope"]), tidy(k["outSlope"])] for k in c["m_Curve"]]
+def clip(thing):
+    t = parts.tree(thing); print("  CLIP", t["m_Name"], "legacy", t.get("m_Legacy"), "rate", t.get("m_SampleRate"), "wrap", t.get("m_WrapMode"))
+    for kind in ("m_PositionCurves", "m_ScaleCurves", "m_EulerCurves", "m_RotationCurves", "m_FloatCurves"):
+        for c in t.get(kind, []): print("    ", kind[2:], c.get("path"), c.get("attribute", ""), str(keys(c["curve"]))[:1500])
+    if t.get("m_CompressedRotationCurves"): print("     compressed", len(t["m_CompressedRotationCurves"]))
+    for e in t.get("m_Events", []): print("     EVENT", tidy(e))
+WANT = ("Spawn", "Summon", "Drop", "Land")
+for title, ref in (("PLAY", "23b7de16184fa8042bf6b734e7ca4d60"), ("MEDIUM", "b66403dbb17e349b7a74ccac69286f92"), ("LARGE", "513cb0dd369e94392a07ca635673e08d"), ("HAND", "d00eb0f79080e0749993fe4619e9143d")):
+    name, root = parts.numbered(ref, "GameObject"); file = parts.file(name); print("=====", title)
+    def go(place, path):
+        f = file.tree(place); path += "/" + f["m_Name"]
+        for c in f["m_Component"]:
+            c = c["component"]["m_PathID"]
+            if file.kind(c) == "Animation":
+                t = file.tree(c); clips = [parts.follow(name, a) for a in t["m_Animations"]]; named = [(parts.tree(x)["m_Name"], x) for x in clips if x]
+                print("ANIMATION", path, [n for n, _ in named])
+                for n, x in named:
+                    if title != "HAND" and any(w in n for w in WANT): clip(x)
+        for ch in file.children(place): go(ch, path)
+    go(root, "")
