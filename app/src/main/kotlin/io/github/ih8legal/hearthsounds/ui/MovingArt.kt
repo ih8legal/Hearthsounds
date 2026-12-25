@@ -139,6 +139,7 @@ private fun loadedArt(
         val next = loaded.getOrNull()
         scene = next as? MovingScene // If the same scene is still there, this changes nothing.
         shown = if (next is MovingScene) scene?.takeIf { it.isDrawn.await() } else next
+        if (shown == null) scene = null // The next try starts from the beginning.
         loading = false
     }
     LaunchedEffect(shown) {
