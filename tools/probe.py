@@ -1,41 +1,55 @@
-"""Scratch: which paints all diamond models use, and how."""
-import json, traceback, collections, time
+"""Scratch: timelines and animators of diamond models."""
+import json, traceback, collections
 import numpy as np
 from dia import Dia
-from dia_draw import Painter as Models
 from dia_all import every
-D = Dia(); found = every(D); M = Models(D, 64)
-use, blends, keys, vals, parts, cols, texs = (collections.defaultdict(collections.Counter) for _ in range(7)); sizes = {}; pshaders = collections.Counter(); info = {}
+from dia_time import curves, what, crc
+D = Dia(); found = every(D); tracks, props, wraps, owners = (collections.Counter() for _ in range(4)); shown = 0
+def paths(nodes): root = nodes[0]["path"]; return {crc(n["path"][len(root) + 1:]): n for n in nodes}
+def sub(nodes, n): k = nodes.index(n); out = [n]; [out.append(x) if x["depth"] > n["depth"] else None for x in nodes[k + 1:] if (not out or True) and all(y["depth"] > n["depth"] for y in nodes[k + 1: nodes.index(x) + 1])]; return out
+def clip_lines(clip, nodes, n):
+    base = n["path"]; by = {crc(x["path"][len(base) + 1:] if x is not n else ""): x for x in sub(nodes, n)}; rows = []
+    for path, typ, attr, custom, part, v in curves(clip):
+        x = by.get(path); kind = "?" if x is None else "particles" if x.get("ParticleSystemRenderer") else "mesh" if x.get("mesh") else "empty"; w = what(typ, attr, custom); changes = v[0] != "same" and len({round(k[1][3], 3) for k in v[1]} if v[0] == "keys" else {round(q, 3) for q in v[3]}) > 1
+        rows.append((x["name"] if x else path, kind, typ, w, part, changes, v)); props[(kind, typ, w, changes)] += 1
+    return rows
 for card in sorted(found):
     if card.startswith("HERO"): continue
     try:
-        nodes = D.nodes(found[card]["guid"]); T = M.things(nodes); tx = {}; me = {}
-        for t in T:
-            q = t["mat"]; s = q["shader"]; n = s["name"]; use[n][card] += 1; p = s["passes"][0]; num = lambda v: q["f"].get(v, v) if isinstance(v, str) else v
-            blends[n][(tuple(num(b) for b in p["blend"]), num(p["zwrite"]), num(p["cull"]), num(p["ztest"]), len(s["passes"]), t["queue"])] += 1; keys[n][tuple(q["keys"] or ()) if not isinstance(q["keys"], str) else q["keys"]] += 1
-            for k in s["defaults"]:
-                if k in q["f"]: vals[n][(k, round(q["f"][k], 3))] += 1
-                if k in q["c"]: cols[n][(k, tuple(round(x, 2) for x in q["c"][k]))] += 1
-                if k in q["tex"]: texs[n][(k, q["tex"][k][1] != [1, 1] or q["tex"][k][2] != [0, 0])] += 1
-            for k, x in q["tex"].items():
-                if k in s["defaults"]: tx[x[0]] = 1
-            me[t["node"]["mesh"]] = t["mesh"]["n"]
-            if t["node"].get("va"): tx[D.parts.follow(t["node"]["file"], t["node"]["va"]["AnimationTexture"])] = 2
-        kb = 0; fm = collections.Counter()
-        for x in tx:
-            r = D.parts.tree(x); fm[(r["m_Width"], r["m_Height"], r["m_TextureFormat"])] += 1; kb += (r.get("m_StreamData") or {}).get("size", 0) or r.get("m_CompleteImageSize", 0)
-        ps = [n for n in nodes if n["on"] and n.get("ParticleSystemRenderer") and n["ParticleSystemRenderer"]["m_Enabled"]]
-        for n in ps:
-            r = n["ParticleSystemRenderer"]; mt = [D.mat(D.parts.follow(n["file"], x)) for x in r["m_Materials"] if x["m_PathID"]]; pshaders[(mt[0]["shader"]["name"] if mt and mt[0] and mt[0]["shader"] else None, r["m_RenderMode"])] += 1
-        vas = [n["va"] for n in nodes if n.get("va") and n["on"]]
-        print("MODEL", card, "meshes", len(me), "points", sum(me.values()), "layers", len(T), "textures", dict(fm), "MB", round(kb / 1e6, 1), "particles", len(ps), "va", [(v["VertexCount"], v["RecordedFrameCount"], v["OriginalFrameCount"], v["OriginalFPS"], v["AnimationSpeed"], [(a["name"], a["frameRange"]["x"], a["frameRange"]["y"]) for a in v["AnimationData"]]) for v in vas], "anim", sum(1 for n in nodes if n["on"] and n.get("Animator")), "dir", sum(1 for n in nodes if n.get("PlayableDirector")), "static with VAT", sum(1 for t in T if t["node"].get("va") is None and t["mat"]["shader"]["name"].startswith("VAT/") and "Mask" not in t["node"]["name"]))
+        nodes = D.nodes(found[card]["guid"]); show = card in ("CATA_470", "DEEP_020", "BE_259", "TIME_609", "VAC_415", "RLK_803")
+        for n in nodes:
+            d = n.get("PlayableDirector")
+            if d and n["on"]:
+                name = n["file"]; wraps[(d["m_InitialState"], d["m_WrapMode"], d["m_Enabled"])] += 1; a = D.parts.follow(name, d["m_PlayableAsset"])
+                if not a: print("NOASSET", card); continue
+                t = D.parts.tree(a); bind = {D.parts.follow(name, b["key"]): b["value"] for b in d["m_SceneBindings"]}
+                if show: print("DIRECTOR", card, t["m_Name"], {k: d[k] for k in ("m_InitialState", "m_WrapMode", "m_InitialTime", "m_DirectorUpdateMode")}, {k: v for k, v in t.items() if k in ("m_DurationMode", "m_FixedDuration", "m_EditorSettings")})
+                def track(ref, depth=0):
+                    x = D.parts.follow(a[0], ref)
+                    if not x: return
+                    tr = D.parts.tree(x); sc = D.parts.follow(x[0], tr["m_Script"]); kind = D.parts.tree(sc)["m_ClassName"] if sc else "?"; tracks[(kind, bool(tr.get("m_Muted")))] += 1; b = bind.get(x); o = None
+                    if b and b["m_PathID"]:
+                        f = D.parts.file(name); o = f.owner(b["m_PathID"]) if f.kind(b["m_PathID"]) != "GameObject" else b["m_PathID"]; o = f.tree(o)["m_Name"] if o else None
+                    if show: print("  " * depth + " TRACK", kind, tr["m_Name"], "->", o, "muted", tr.get("m_Muted"))
+                    for c in tr.get("m_Clips", []):
+                        q = D.parts.follow(x[0], c["m_Asset"]); qt = D.parts.tree(q) if q else {}; extra = {k: v for k, v in qt.items() if k not in ("m_GameObject", "m_Script", "m_Name", "m_Enabled")}
+                        if show: print("  " * depth + "   CLIP", c["m_DisplayName"], round(c["m_Start"], 3), round(c["m_Duration"], 3), "scale", c["m_TimeScale"], json.dumps(extra)[:300])
+                        ac = D.parts.follow(q[0], qt["m_Clip"]) if qt.get("m_Clip") else None
+                        if ac and o:
+                            node = next(z for z in nodes if z["name"] == o); rows = clip_lines(D.parts.tree(ac), nodes, node)
+                            if show: [print("  " * depth + "      CURVE", r[:6], json.dumps(r[6])[:260]) for r in rows if r[5]][:12]
+                    if tr.get("m_AnimClip") and D.parts.follow(x[0], tr["m_AnimClip"]) and o:
+                        node = next(z for z in nodes if z["name"] == o); rows = clip_lines(D.parts.tree(D.parts.follow(x[0], tr["m_AnimClip"])), nodes, node)
+                        if show: print("  " * depth + "   OWNCLIP"); [print("  " * depth + "      CURVE", r[:6], json.dumps(r[6])[:260]) for r in rows if r[5]][:12]
+                    for r in tr.get("m_Children", []): track(r, depth + 1)
+                for r in t["m_Tracks"]: track(r)
+            if n.get("Animator") and n["on"]:
+                c = D.parts.follow(n["file"], n["Animator"]["m_Controller"]); 
+                if not c: owners["animator without a controller"] += 1; continue
+                ct = D.parts.tree(c); owners["animator with"] += 1
+                for r in ct["m_AnimationClips"]:
+                    ac = D.parts.follow(c[0], r); at = D.parts.tree(ac); rows = clip_lines(at, nodes, n); m = at["m_MuscleClip"]
+                    if show: print("ANIMATOR", card, n["name"], at["m_Name"], "from", m["m_StartTime"], "to", m["m_StopTime"], "loop", m["m_LoopTime"]); [print("      CURVE", r[:6], json.dumps(r[6])[:200]) for r in [x for x in rows if x[5]][:10]]
     except Exception: print("FAILED", card); traceback.print_exc()
-for n in sorted(use, key=lambda n: -len(use[n])):
-    print("SHADER", n, len(use[n]), "models", sum(use[n].values()), "times; e.g.", list(use[n])[:6]); print("  STATE", blends[n].most_common(8)); print("  KEYS", keys[n].most_common(6)); print("  TEX", dict(texs[n]))
-    v = collections.defaultdict(dict)
-    for (k, x), c in vals[n].items(): v[k][x] = c
-    for k, d in v.items(): print("  F", k, dict(sorted(d.items(), key=lambda i: -i[1])[:9]), len(d))
-    v = collections.defaultdict(dict)
-    for (k, x), c in cols[n].items(): v[k][x] = c
-    for k, d in v.items(): print("  C", k, dict(sorted(d.items(), key=lambda i: -i[1])[:6]), len(d))
-print("PARTICLES", pshaders.most_common(30))
+print("WRAPS", wraps); print("TRACKS", tracks.most_common(20)); print("OWNERS", owners)
+for (kind, typ, w, ch), c in props.most_common(90): print("PROP", c, kind, typ, w, "changes" if ch else "same")
