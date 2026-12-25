@@ -22,5 +22,5 @@ jobs:
           key: parts-3
       - run: pip install -q UnityPy==1.25.4 numpy pillow moderngl opencv-python-headless
       - run: sudo apt-get install -y -qq libegl1 libgles2 libgl1-mesa-dri libegl-mesa0 > /dev/null
-      - run: python tools/game_frames.py --out /tmp/cache/game-frames.json
+
       - run: python tools/probe.py

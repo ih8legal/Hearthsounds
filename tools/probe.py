@@ -1,23 +1,54 @@
-"""Scratch: how much room each kind of card takes."""
-import json, numpy as np
-from app_like import Painter
-L = Painter.__new__(Painter)
-import app_like
-class P(Painter):
-    def __init__(self): self.d = json.load(open("/tmp/cache/game-frames.json")); self.blobs = {}; self.loaded = 0
-L = P()
-def pts(n):
-    if n < 0: return np.array([[-.5, -.5, 0], [.5, -.5, 0], [-.5, .5, 0], [.5, .5, 0]])
-    m = L.d["meshes"][n]; piece, start, count, each = m["points"]; return np.frombuffer(L.piece(piece), np.uint8)[start:start + count * each].reshape(count, each)[:, :12].copy().view("<f4").astype(float)
-for kind, versions in L.d["frames"].items():
-    for version, f in versions.items():
-        by = {}
-        for p in f["parts"]:
-            m = L.d["meshes"][p["mesh"]] if p["mesh"] >= 0 else None; v = pts(p["mesh"])
-            if m: a, c = m["pieces"][min(p["piece"], len(m["pieces"]) - 1)]; q, s, z = m["corners"]; idx = np.frombuffer(L.piece(q), "<u4" if z == 4 else "<u2", a + c, s)[a:]; v = v[np.unique(idx)]
-            w = np.c_[v, np.ones(len(v))] @ np.array(p["at"]).reshape(3, 4).T; key = "/".join(p.get("only", [])) or "-"
-            if p["paint"] in ("shadow", "stain"): key += " (shadow)"
-            lo, hi = w.min(0), w.max(0); o = by.get(key); by[key] = (np.minimum(lo, o[0]), np.maximum(hi, o[1])) if o else (lo, hi)
-        lo = np.min([b[0] for b in by.values()], 0); hi = np.max([b[1] for b in by.values()], 0); print("BOX", kind, version, "x", lo[0].round(3), hi[0].round(3), "z", lo[2].round(3), hi[2].round(3), "|", " ".join(f"{k}:{a[0]:.2f}..{b[0]:.2f},{a[2]:.2f}..{b[2]:.2f}" for k, (a, b) in by.items() if a[0] < -1.02 or b[0] > 1.05 or a[2] < -1.35 or b[2] > 1.4))
-        for n, t in f["texts"].items():
-            if "mesh" not in t: print("  TEXT", n, "at", [round(t["at"][i], 2) for i in (3, 7, 11)], "w", t["width"], "h", t["height"], "size", t["size"], {k: t[k] for k in ("smallest", "share", "fills", "cut", "cutAtTop") if k in t}, "scale", [round(t["at"][i], 2) for i in (0, 9)])
+"""Scratch: what the diamond cards' models are made of."""
+import collections, json, sys
+from game_files import Game, check, unpack
+from game_sounds import Reader
+from game_parts import Parts
+from unity_file import UnityFile
+from card_links import read_tables, number
+
+def diamond_in(job):
+    file, stored, numbers, unity = job; things = UnityFile(check(file, unpack(stored)), unity); out = {}
+    for n in numbers:
+        for tree in things.parts(things.inside[n]) if things.inside.get(n) else []:
+            if tree.get("m_DiamondModel"): out[n] = {k: v for k, v in tree.items() if "iamond" in k}
+    return out
+
+def main():
+    game = Game(); reader = Reader(game); parts = Parts(game, reader)
+    collectible = read_tables(reader.one("dbf.unity3d")).collectible
+    cards = {n: c for c, n in parts.cards.items() if c in collectible}; found = {}
+    for _, defs in reader.many("Card definitions", set(cards), parts._where, diamond_in): found |= {cards[n]: d for n, d in defs.items()}
+    print("COUNT", len(found)); use = collections.Counter(k for d in found.values() for k, v in d.items() if v and v != {"m_FileID": 0, "m_PathID": 0}); print("USED", dict(use))
+    first = sorted(found)[0]; print("ONE", first, json.dumps(found[first])[:1500])
+    kinds, shaders, comps = collections.Counter(), collections.Counter(), collections.Counter(); shown = 0
+    for card in sorted(found)[:: max(len(found) // 14, 1)]:
+        thing = parts.numbered(number(found[card]["m_DiamondModel"]))
+        if not thing: print("GONE", card); continue
+        name = thing[0]; file = parts.file(name); lines = []; mine = collections.Counter()
+        def walk(place, depth=0):
+            fields = file.tree(place); about = []; below = []
+            for c in (c["component"]["m_PathID"] for c in fields["m_Component"]):
+                kind = file.kind(c); mine[kind] += 1
+                if kind in ("Transform", "RectTransform"): below = [file.owner(x["m_PathID"]) for x in file.tree(c)["m_Children"]]; continue
+                t = file.tree(c)
+                if kind in ("MeshFilter", "SkinnedMeshRenderer"):
+                    m = parts.follow(name, t["m_Mesh"])
+                    if m: mt = parts.tree(m); about.append(f"{kind} {mt['m_Name']} {mt['m_VertexData']['m_VertexCount']}pts {sum(s['indexCount'] for s in mt['m_SubMeshes']) // 3}tri shapes={len(mt['m_Shapes']['channels'])} bones={len(t.get('m_Bones', []))}")
+                if kind in ("MeshRenderer", "SkinnedMeshRenderer", "ParticleSystemRenderer"):
+                    for r in t["m_Materials"]:
+                        mat = parts.follow(name, r)
+                        if mat: tr = parts.tree(mat); sh = parts.follow(mat[0], tr["m_Shader"]); sn = parts.tree(sh)["m_ParsedForm"]["m_Name"] if sh else None; shaders[sn] += 1; about.append(f"[{sn}] {[(k, ) for k, s in tr['m_SavedProperties']['m_TexEnvs'] if s['m_Texture']['m_PathID']]}")
+                    if kind == "ParticleSystemRenderer": about.append("particles")
+                if kind in ("Animator", "Animation"): about.append(f"{kind} {t.get('m_Controller') or t.get('m_Animations')}")
+                if kind == "MonoBehaviour": s = parts.follow(name, t["m_Script"]); about.append("script " + (parts.tree(s)["m_ClassName"] if s else "?"))
+            lines.append("  " * depth + fields["m_Name"] + ("" if fields["m_IsActive"] else " (off)") + " " + " | ".join(about))
+            for b in below:
+                if b: walk(b, depth + 1)
+        try: walk(thing[1])
+        except Exception as e: lines.append("ERROR " + repr(e))
+        comps.update(k for k in mine); print("MODEL", card, found[card]["m_DiamondModel"], dict(mine), len(lines), "things")
+        if shown < 3:
+            for l in lines[:70]: print("TREE", l[:330])
+            shown += 1
+    print("SHADERS", shaders.most_common(40)); print("KINDS", comps)
+if __name__ == "__main__": main()
