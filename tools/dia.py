@@ -88,7 +88,7 @@ class Dia:
         return self._tex[thing]
 def movement(va, tex, mesh):
     """frame -> how far every point of the mesh is from its place"""
-    N, F = va["VertexCount"], va["RecordedFrameCount"]; W, H = tex["size"]; td = tex["image"].astype(np.float32); rows = -(-N * F // W); idx = np.round(mesh["num"][:, 0] * N - .5).astype(int)
+    N, F = va["VertexCount"], va["RecordedFrameCount"]; W, H = tex["size"]; td = tex["image"].astype(np.float32); rows = -(-N * F // W); idx = np.clip(np.round(mesh["num"][:, 0] * N - .5).astype(int), 0, N - 1)
     A, B = td[:rows].reshape(-1, 4)[:N * F].reshape(F, N, 4), td[rows + 1:2 * rows + 1].reshape(-1, 4)[:N * F].reshape(F, N, 4)
     dec = lambda p, i: (p[..., i] + p[..., i + 1] / 255) / 255
     d = np.stack([dec(A, 0), dec(A, 2), dec(B, 0)], 2) - .5; n = np.round(dec(B, 2) * 255); d = d * (n * .02 - .02)[..., None]

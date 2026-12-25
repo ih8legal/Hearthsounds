@@ -59,7 +59,7 @@ void main(){ vec2 a = SwapUV > .5 ? uv.yx : uv; a = st(a, MainTex_ST); if (Scrol
  if (Coloring > .5 && Coloring < 1.5) { float v = t.r; t.rgb = v < MiddlePointPos ? mix(LastColor.rgb, MidColor.rgb, v / max(MiddlePointPos, .001)) : mix(MidColor.rgb, WhiteColor.rgb, (v - MiddlePointPos) / max(1. - MiddlePointPos, .001)); }
  float alpha = t.a * Color.a * col.a; if (Dissolve > .5) { float k = Dissolve < 1.5 ? t.a : s.a; alpha *= smoothstep(DissolveFactor, DissolveFactor + DissolveSmoothness + .001, k); }
  if (VertexMask > .5) { vec2 q = uv * VertexMaskUVScaleOffset.xy + VertexMaskUVScaleOffset.zw; vec4 g = VertexMaskLinearGradient; alpha *= 1.; }
- vec3 c = (t.rgb * Color.rgb * col.rgb * ColorMul + ColorAdd) * alpha; o = vec4(c, clamp(alpha * AlphaMul, 0., 1.)); }"""
+ alpha *= AlphaMul; vec3 c = (t.rgb * Color.rgb * col.rgb * ColorMul + ColorAdd) * alpha; o = vec4(c, clamp(alpha, 0., 1.)); }"""
 BLEND = {0: moderngl.ZERO, 1: moderngl.ONE, 2: moderngl.DST_COLOR, 3: moderngl.SRC_COLOR, 4: moderngl.ONE_MINUS_DST_COLOR, 5: moderngl.SRC_ALPHA, 6: moderngl.ONE_MINUS_SRC_COLOR, 7: moderngl.DST_ALPHA, 8: moderngl.ONE_MINUS_DST_ALPHA, 9: 0x0308, 10: moderngl.ONE_MINUS_SRC_ALPHA}
 QUEUE = {"Background": 1000, "Geometry": 2000, "AlphaTest": 2450, "Transparent": 3000, "Overlay": 4000}
 class Painter:
