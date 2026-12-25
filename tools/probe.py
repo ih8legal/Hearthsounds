@@ -1,27 +1,29 @@
-"""Scratch: which way round models are, and what timelines hold."""
-import json, traceback, collections, io
+"""Scratch: what the numbers of the general effects paint mean, and how the flow maps look."""
+import json, traceback, collections
 import numpy as np
 from PIL import Image
 from dia import Dia, shot
-from dia_draw import Painter as Models
 from dia_all import every
-from dia_line import Line
-from match import get
-D = Dia(); found = every(D); M = Models(D, 384); kinds, keys, types = (collections.Counter() for _ in range(3)); shown = set()
+D = Dia(); found = every(D); pairs = collections.defaultdict(collections.Counter); seen = set(); tiles = []; props = {}
+GROUPS = {"_TextureType": "_TEXTURETYPE", "_SecondTexture": "_SECONDTEXTURE_", "_SecondTextureType": "_SECONDTEXTURETYPE", "_Coloring": "_COLORING", "_Dissolve": "_DISSOLVE", "_Scrolling": "_SCROLLING", "_VertexMask": "_VERTEXMASK", "_Fresnel": "_FRESNEL", "_DistanceFadeout": "_DISTANCE"}
 for card in sorted(found):
     if card.startswith("HERO"): continue
     try:
-        L = Line(D, D.nodes(found[card]["guid"]))
-        for c in L.changes:
-            h = c["how"]; keys[(c["key"], h["entryType"])] += 1; k = [k for k in h if k not in ("key", "entryType")]; f = h.get("floatValue") or {}; types[(h["entryType"], f.get("type"))] += 1
-            if (h["entryType"], f.get("type")) not in shown: shown.add((h["entryType"], f.get("type"))); print("MODIFIER", card, json.dumps(h)[:1800])
-        for a in L.active: print("ACTIVE", card, a)
-        print("LINE", card, "idle", L.idle, "length", L.length, "changes", [(c["on"], c["piece"], c["key"], round(c["from"], 2), round(c["for"], 2)) for c in L.changes][:9])
+        for n in D.nodes(found[card]["guid"]):
+            r = n.get("ParticleSystemRenderer"); mats = n.get("mats") or ([D.parts.follow(n["file"], x) for x in r["m_Materials"] if x["m_PathID"]] if r else [])
+            for x in mats:
+                if not x or x in seen: continue
+                seen.add(x); q = D.mat(x)
+                if not q["shader"]: continue
+                s = q["shader"]["name"]; props.setdefault(s, q["shader"]["defaults"])
+                if s == "FX/CommonFX":
+                    for f, k in GROUPS.items(): pairs[f][(q["f"].get(f), tuple(w for w in q["keys"] if w.startswith(k)))] += 1
+                    pairs["blend"][(q["f"].get("_SrcBlendOutline"), q["f"].get("_DstBlendOutline"), q["f"].get("_PremultipliedRGBTexture"), "particles" if r else "mesh")] += 1
+                if "Flowmap" in s and len(tiles) < 24 and not r:
+                    row = [D.tex(q["tex"][k][0]) for k in ("_MainTex", "_EffectTex", "_FlowMapTex") if k in q["tex"]]
+                    ims = [np.asarray(Image.fromarray(t["image"][..., :3]).resize((180, 180))) for t in row]; f = D.tex(q["tex"]["_FlowMapTex"][0])["image"]
+                    ims += [np.repeat(np.asarray(Image.fromarray(f[..., c]).resize((180, 180)))[..., None], 3, 2) for c in (0, 1, 2, 3)]; tiles.append(np.hstack(ims)); print("FLOW", card, q["name"], [(t["name"], t["size"], t["format"]) for t in row], {k: [round(z, 3) for z in v] for k, v in q["c"].items() if k in q["shader"]["defaults"]})
     except Exception: print("FAILED", card); traceback.print_exc()
-print("KEYS", keys.most_common(60)); print("TYPES", types)
-rows = []
-for card in ("FP1_030", "TIME_609", "AV_100", "SW_081", "RLK_593", "BE_557", "EX1_298", "DEEP_020", "CORE_LOE_011", "TOY_357", "WW_379", "CFM_637"):
-    try:
-        T = M.things(D.nodes(found[card]["guid"])); im = M.draw(T, .5, clear=(.3, .3, .3, 1)); art = Image.open(io.BytesIO(get(f"https://art.hearthstonejson.com/v1/512x/{card}.jpg"))).convert("RGB").resize((384, 384)); rows.append(np.vstack([np.asarray(Image.fromarray(im).convert("RGB")), np.asarray(art)]))
-    except Exception: print("FAILED", card); traceback.print_exc()
-shot("sides", Image.fromarray(np.vstack([np.hstack(rows[:6]), np.hstack(rows[6:12])])), 72)
+for f, c in pairs.items(): print("PAIR", f, c.most_common(14))
+for s, d in props.items(): print("PROPS", s, json.dumps(d))
+shot("flow", Image.fromarray(np.vstack(tiles[:12])), 70)
