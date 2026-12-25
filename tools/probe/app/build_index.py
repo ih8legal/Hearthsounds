@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
 """Make the small card index that the app reads.
 
-    python3 tools/build_index.py --out app/src/main/assets/index.json
-        [--sounds firestone|none] [--game-sounds game-sounds.json]
+    python3 tools/build_index.py --out app/src/main/assets/index.json --game-sounds game-sounds.json
 
-Cards and art come from HearthstoneJSON. Which sounds belong to a card comes from Firestone's
-card file. Cards it has no sounds for yet get theirs from the names in the game itself. The app
-never talks to any of them for card data, so a source can be swapped here without touching it.
-
-The list from game_sounds.py also says where the game keeps each sound. With it, the app gets the
-sounds from Blizzard's server and only falls back on Firestone's copies.
+Cards and art come from HearthstoneJSON. Which sounds a card has, and where Blizzard's server keeps
+them, comes from the game itself, in the list from game_sounds.py. Without that list the index has no
+sounds, which is enough to work on the rest of the app. The app only ever reads the index, so a source
+can be swapped here without touching it.
 """
 
 import argparse
+import collections
 import datetime
 import gzip
 import json
@@ -23,214 +21,232 @@ import urllib.request
 
 UA = "Hearthsounds/0.1 (+https://github.com/ih8legal/Hearthsounds)"
 CARDS_URL = "https://api.hearthstonejson.com/v1/latest/enUS/cards.collectible.json"
-FIRESTONE_URL = "https://static.firestoneapp.com/data/cards/cards_enUS.gz.json"
 ART = "https://art.hearthstonejson.com/v1/512x/{id}.webp"
-VOICE = "https://static.firestoneapp.com/audio/sounds/enUS/"
-EFFECTS = "https://static.firestoneapp.com/audio/sounds/common/"
-EXT = ".ogg"
 
 SETS_FILE = pathlib.Path(__file__).with_name("sets.json")
 
-GROUPS = ["Sounds", "Emotes", "During a match", "Holidays", "Error messages", "Other lines"]
-SOUNDS, EMOTES, MATCH, HOLIDAYS, ERRORS, OTHER = range(6)
+# The number of the index's layout. It goes up when apps made for the old layout can't read the new one.
+SCHEMA = 2
 
-# First match wins, so the longer names come before the short ones they contain.
-# The text matched is the line's name in capitals with "_" as the only separator.
-HERO_LINES = [
-    (r"DISABLED", None, None),
-    (r"FIREWORKS_RANK_(ONE|TWO|THREE)", HOLIDAYS, "Fireworks"),
-    (r"LUNAR", HOLIDAYS, "Lunar New Year"),
-    (r"HAPPY_NEW_YEAR", HOLIDAYS, "New Year"),
-    (r"WINTERVEIL|HAPPY_HOLIDAYS|FROST_FESTIVAL", HOLIDAYS, "Winter Veil"),
-    (r"NOBLEGARDEN", HOLIDAYS, "Noblegarden"),
-    (r"HALLOWS_END|HALLOWEEN", HOLIDAYS, "Hallow's End"),
-    (r"FIRE_FESTIVAL", HOLIDAYS, "Midsummer"),
-    (r"PIRATE_DAY", HOLIDAYS, "Pirates' Day"),
-    (r"ERROR_NEED_WEAPON", ERRORS, "Need a weapon"),
-    (r"ERROR_NEED_MANA", ERRORS, "Not enough mana"),
-    (r"ERROR_MINION_ATTACKED", ERRORS, "Minion already attacked"),
-    (r"ERROR_I_ATTACKED", ERRORS, "Already attacked"),
-    (r"ERROR_(JUST_PLAYED|SUMMON_SICKNESS)", ERRORS, "Minion not ready"),
-    (r"ERROR_HAND_FULL", ERRORS, "Hand is full"),
-    (r"ERROR_FULL_MINIONS", ERRORS, "Too many minions"),
-    (r"ERROR_STEALTH", ERRORS, "Target is stealthed"),
-    (r"ERROR_PLAY", ERRORS, "Can't play that"),
-    (r"ERROR_TARGET", ERRORS, "Not a valid target"),
-    (r"ERROR_TAUNT", ERRORS, "Taunt in the way"),
-    (r"ERROR", ERRORS, "Can't do that"),
-    (r"MIRROR_START", MATCH, "Start against the same hero"),
-    (r"MIRROR_GREETINGS", MATCH, "Greeting the same hero"),
-    (r"GREETINGS_RESPONSE", MATCH, "Answering a greeting"),
-    (r"GREETINGS", EMOTES, "Greetings"),
-    (r"THANKS", EMOTES, "Thanks"),
-    (r"WELL_?PLAYED", EMOTES, "Well played"),
-    (r"WOW", EMOTES, "Wow"),
-    (r"OOPS", EMOTES, "Oops"),
-    (r"SORRY", EMOTES, "Sorry"),
-    (r"THREATEN", EMOTES, "Threaten"),
-    (r"PICKED", MATCH, "Chosen"),
-    (r"LOW_?CARDS", MATCH, "Running low on cards"),
-    (r"NO_?CARDS", MATCH, "Out of cards"),
-    (r"THINK(ING)?_?\d*", MATCH, "Thinking"),
-    (r"(?:^|_)TIMER?(?:_|\d|$)", MATCH, "Running out of time"),
-    (r"(?:^|_)START(?:_|\d|$)", MATCH, "Start of the game"),
-    (r"CONCEDE", MATCH, "Concede"),
+GROUPS = [
+    "Sounds",
+    "What heroes say",
+    "Emotes",
+    "During a match",
+    "When playing certain cards",
+    "Holidays",
+    "Error messages",
 ]
+SOUNDS, HEROES, EMOTES, MATCH, CARDS, HOLIDAYS, ERRORS = range(7)
 
-# The order lines appear in on a hero's page.
-LINE_ORDER = {
-    label: i
-    for i, label in enumerate(
-        ["Greetings", "Thanks", "Well played", "Wow", "Oops", "Sorry", "Threaten"]
-        + ["Chosen", "Start of the game", "Start against the same hero", "Greeting the same hero"]
-        + ["Answering a greeting", "Thinking", "Running out of time", "Running low on cards"]
-        + ["Out of cards", "Concede"]
-    )
+# The moments a card makes a sound, in the order of its page, with the group and name of their rows.
+# The numbers are the game's own for what heroes say.
+ROWS = {
+    "play": (SOUNDS, "Play"),
+    "attack": (SOUNDS, "Attack"),
+    "death": (SOUNDS, "Death"),
+    "trigger": (SOUNDS, "Trigger"),
+    "music": (SOUNDS, "Music"),
+    "emote 1": (EMOTES, "Greetings"),
+    "emote 5": (EMOTES, "Thanks"),
+    "emote 2": (EMOTES, "Well played"),
+    "emote 33": (EMOTES, "Wow"),
+    "emote 3": (EMOTES, "Oops"),
+    "emote 6": (EMOTES, "Sorry"),
+    "emote 4": (EMOTES, "Threaten"),
+    "emote 28": (MATCH, "Chosen"),
+    "announcer": (MATCH, "Announcer"),
+    "emote 8": (MATCH, "Start of the game"),
+    "emote 31": (MATCH, "Start against the same hero"),
+    "emote 53": (MATCH, "Greeting the same hero"),
+    "emote 10": (MATCH, "Thinking"),
+    "emote 11": (MATCH, "Thinking"),
+    "emote 12": (MATCH, "Thinking"),
+    "emote 9": (MATCH, "Running out of time"),
+    "emote 14": (MATCH, "Running low on cards"),
+    "emote 15": (MATCH, "Out of cards"),
+    "emote 7": (MATCH, "Concede"),
+    "emote 34": (HOLIDAYS, "New Year"),
+    "emote 30": (HOLIDAYS, "Lunar New Year"),
+    "emote 52": (HOLIDAYS, "Noblegarden"),
+    "emote 38": (HOLIDAYS, "Midsummer"),
+    "emote 48": (HOLIDAYS, "Pirates' Day"),
+    "emote 49": (HOLIDAYS, "Hallow's End"),
+    "emote 32": (HOLIDAYS, "Winter Veil"),
+    "emote 35": (HOLIDAYS, "Fireworks"),
+    "emote 36": (HOLIDAYS, "Fireworks"),
+    "emote 37": (HOLIDAYS, "Fireworks"),
+    "emote 39": (HOLIDAYS, "Fireworks"),
+    "emote 40": (HOLIDAYS, "Fireworks"),
+    "emote 41": (HOLIDAYS, "Fireworks"),
+    "emote 17": (ERRORS, "Not enough mana"),
+    "emote 16": (ERRORS, "Need a weapon"),
+    "emote 20": (ERRORS, "Minion not ready"),
+    "emote 18": (ERRORS, "Minion already attacked"),
+    "emote 19": (ERRORS, "Already attacked"),
+    "emote 21": (ERRORS, "Hand is full"),
+    "emote 22": (ERRORS, "Too many minions"),
+    "emote 25": (ERRORS, "Not a valid target"),
+    "emote 26": (ERRORS, "Taunt in the way"),
+    "emote 23": (ERRORS, "Target is stealthed"),
+    "emote 24": (ERRORS, "Can't play that"),
+    "emote 27": (ERRORS, "Can't do that"),
 }
+# What a hero says who isn't allowed to speak (42 to 47), and numbers the game doesn't use.
+LEFT_OUT = {f"emote {n}" for n in (0, 42, 43, 44, 45, 46, 47, 75)}
+
+CLASSES = {
+    1: "Death Knight",
+    2: "Druid",
+    3: "Hunter",
+    4: "Mage",
+    5: "Paladin",
+    6: "Priest",
+    7: "Rogue",
+    8: "Shaman",
+    9: "Warlock",
+    10: "Warrior",
+    14: "Demon Hunter",
+}
+SILENCED = 188
+
+# One row of a card's page while it is being made. Rows are sorted by group and place. `clips` are the
+# numbers of the clips that play together.
+Row = collections.namedtuple("Row", "group place label clips")
 
 
-def hero_line(name):
-    """(group, label) for a hero's line, or None when it should be left out."""
-    text = re.sub(r"[^A-Z0-9]+", "_", name.upper())
-    for pattern, group, label in HERO_LINES:
-        if re.search(pattern, text):
-            return None if label is None else (group, label)
-    # Nothing known: use the words after the voice's description, or give up on a bare number.
-    tail = re.sub(r"^.*?_(?:MALE|FEMALE|X)_[A-Z0-9]+_", "", text)
-    words = [w for w in re.split(r"_+", tail) if w and not w.isdigit() and w not in ("VO", "EMOTE", "HERO", "X")]
-    label = " ".join(words).capitalize()
-    return (OTHER, label if 2 < len(label) <= 32 else "Extra line")
+def by_a_hero(moment, lines):
+    """If a sound is only there for a hero on the same side, it is the hero who speaks and not the card."""
+    return not moment.startswith("emote") and all(
+        len(line) > 1 and line[1][0] == "same" and line[1][1] in ("card", "character") for line in lines
+    )
 
 
-def _stem(file):
-    return file[: -len(EXT)] if file.endswith(EXT) else file
-
-
-def _is_music(effect, file):
-    return "stinger" in effect.lower() or "stinger" in file.lower()
-
-
-def _is_hero_trigger(file):
-    return re.match(r"VO_(HERO_|TRIGGER)", file, re.I) and "TRIGGER" in file.upper()
-
-
-def _basic(audio, kind, label):
-    """Rows for one of a card's own sounds: play, attack or death."""
-    voices, layers, music, variants, triggers = [], [], [], [], []
-    for effect, entry in (audio.get(f"BASIC_{kind}") or {}).items():
-        main = [_stem(f) for f in entry.get("mainSounds") or []]
-        random = [_stem(r["sound"]) for r in entry.get("randomSounds") or [] if r.get("sound")]
-        for f in main:
-            if _is_music(effect, f):
-                music.append(f)
-            elif _is_hero_trigger(f):
-                triggers.append(f)
-            elif "underlay" in effect.lower():
-                layers.append(f)
-            else:
-                voices.append(f)
-        if "underlay" not in effect.lower():
-            variants += [f for f in random if not _is_music(effect, f)]
-    rows = []
-    if variants:
-        rows += [(label, voices + [v] + layers) for v in variants]
-    elif voices or layers:
-        rows.append((label, voices + layers))
-    if kind == "play":
-        rows += [("Hero's line", [f]) for f in triggers]
-        rows += [("Music", music)] if music else []
-    return rows
-
-
-def card_sounds(audio, is_hero):
-    """The rows on a card's page: [{g: group number, l: label, f: files that play together}]."""
-    if not audio:
-        return []
-    rows = []
-    for kind, label in (("play", "Play"), ("attack", "Attack"), ("death", "Death")):
-        rows += [(SOUNDS, name, files) for name, files in _basic(audio, kind, label)]
-    rows.sort(key=lambda r: r[1] == "Music")  # music last; the sort keeps the rest in place
-    if is_hero:
-        lines = []
-        for name, effects in audio.items():
-            if name.startswith("BASIC_"):
-                continue
-            files = []
-            for entry in effects.values():
-                files += [_stem(f) for f in entry.get("mainSounds") or []]
-                files += [_stem(r["sound"]) for r in entry.get("randomSounds") or [] if r.get("sound")]
-            where = hero_line(name)
-            if where:
-                lines += [(where[0], where[1], [f]) for f in files]
-        rows += _in_order(lines)
-    return _finish(rows)
-
-
-def _in_order(lines):
-    return sorted(lines, key=lambda r: (r[0], LINE_ORDER.get(r[1], 99), r[1] if r[0] != OTHER else ""))
-
-
-def _finish(rows):
-    """Drops repeats and numbers rows that share a name."""
-    seen, unique = set(), []
-    for group, label, files in rows:
-        files = list(dict.fromkeys(files))
-        key = (group, label, tuple(files))
-        if files and key not in seen:
-            seen.add(key)
-            unique.append((group, label, files))
-    totals, used = {}, {}
-    for group, label, _ in unique:
-        totals[(group, label)] = totals.get((group, label), 0) + 1
-    out = []
-    for group, label, files in unique:
-        if totals[(group, label)] > 1:
-            used[(group, label)] = used.get((group, label), 0) + 1
-            label = f"{label} {used[(group, label)]}"
-        out.append({"g": group, "l": label, "f": files})
-    return out
+def file_names(sounds):
+    """{number: a name of its own}. A few clips share a name, so those get the start of their number too."""
+    same = collections.Counter(name.lower() for name in sounds.values())
+    return {n: name if same[name.lower()] == 1 else f"{name} {n[:6]}" for n, name in sounds.items()}
 
 
 def names_by_card(names, ids):
-    """Sorts the game's sound names by the card id they start with: {id: [names]}."""
+    """Sorts sounds by the card id that their names start with: {id: [numbers]}."""
     by_lower = {i.lower(): i for i in ids}
     out = {}
-    for name in names:
+    for number, name in sorted(names.items(), key=lambda item: item[1]):
         words = re.sub(r"^VO_", "", name, flags=re.I).lower().split("_")
         for n in range(min(4, len(words) - 1), 0, -1):  # the longest id that fits
             card = by_lower.get("_".join(words[:n]))
             if card:
-                out.setdefault(card, []).append(name)
+                out.setdefault(card, []).append(number)
                 break
     return out
 
 
-# The order these rows are shown in for cards that aren't heroes.
-NAMED_ROWS = ["Play", "Attack", "Death", "Special line", "Music"]
+class Sounds:
+    """Turns the game's own links from cards to sounds into the rows of a card's page."""
 
+    def __init__(self, game, cards):
+        self._game = game
+        self._cards = {card["id"]: card for card in cards}
+        self.names = file_names({n: sound[0] for n, sound in game["sounds"].items() if len(sound) > 1})
+        self.unknown = collections.Counter()  # emotes that nobody has given a name here yet
 
-def named_sounds(names, card_type):
-    """Like card_sounds, but from nothing more than the names of a card's sounds."""
-    rows, lines, effects = [], [], []
-    for name in sorted(names):
-        text = re.sub(r"[^A-Z0-9]+", "_", name.upper())
-        basic = re.search(r"_(PLAY|ATTACK|DEATH)(?:_?\d+)?$", text)
-        if "STINGER" in text or re.search(r"_MUSIC(?:_?\d+)?$", text):
-            rows.append((SOUNDS, "Music", [name]))
-        elif basic and "_ERROR_" not in text:
-            # Under a spell's name these belong to a minion it summons, not to the spell.
-            if card_type != "SPELL":
-                rows.append((SOUNDS, basic.group(1).capitalize(), [name]))
-        elif card_type == "HERO":
-            if text.startswith("VO_") and hero_line(name):
-                lines.append((*hero_line(name), [name]))
-        elif text.startswith("VO_"):
-            rows.append((SOUNDS, "Special line", [name]))
-        else:
-            effects.append((SOUNDS, "Effect", [name]))
-    rows.sort(key=lambda r: NAMED_ROWS.index(r[1]))
-    # A minion's own sounds are what people look for. Spells and locations only have effects.
-    return _finish(rows + _in_order(lines) or effects)
+        linked = {clip for card in game["cards"].values() for _, lines in card for line in lines for clip in line[0]}
+        self._unlinked = names_by_card({n: name for n, name in self.names.items() if n not in linked}, self._cards)
+
+        # What a hero says about a card is written down with the card. This finds it for the hero.
+        self._said = collections.defaultdict(list)
+        for card in cards:
+            for moment, lines in game["cards"].get(card["id"], []):
+                if by_a_hero(moment, lines):
+                    for clips, (_, _, who) in lines:
+                        self._said[who] += [Row(CARDS, card["name"], card["name"], [clip]) for clip in clips]
+
+    def of(self, card):
+        """The rows of a card's page: [{g: group number, l: label, f: names of the files that play together}]."""
+        rows, together = [], collections.defaultdict(list)
+        for i, (moment, lines) in enumerate(self._game["cards"].get(card["id"], [])):
+            if by_a_hero(moment, lines):
+                for clips, when in lines:
+                    who = self._who(when, clips[0])
+                    rows += [Row(HEROES, who, who, [clip]) for clip in clips]
+            elif moment == "music" or all("Stinger" in self.names.get(clip, "") for line in lines for clip in line[0]):
+                together[f"music {i}"].append(lines)  # not together with the voice, so that both can be heard
+            else:
+                together[moment].append(lines)
+        for moment, sounds in together.items():
+            name = moment if moment.startswith("emote") else moment.split()[0]
+            if name in ROWS:
+                # A spell made from a minion can still have the minion's sounds, but it never plays these.
+                if name not in ("attack", "death") or card["type"] in ("MINION", "HERO", "WEAPON"):
+                    rows += self._moment(name, sounds)
+            elif name not in LEFT_OUT:
+                self.unknown[name] += 1
+        if card["type"] == "HERO":
+            rows += self._said[card["id"]] + self._said[self._game["heroes"].get(card["id"])]
+        if not any(row.group == SOUNDS for row in rows):
+            # Some spells keep their sounds inside an animation, where nobody looked. Their names still tell.
+            for clip in self._unlinked.get(card["id"], []):
+                music = re.search(r"stinger|_music(_?\d+)?$", self.names[clip], re.I)
+                rows.append(Row(SOUNDS, 0, "Music" if music else "Effect", [clip]))
+        return self._finish(rows)
+
+    def _moment(self, name, sounds):
+        """The rows for one moment. Its sounds play together, and the game picks one line of each."""
+        place = list(ROWS).index(name)
+        group, label = ROWS[name]
+        rows = []
+        plain = [next((line[0] for line in lines if len(line) == 1), []) for lines in sounds]
+        varied = max(plain, key=len)
+        others = [clips[0] for clips in plain if clips and clips is not varied]
+        rows += [Row(group, place, label, list(dict.fromkeys([clip, *others]))) for clip in varied]
+        used = {clip for clips in plain for clip in clips}
+        for line in (line for lines in sounds for line in lines if len(line) > 1):
+            # Often the same clip is there for each version of a hero. The first one is enough.
+            rows += [Row(group, place, self._for(label, line[1], clip), [clip]) for clip in line[0] if clip not in used]
+            used.update(line[0])
+        return rows
+
+    def _for(self, label, when, clip):
+        """The label of a line with a condition, such as "Play against Anduin"."""
+        side, _, value = when
+        if side == "self":
+            return f"{label} when silenced" if value == SILENCED else f"{label} in a special case"
+        what = "Start" if label == "Start of the game" else label
+        return f"{what} {'against' if side == 'other' else 'with'} {self._who(when, clip)}"
+
+    def _who(self, when, clip):
+        """The name of the card, character or class that a condition asks for."""
+        _, kind, value = when
+        name = None
+        if kind == "class":
+            name = CLASSES.get(value)
+        elif kind == "character":
+            name = self._game["characters"].get(str(value))
+        elif kind == "card":
+            name = self._cards[value]["name"] if value in self._cards else self._game["names"].get(value)
+            # "Anduin" is enough for "Anduin Wrynn" and all his other versions.
+            character = self._game["characters"].get(str(self._game["heroes"].get(value)), "")
+            if character and character in (name or ""):
+                name = character
+        # Without a name for it, the clip's own name still ends with what the line is about.
+        return name or self.names.get(clip, "").rstrip("_0123456789").split("_")[-1].title()
+
+    def _finish(self, rows):
+        """Puts rows in order, drops repeats, numbers the ones that share a label, and gives the files' names."""
+        wow = [row.clips for row in rows if row.label == "Wow"]
+        unique = {}
+        for row in sorted(rows, key=lambda row: (row.group, row.place)):
+            files = tuple(self.names[clip] for clip in row.clips if clip in self.names)
+            # At fireworks, most heroes just say "Wow" again.
+            if files and not (row.label == "Fireworks" and row.clips in wow):
+                unique[row.group, row.label, files] = None
+        total, used, out = collections.Counter(key[:2] for key in unique), collections.Counter(), []
+        for group, label, files in unique:
+            used[group, label] += 1
+            number = f" {used[group, label]}" if total[group, label] > 1 else ""
+            out.append({"g": group, "l": label + number, "f": list(files)})
+        return out
 
 
 def clean(text):
@@ -240,43 +256,31 @@ def clean(text):
     return text or None
 
 
-def linked_sounds(cards):
-    return sorted({name for card in cards for row in card.get("sounds", []) for name in row["f"]})
-
-
-def game_files(game, cards):
+def game_files(game, names, cards):
     """Where the game keeps these cards' sounds, with a line for each: its name, a tab, the file's number,
     and its place in that file (see sound_places.py). These are plain lines and not JSON so that the app
     can leave them alone until someone opens a card, and so opens faster."""
-    places = {name: place for name, place in game["sounds"].items() if place}
-    any_case = {name.lower(): place for name, place in places.items()}
+    numbers = {name: number for number, name in names.items()}
     files, headers, lines = {}, {}, []
-    for name in linked_sounds(cards):
-        place = places.get(name) or any_case.get(name.lower())
-        if place:
-            checksum, file, *rest = place
-            lines.append(f"{name}\t{' '.join(map(str, [files.setdefault(file, len(files)), *rest]))}")
-            if checksum:
-                headers[str(checksum)] = game["headers"][str(checksum)]
+    for name in sorted({name for card in cards for row in card.get("sounds", []) for name in row["f"]}):
+        _, checksum, file, *place = game["sounds"][numbers[name]]
+        lines.append(f"{name}\t{' '.join(map(str, [files.setdefault(file, len(files)), *place]))}")
+        if checksum:
+            headers[str(checksum)] = game["headers"][str(checksum)]
     return {
         "version": game["version"],
         "servers": game["servers"],
-        "files": [dict(zip(("key", "start"), game["bundles"][i])) for i in files],
+        "files": [dict(zip(("key", "start"), game["files"][i])) for i in files],
         "headers": headers,
         "sounds": "\n".join(lines),
     }
 
 
-def in_game(index):
-    """How many of the cards' sounds are in the game, and how many there are."""
-    return len(index["game"]["sounds"].splitlines()), len(linked_sounds(index["cards"]))
-
-
-def build(cards, firestone, table, now, year=None, game=None):
-    """The whole index. `firestone` maps card id to its entry, or is empty for no sounds.
-    `game` is the list from game_sounds.py."""
+def build(cards, table, now, year=None, game=None):
+    """The whole index, the codes of new sets, and the emotes without a name. `game` is from game_sounds.py."""
+    cards = [{"type": "MINION"} | c for c in cards]
     ids = {c["id"] for c in cards}
-    named = names_by_card(game["sounds"] if game else (), ids)
+    sounds = Sounds(game, cards) if game else None
     out, counts, unknown = [], {}, []
     for c in cards:
         code = c.get("set")
@@ -290,7 +294,7 @@ def build(cards, firestone, table, now, year=None, game=None):
             "name": c["name"],
             "set": known.get("into", code) if known else code,
             "classes": c.get("classes") or [c.get("cardClass") or "NEUTRAL"],
-            "type": c.get("type", "MINION"),
+            "type": c["type"],
             "rarity": c.get("rarity", "FREE"),
         }
         if "cost" in c and c.get("set") != "HERO_SKINS":
@@ -300,11 +304,9 @@ def build(cards, firestone, table, now, year=None, game=None):
                 entry[key] = value
         if c["id"].startswith("CORE_") and c["id"][5:] in ids:
             entry["copy"] = True
-        sounds = card_sounds((firestone.get(c["id"]) or {}).get("audio2"), c.get("type") == "HERO")
-        if not sounds:
-            sounds = named_sounds(named.get(c["id"], []), entry["type"])
-        if sounds:
-            entry["sounds"] = sounds
+        rows = sounds.of(c) if sounds else []
+        if rows:
+            entry["sounds"] = rows
         out.append(entry)
         counts[entry["set"]] = counts.get(entry["set"], 0) + 1
 
@@ -328,19 +330,16 @@ def build(cards, firestone, table, now, year=None, game=None):
     rank = {code: i for i, code in enumerate(table)}
     sets.sort(key=lambda s: (order[s["group"]], rank.get(s["id"], -1)))
     index = {
-        "schema": 1,
+        "schema": SCHEMA,
         "built": now,
         "art": ART,
-        "voice": VOICE,
-        "effects": EFFECTS,
-        "ext": EXT,
         "groups": GROUPS,
         "sets": sets,
         "cards": out,
     }
     if game:
-        index["game"] = game_files(game, out)
-    return index, sorted(set(unknown))
+        index["game"] = game_files(game, sounds.names, out)
+    return index, sorted(set(unknown)), sounds.unknown if sounds else {}
 
 
 def check(index):
@@ -356,9 +355,9 @@ def check(index):
     if any(not c["name"] for c in index["cards"]):
         problems.append("a card with no name")
     if "game" in index:
-        placed, linked = in_game(index)
-        if placed < linked * 0.9:
-            problems.append(f"only {placed} of {linked} sounds found in the game")
+        with_sounds = sum(1 for c in index["cards"] if c.get("sounds"))
+        if with_sounds < len(index["cards"]) * 0.7:
+            problems.append(f"only {with_sounds} cards with sounds")
     return problems
 
 
@@ -372,16 +371,14 @@ def fetch(url):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, type=pathlib.Path)
-    parser.add_argument("--sounds", choices=["firestone", "none"], default="firestone")
     parser.add_argument("--game-sounds", type=pathlib.Path, help="made by game_sounds.py")
     args = parser.parse_args()
 
     cards = fetch(CARDS_URL)
-    firestone = {c["id"]: c for c in fetch(FIRESTONE_URL)} if args.sounds == "firestone" else {}
     table = json.loads(SETS_FILE.read_text())
     game = json.loads(args.game_sounds.read_text()) if args.game_sounds else None
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    index, unknown = build(cards, firestone, table, now, game=game)
+    index, unknown, emotes = build(cards, table, now, game=game)
 
     problems = check(index)
     if problems:
@@ -394,12 +391,13 @@ def main():
     print(f"{len(index['cards'])} cards in {len(index['sets'])} sets, {with_sounds} with sounds, {rows} sounds")
     print(f"{args.out.stat().st_size / 1e6:.1f} MB")
     if game:
-        print(f"{'%d of %d' % in_game(index)} sound files are in Hearthstone {game['version']}")
+        files = index["game"]["sounds"].count("\n") + 1
+        print(f"{files} sound files from Hearthstone {game['version']}")
     for s in index["sets"][:8]:
         voiced = sum(1 for c in index["cards"] if c["set"] == s["id"] and c.get("sounds"))
         print(f"  {s['name']}: {s['count']} cards, {voiced} with sounds")
-    extra = sum(1 for c in index["cards"] for r in c.get("sounds", []) if r["g"] == OTHER)
-    print(f"Lines without a known label: {extra}")
+    for emote, heroes in emotes.items():
+        print(f"Left out because it has no name in build_index.py yet: {emote}, which {heroes} heroes have")
     if unknown:
         print("Not in tools/sets.json yet: " + ", ".join(unknown))
 

@@ -142,6 +142,11 @@ class Sounds(unittest.TestCase):
         who = ["any", "card", "EX1_323h"]
         self.assertEqual(self.read(script, sound(A), sound(B)), (False, [[[A], who], [[B], who]]))
 
+    def test_a_line_for_when_the_card_itself_has_a_tag(self):
+        silenced = {"m_AudioSource": source(30), "m_TagRequirements": [{"m_Tag": 188, "m_Value": 1}]}
+        script = {"m_CardSoundData": {"m_AudioSource": source(20)}, "m_TagVoDataList": [silenced]}
+        self.assertEqual(self.read(script, sound(A), sound(B)), (False, [[[A]], [[B], ["self", "tag", 188]]]))
+
     def test_the_announcer_has_no_script(self):
         self.assertEqual(self.read(None, sound(A, B, C)), (False, [[[B, C]]]))
         self.assertEqual(self.read({"m_Fsm": {}}, sound(None), sound(D)), (False, [[[D]]]))

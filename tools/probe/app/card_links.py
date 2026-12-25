@@ -12,12 +12,13 @@ its files are maps to the rest, and from there it goes step by step:
 The result for each card is a list of [moment, lines], one for each sound prefab. What belongs to the
 same moment plays together, and of a prefab's lines the game uses only one.
 
-- moment: play, attack, death or music, or one of these with a number: trigger, effect, announcer, and
-  emote, where it is the game's own number for what a hero says
+- moment: play, attack, death or music, or one of these with a number: trigger, announcer, and emote,
+  where it is the game's own number for what a hero says
 - lines: [clips] or [clips, condition]. The one without a condition is used if no condition is met.
 - clips: the numbers of audio clips. If there are more than one, the game picks one at random.
 - condition: [side, kind, value]. It asks for a certain card, character (number), class (number) or tag
-  on the "same" side as the card, on the "other" side, or on "any" side.
+  on the "same" side as the card, on the "other" side, or on "any" side. "self" asks for a tag on the
+  card itself.
 """
 
 import collections
@@ -29,13 +30,13 @@ SIDES = {1: "same", 2: "other", 3: "same", 4: "other"}
 
 MOMENTS = {
     "m_PlayEffectDef": "play",
-    "m_AdditionalPlayEffectDefs": "effect",
     "m_AttackEffectDef": "attack",
     "m_DeathEffectDef": "death",
     "m_TriggerEffectDefs": "trigger",
-    "m_LifetimeEffectDef": "effect",
-    "m_SubOptionEffectDefs": "effect",
-    "m_SubSpellEffectDefs": "effect",
+    "m_AdditionalPlayEffectDefs": "trigger",
+    "m_SubOptionEffectDefs": "trigger",
+    "m_SubSpellEffectDefs": "trigger",
+    "m_LifetimeEffectDef": "trigger",
     "m_AnnouncerLinePath": "announcer",
     "m_AnnouncerLineBeforeVersusPath": "announcer",
     "m_AnnouncerLineAfterVersusPath": "announcer",
@@ -119,7 +120,7 @@ def _lines(file, node, around):
     lines = []
     source = node.get("m_AudioSource")
     if source and source["m_PathID"] and not source["m_FileID"]:
-        condition = _condition(around)
+        condition = _condition(around, node.get("m_TagRequirements"))
         for clips in _clips(file.parts(file.owner(source["m_PathID"]))):
             lines.append([clips, condition] if condition else [clips])
     for value in node.values():
@@ -127,7 +128,9 @@ def _lines(file, node, around):
     return lines
 
 
-def _condition(fields):
+def _condition(fields, own_tags):
+    if own_tags:
+        return ["self", "tag", own_tags[0]["m_Tag"]]
     side = SIDES.get(fields.get("m_SideToSearch"), "any")
     if fields.get("m_CardId"):
         return [side, "card", fields["m_CardId"]]

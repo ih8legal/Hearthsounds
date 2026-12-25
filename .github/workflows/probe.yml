@@ -20,4 +20,3 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mkdir -p results && gzip -9c game-sounds.json > results/game-sounds.json.gz && git add results && git commit -qm "Results" && git push -q origin HEAD:debug/art-probe
-      - run: python tools/probe/more.py
