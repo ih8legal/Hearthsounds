@@ -116,6 +116,21 @@ def load():
             for v in x: yield from strings(v)
     for part in g.prefabs["Colors"]["tree"]["parts"]:
         for r in strings(part.get("fields", {})): refs[r] = g.by_ref(r, "material" if ".mat:" in r else "texture")
-    t = tables(s.reader, {"CARD_SET", "SIGNATURE_FRAME", "SIGNATURE_CARD", "CARD_SET_TIMING"})
-    out = {"version": s.game.version, "prefabs": g.prefabs, "materials": g.materials, "meshes": g.meshes, "textures": g.textures, "fonts": g.fonts, "refs": refs, "tables": t, "odd": dict(g.odd)}
+    extra = {}
+    for n, x in g.prefabs.items():
+        actor = next((q["fields"] for q in x["tree"]["parts"] if q.get("class") == "Actor"), {})
+        for f in ("m_spellDescriptionMeshNeutral", "m_spellDescriptionMeshSchool"):
+            if actor.get(f, {}).get("m_PathID"): extra[n, f] = g.mesh(s.follow(x["bundle"], actor[f]))
+    t = tables(s.reader, {"CARD_SET", "CARD_SET_TIMING", "CARD", "CARD_TAG"})
+    ids = {c["m_ID"]: c["m_noteMiniGuid"] for c in t["CARD"]}; tags = collections.defaultdict(dict)
+    for x in t.pop("CARD_TAG"):
+        if x["m_cardId"] in ids and not x["m_isReferenceTag"]: tags[ids[x["m_cardId"]]][x["m_tagId"]] = x["m_tagValue"]
+    tags = {c: v for c, v in tags.items() if v.get(321)}
+    sets = {ids[x["m_cardId"]]: x["m_cardSetId"] for x in t.pop("CARD_SET_TIMING") if ids.get(x["m_cardId"]) in tags}
+    print("CARD FIELDS", json.dumps(next(c for c in t["CARD"] if c["m_noteMiniGuid"] == "EX1_573"))[:3000])
+    marks = {r["m_ID"]: r["m_cardWatermarkTexture"] for r in t["CARD_SET"] if r["m_cardWatermarkTexture"]}
+    own = {c["m_noteMiniGuid"]: c["m_watermarkTextureOverride"] for c in t["CARD"] if c.get("m_watermarkTextureOverride")}
+    for r in {*marks.values(), *own.values()}: refs[r] = g.by_ref(r, "texture")
+    t = {"CARD_SET": t["CARD_SET"]}
+    out = {"version": s.game.version, "prefabs": g.prefabs, "materials": g.materials, "meshes": g.meshes, "textures": g.textures, "fonts": g.fonts, "refs": refs, "tables": t, "tags": tags, "sets": sets, "marks": marks, "own_marks": own, "extra": extra, "odd": dict(g.odd)}
     CACHE.parent.mkdir(exist_ok=True); CACHE.write_bytes(pickle.dumps(out)); return out
