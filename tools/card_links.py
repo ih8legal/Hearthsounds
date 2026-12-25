@@ -84,6 +84,43 @@ def read_tables(file):
     )
 
 
+# What changes how a whole card looks, by the game's number for it. "elite" is the dragon around legendary cards.
+TRAITS = {
+    114: "elite",
+    1720: "tradeable",
+    2785: "forge",
+    4354: "prepare",
+    482: "GRIMY_GOONS",
+    483: "JADE_LOTUS",
+    484: "KABAL",
+    3457: "ZERG",
+    3458: "TERRAN",
+    3469: "PROTOSS",
+}
+HIDE_MARK, MARK_OF_SET = 1107, 1517
+
+
+def read_looks(file):
+    """{collectible card: {"mark": reference to its set's icon, "traits": [...]}}."""
+    names = {"CARD", "CARD_TAG", "CARD_SET", "CARD_SET_TIMING"}
+    tables = {t["m_Name"]: next(rows for rows in t.values() if isinstance(rows, list)) for t in file.scripts(names)}
+    tags = collections.defaultdict(dict)
+    for t in tables["CARD_TAG"]:
+        if not t["m_isReferenceTag"] and t["m_tagValue"]:
+            tags[t["m_cardId"]][t["m_tagId"]] = t["m_tagValue"]
+    sets = {t["m_cardId"]: t["m_cardSetId"] for t in tables["CARD_SET_TIMING"]}
+    icons = {s["m_ID"]: s["m_cardWatermarkTexture"] for s in tables["CARD_SET"]}
+    looks = {}
+    for card in tables["CARD"]:
+        own = tags[card["m_ID"]]
+        if COLLECTIBLE in own:
+            icon = card["m_watermarkTextureOverride"] or icons.get(own.get(MARK_OF_SET, sets.get(card["m_ID"])))
+            look = looks[card["m_noteMiniGuid"]] = {"traits": [name for tag, name in TRAITS.items() if tag in own]}
+            if icon and HIDE_MARK not in own:
+                look["mark"] = icon
+    return looks
+
+
 def match_case(lines, ids):
     """Writes the card ids in the lines' conditions like everywhere else. The game isn't strict about upper case."""
     ids = {i.lower(): i for i in ids}

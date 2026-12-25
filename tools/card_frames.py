@@ -4,6 +4,10 @@ The game keeps a "prefab" for each kind of card: a tree of things, each with a p
 some with a mesh that is painted with materials. A script at the top, the "Actor", says which thing has which purpose.
 With that, each part of a card gets the conditions under which a card has it.
 
+A thing in the tree is a dict with its name, whether it is active and drawn, its place ("at"), its mesh, its
+materials, its scripts as (name, fields), the numbers of the thing and everything on it ("ids"), and what is below it.
+It can also have conditions of its own ("only").
+
 A frame is {"parts": [...], "texts": {...}}. A part has:
 
 - mesh, piece: which mesh, and which piece of it. See game_frames.py.
@@ -13,9 +17,14 @@ A frame is {"parts": [...], "texts": {...}}. A part has:
 - textures: [texture, width, height, right, up] for each. The last four say which part of the texture it is.
 - colors: the colors that go with the textures.
 - only: conditions that all have to be true for the card. See CONDITIONS.
-- use: what the card itself puts in place of a texture or color. "class" is its class's texture and "art" its art, both
-  for the first texture. "mark" is its set's icon, for the second. "class color" and "gem" are for the first color.
+- use: what the card itself puts in place of a texture or color:
+  - class, art, rune 1 to 3, faction icon, faction banner: the first texture
+  - mark: the second texture, with its set's icon
+  - gem: the part of the first texture, and the color, by rarity
+  - class color: the color
 - split: where a card with two classes changes from one class's texture to the other's.
+
+What can be seen through comes last. The rest is in no special order, so it takes a depth buffer to draw them.
 
 A text has:
 
@@ -23,11 +32,11 @@ A text has:
 - width, height: how much room it has.
 - size, smallest: how high its letters are, and how small they may become so that it fits.
 - lines: the distance between lines, compared with the usual one.
-- font, color, bold: bold is how much wider bold letters become.
-- outline: [its width, its color].
+- font, color
+- outline: [its width compared with the size, its color].
 - wraps: whether it can have more than one line.
 - cut: [width, height, at the top] of the two corners it stays out of, as shares of its room.
-- mesh: the text is painted on this mesh instead of a flat place, because its lines are bent.
+- mesh: the text is painted on this mesh instead of a flat place, because its line is bent. "at" is the mesh's then.
 """
 
 import math
@@ -43,6 +52,7 @@ CONDITIONS = {
     "m_attackObject": "attack",
     "m_healthObject": "health",
     "m_armorObject": "armor",
+    "m_manaObject": "cost",
     "m_cardRuneBanner": "runes",
     "m_tradeableBannerContainer": "tradeable",
     "m_forgeBannerContainer": "forge",
@@ -86,8 +96,12 @@ PAINTS = {
     "Hero/Particle/Particle Multiply": "stain",
     "Hero/Unlit_Transparent": "clear",
 }
-# How large a letter is: TextMesh takes a tenth of its two sizes, and the game's own text script another hundredth.
+SEE_THROUGH = {"shadow", "stain", "clear"}
+COLORS = {"bare": [], "two": ["_Color", "_SecondTint"], "gem": ["_tint"]}  # and "_Color" for the others
+# A letter's size in the game is the product of two numbers, of which TextMesh takes a tenth and the game's own text
+# script another hundredth.
 LETTER = 0.1 * 0.01
+SMALLER = 0.95  # what the game multiplies the size by until a text fits
 NOWHERE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
 
 
@@ -118,41 +132,41 @@ def rounded(numbers, digits=5):
     return [int(n) if n == int(n) else n for n in out]
 
 
-def purposes(tree, actor):
+def everything(node):
+    """A thing and all that is below it."""
+    yield node
+    for below in node["below"]:
+        yield from everything(below)
+
+
+def actor_of(tree):
+    return next(fields for name, fields in tree["scripts"] if name == "Actor")
+
+
+def purposes(tree):
     """What the scripts say about things, by the numbers of the things and their scripts: ({number: condition},
-    {number: use}). `actor` has the main script's fields."""
+    {number: use})."""
+    actor = actor_of(tree)
     conditions = {actor[field]["m_PathID"]: name for field, name in CONDITIONS.items() if field in actor}
-    uses = {}
-    slots = {}
-    for node in _all(tree):
-        for name, fields in node["scripts"]:
-            if name == "CardRuneBanner":
-                for i, layout in enumerate(fields["m_runeSlotVisuals"], 1):
-                    conditions[layout["m_PathID"]] = f"{i} runes"
-            elif name == "RuneSlotVisual":
-                slots |= {slot["m_PathID"]: i for i, slot in enumerate(fields["m_deckRuneSlots"], 1)}
-    for node in _all(tree):
-        for name, fields in node["scripts"]:
-            if name == "Rune":
-                number = next((slots[i] for i in node["ids"] if i in slots), None)
-                uses[fields["m_runeRenderer"]["m_PathID"]] = f"rune {number}"
+    uses, slots = {}, {}
+    scripts = [(node, name, fields) for node in everything(tree) for name, fields in node["scripts"]]
+    for _, name, fields in scripts:
+        if name == "CardRuneBanner":
+            for i, layout in enumerate(fields["m_runeSlotVisuals"], 1):
+                conditions[layout["m_PathID"]] = f"{i} runes"
+        elif name == "RuneSlotVisual":
+            slots |= {slot["m_PathID"]: i for i, slot in enumerate(fields["m_deckRuneSlots"], 1)}
+    for node, name, fields in scripts:
+        if name == "Rune":
+            number = next((slots[i] for i in node["ids"] if i in slots), None)
+            uses[fields["m_runeRenderer"]["m_PathID"]] = f"rune {number}"
     conditions.pop(0, None)
     return conditions, uses
 
 
-def _all(node):
-    yield node
-    for below in node["below"]:
-        yield from _all(below)
-
-
-def _refers(reference, node):
-    return bool(reference) and not reference["m_FileID"] and reference["m_PathID"] in node["ids"]
-
-
 def walk(node, conditions, at=NOWHERE, only=()):
     """(thing, matrix, conditions, is it drawn) for everything that a card can have."""
-    own = [conditions[i] for i in node["ids"] if i in conditions]
+    own = [*(conditions[i] for i in node["ids"] if i in conditions), *node.get("only", ())]
     if not node["active"] and not own:
         return
     only = (*only, *(name for name in dict.fromkeys(own) if name not in only))
@@ -162,95 +176,108 @@ def walk(node, conditions, at=NOWHERE, only=()):
         yield from walk(below, conditions, times(at, below["at"]), only)
 
 
-def frame(tree, actor, materials, classes, marks):
-    """A frame from its tree, without the lists' numbers for meshes and textures.
+def frame(tree, materials, classes, marks):
+    """A frame from its tree. `materials` has the fields of each material, `classes` all textures that a class can
+    have, and `marks` the icons in the place of the card sets'."""
+    parts, texts, places = [], {}, {}
+    actor = actor_of(tree)
+    conditions, uses = purposes(tree)
 
-    `materials` has the fields of each material, `classes` all textures that differ by class, and `marks` all icons
-    of card sets.
-    """
-    parts, texts = [], {}
-    conditions, uses_by_number = purposes(tree, actor)
-    for node, at, only, drawn in walk(tree, conditions):
+    def is_the(field, node):
+        reference = actor.get(field)
+        return bool(reference) and not reference["m_FileID"] and reference["m_PathID"] in node["ids"]
+
+    things = list(walk(tree, conditions))
+    for node, at, _, _ in things:
+        places |= {number: (node["mesh"], at) for number in node["ids"]}
+    for node, at, only, drawn in things:
         for field, name in TEXTS.items():
-            if _refers(actor.get(field), node):
-                texts[name] = _text(node, at)
+            if is_the(field, node):
+                texts[name] = _text(name, next(f for n, f in node["scripts"] if n == "UberText"), at, places)
         if not node["mesh"] or not drawn:
             continue
         for piece, key in enumerate(node["materials"]):
             material = materials.get(key)
             paint = material and PAINTS.get(material["shader"])
-            # Materials that are left over paint the last piece once more.
-            back = _refers(actor.get("m_cardMesh"), node) and piece == actor["m_cardBackMatIdx"]
-            if not paint or back:
+            if not paint or (is_the("m_cardMesh", node) and piece == actor["m_cardBackMatIdx"]):
                 continue
-            slots = {"two": ["_MainTex", "_SecondTex"]}.get(paint, ["_MainTex"])
-            textures = [material["textures"].get(slot) for slot in slots]
-            uses = [uses_by_number[i] for i in node["ids"] if i in uses_by_number]
-            if _refers(actor.get("m_portraitMesh"), node) and piece == actor["m_portraitMatIdx"]:
-                uses.append("art")
-            elif textures[0] and textures[0][0] in classes:
-                uses.append("class")
-            if len(textures) > 1 and textures[1][0] in marks:
-                uses.append("mark")
-            if _refers(actor.get("m_cardMesh"), node) and piece == actor["m_premiumRibbon"]:
-                uses.append("class color")
-            if _refers(actor.get("m_rarityGemMesh"), node):
-                uses.append("gem")
-            colors = [material["colors"].get(name) for name in COLORS[paint]]
             part = {"mesh": node["mesh"], "piece": piece, "at": rounded(at), "paint": paint}
-            part["textures"] = [[t[0], *rounded((*t[1], *t[2]))] if t else None for t in textures]
-            part["colors"] = [rounded(c) for c in colors]
-            if paint == "two":  # The strength goes with the second color's alpha.
-                part["colors"][1][3] = min(part["colors"][1][3] * material["floats"].get("_BlendIntensity", 1), 1)
+            part |= _paint(paint, material)
+            first, second = [*(t and t[0] for t in part["textures"]), None][:2]
+            use = [uses[i] for i in node["ids"] if i in uses]
+            if is_the("m_portraitMesh", node) and piece == actor["m_portraitMatIdx"]:
+                use.append("art")
+            elif first in classes:
+                use.append("class")
+                part["split"] = round(material["floats"].get("_MiddleValue", 0.5), 5)
+            if "faction" in only and paint in ("bare", "clear"):
+                use.append("faction icon" if paint == "clear" else "faction banner")
+            if marks & {first, second}:
+                use.append("mark")
+            if is_the("m_cardMesh", node) and piece == actor["m_premiumRibbon"]:
+                use.append("class color")
+            if is_the("m_rarityGemMesh", node):
+                use.append("gem")
             if only:
                 part["only"] = list(only)
-            if uses:
-                part["use"] = uses
-            if "class" in uses:
-                part["split"] = round(material["floats"].get("_MiddleValue", 0.5), 5)
+            if use:
+                part["use"] = use
             parts.append((paint in SEE_THROUGH, at[7], part))
     parts.sort(key=lambda part: part[:2])
     return {"parts": [part for *_, part in parts], "texts": texts}
 
 
-SEE_THROUGH = {"shadow", "stain", "clear"}
-COLORS = {
-    "plain": ["_Color"],
-    "bare": [],
-    "two": ["_Color", "_SecondTint"],
-    "tint": ["_Color"],
-    "gem": ["_tint"],
-    "shadow": ["_Color"],
-    "stain": ["_Color"],
-    "clear": ["_Color"],
-}
+def _paint(paint, material):
+    slots = ["_MainTex", "_SecondTex"][: 2 if paint == "two" else 1]
+    colors = [rounded(material["colors"].get(name, (1, 1, 1, 1))) for name in COLORS.get(paint, ["_Color"])]
+    if paint == "two":  # The strength goes with the second color's alpha.
+        colors[1][3] = rounded([min(colors[1][3] * material["floats"].get("_BlendIntensity", 1), 1)])[0]
+    return {"textures": [texture_of(material, slot) for slot in slots], "colors": colors}
 
 
-def _text(node, at):
-    fields = next(fields for name, fields in node["scripts"] if name == "UberText")
+def texture_of(material, slot="_MainTex"):
+    """[texture, width, height, right, up], or None."""
+    found = material["textures"].get(slot)
+    return [found[0], *rounded((*found[1], *found[2]))] if found else None
+
+
+def _text(name, fields, at, places):
     size = fields["m_FontSize"] * fields["m_CharacterSize"] * LETTER
-
-    def color(name):
-        return rounded(fields[name].values())
-
     text = {
         "at": rounded(at),
         "width": fields["m_Width"],
         "height": fields["m_Height"],
         "size": size,
-        "font": fields["font"],
-        "color": color("m_TextColor"),
         "lines": fields["m_LineSpacing"],
-        "bold": fields["m_BoldSize"],
+        "font": fields["font"],
+        "color": _color(fields["m_TextColor"]),
     }
     if fields["m_ResizeToFit"]:
-        text["smallest"] = fields["m_MinFontSize"] * fields["m_CharacterSize"] * LETTER
-    if fields["m_ResizeToFitAndGrow"]:
-        text["grows"] = True
+        text["smallest"] = size * fields["m_MinFontSize"] / fields["m_FontSize"]
+    if fields["m_RenderToTexture"]:
+        text["size"] *= SMALLER  # They always come out one step smaller. That's from Blizzard's own pictures of cards.
+        mesh, place = places.get(fields["m_RenderOnObject"]["m_PathID"], (None, None))
+        if mesh:
+            text |= {"mesh": mesh, "at": rounded(place)}
     if fields["m_WordWrap"]:
         text["wraps"] = True
     if fields["m_Outline"]:
-        text["outline"] = [fields["m_OutlineSize"], color("m_OutlineColor")]
+        text["outline"] = [fields["m_OutlineSize"] / fields["m_FontSize"], _color(fields["m_OutlineColor"])]
     if fields["m_Underwear"]:
         text["cut"] = [fields["m_UnderwearWidth"], fields["m_UnderwearHeight"], bool(fields["m_UnderwearFlip"])]
-    return {k: rounded([v])[0] if isinstance(v, float) else v for k, v in text.items()}
+    if name == "kinds":
+        # The game fits two lines into this place in a way of its own. These are from Blizzard's own pictures too.
+        text |= {"size": size * 0.92, "lines": 0.75}
+        text["at"][11] = rounded([at[11] - 0.01])[0]
+        text.pop("smallest", None)
+
+    def short(value):
+        if isinstance(value, list):
+            return [short(v) for v in value]
+        return rounded([value])[0] if isinstance(value, float) else value
+
+    return {key: short(value) for key, value in text.items()}
+
+
+def _color(color):
+    return rounded(color.values())
