@@ -29,7 +29,7 @@ FRAG = {
  "*": "void main(){ o = texture(MainTex, st(uv, MainTex_ST)) * vec4(Color.rgb, 1.); o.a = 1.; }",
  "VAT/Depth_Mask": "void main(){ o = vec4(0.); }",
 }
-BLEND = {0: moderngl.ZERO, 1: moderngl.ONE, 2: moderngl.DST_COLOR, 3: moderngl.SRC_COLOR, 4: moderngl.ONE_MINUS_DST_COLOR, 5: moderngl.SRC_ALPHA, 6: moderngl.ONE_MINUS_SRC_COLOR, 7: moderngl.DST_ALPHA, 8: moderngl.ONE_MINUS_DST_ALPHA, 9: moderngl.SRC_ALPHA_SATURATE, 10: moderngl.ONE_MINUS_SRC_ALPHA}
+BLEND = {0: moderngl.ZERO, 1: moderngl.ONE, 2: moderngl.DST_COLOR, 3: moderngl.SRC_COLOR, 4: moderngl.ONE_MINUS_DST_COLOR, 5: moderngl.SRC_ALPHA, 6: moderngl.ONE_MINUS_SRC_COLOR, 7: moderngl.DST_ALPHA, 8: moderngl.ONE_MINUS_DST_ALPHA, 9: 0x0308, 10: moderngl.ONE_MINUS_SRC_ALPHA}
 QUEUE = {"Background": 1000, "Geometry": 2000, "AlphaTest": 2450, "Transparent": 3000, "Overlay": 4000}
 class Painter:
     def __init__(self, D, size=512):
