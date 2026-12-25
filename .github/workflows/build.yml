@@ -17,5 +17,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q UnityPy==1.25.4 pillow lz4 numpy
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+      - run: time python tools/game_art.py --out game-art.json
       - run: python tools/probe.py

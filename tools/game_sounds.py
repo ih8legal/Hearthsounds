@@ -42,25 +42,25 @@ class Reader:
 
     def __init__(self, game):
         self._game = game.open("Windows", "enUS", "Production")
-        self._files = {file[0].rsplit("/", 1)[-1]: file for file in game.files}
-        self._unity = UNITY_VERSION.search(game.read(self._files["level0"])).group().decode()
+        self.names = {file[0].rsplit("/", 1)[-1]: file for file in game.files}
+        self.unity = UNITY_VERSION.search(game.read(self.names["level0"])).group().decode()
 
     def one(self, name):
-        return UnityFile(self._game.read(self._files[name]), self._unity)
+        return UnityFile(self._game.read(self.names[name]), self.unity)
 
     def many(self, what, numbers, where, work):
         """Runs `work` on each file that has things with these numbers. Gives (file, what it returned)."""
         wanted = collections.defaultdict(list)
         for number in sorted(numbers):
-            if where.get(number) in self._files:
+            if where.get(number) in self.names:
                 wanted[where[number]].append(number)
-        files = sorted((self._files[name] for name in wanted), key=lambda file: -file[2])
+        files = sorted((self.names[name] for name in wanted), key=lambda file: -file[2])
         print(f"{what}: {len(files)} files, {sum(f[2] for f in files) / 1e6:.0f} MB", file=sys.stderr, flush=True)
         with concurrent.futures.ThreadPoolExecutor(8) as net, concurrent.futures.ProcessPoolExecutor() as cpu:
             for i in range(0, len(files), AT_ONCE):
                 part = files[i : i + AT_ONCE]
                 stored = net.map(self._game.download, part)
-                jobs = [(f, s, wanted[f[0].rsplit("/", 1)[-1]], self._unity) for f, s in zip(part, stored)]
+                jobs = [(f, s, wanted[f[0].rsplit("/", 1)[-1]], self.unity) for f, s in zip(part, stored)]
                 yield from zip(part, cpu.map(work, jobs))
 
 
