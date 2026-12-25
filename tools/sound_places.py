@@ -17,8 +17,11 @@ A sound's place is a list of numbers that skips layers 1 and 2:
 
 `start` and `stored` say where it is in the bundle, not counting the marks. A sound in packed
 blocks needs the whole blocks. They are unpacked one by one (a block is plain if both its sizes are
-the same), and the sound is the `size` bytes after the first `skip`. GamePlace.kt in the app
-follows these steps.
+the same), and the sound is the `size` bytes after the first `skip`. GamePlace in the app's
+GameFiles.kt follows these steps.
+
+The pictures that golden and signature art is made of have places like this too. They lie in a
+bundle as they are, without a third layer. See game_art.py.
 """
 
 import collections
