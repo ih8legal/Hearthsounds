@@ -1,6 +1,6 @@
 """Scratch: try the real tool."""
 import base64, collections, json, lzma, subprocess, sys, time
-t = time.time(); r = subprocess.run([sys.executable, "tools/game_frames.py", "--out", "/tmp/cache/game-frames.json"]); print("TOOK", round(time.time() - t), r.returncode)
+import os; os.makedirs("/tmp/cache", exist_ok=True); t = time.time(); r = subprocess.run([sys.executable, "tools/game_frames.py", "--out", "/tmp/cache/game-frames.json"]); print("TOOK", round(time.time() - t), r.returncode)
 text = open("/tmp/cache/game-frames.json").read(); d = json.loads(text)
 print("LENGTH", {k: len(json.dumps(v)) for k, v in d.items()}, "packed", len(lzma.compress(text.encode())))
 size = collections.Counter(); 
