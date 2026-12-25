@@ -68,7 +68,7 @@ fun WholeCardImage(
             placeholder = small ?: blank,
             error = small ?: blank,
             onSuccess = { onSize(it.painter.intrinsicSize) },
-            onError = { failed = small == null },
+            onError = { if (small == null) failed = true else onSize(small.intrinsicSize) },
             filterQuality = FilterQuality.Medium,
         )
         if (failed) {

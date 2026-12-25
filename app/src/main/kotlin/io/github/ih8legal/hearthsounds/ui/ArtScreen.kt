@@ -79,9 +79,13 @@ fun ArtScreen(
             }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (moving == null && view.isWhole) {
+        if (moving?.painter != null) {
+            SideEffect { art = moving.painter.intrinsicSize }
+            Image(moving.painter, card.name, zoomable, contentScale = ContentScale.Fit)
+        } else if (view.isWhole) {
+            // The normal version stays until the other one is there.
             WholeCardImage(card, index, zoomable, large = true, onSize = { art = it })
-        } else if (moving == null) {
+        } else {
             AsyncImage(
                 model = artRequest(LocalContext.current, index.artUrl(card.id)),
                 contentDescription = card.name,
@@ -89,13 +93,8 @@ fun ArtScreen(
                 onSuccess = { art = it.painter.intrinsicSize },
                 contentScale = ContentScale.Fit,
             )
-        } else {
-            if (moving.painter != null) {
-                SideEffect { art = moving.painter.intrinsicSize }
-                Image(moving.painter, card.name, zoomable, contentScale = ContentScale.Fit)
-            }
-            MovingArtStatus(moving, Modifier.align(Alignment.Center))
         }
+        if (moving != null) MovingArtStatus(moving, Modifier.align(Alignment.Center))
         RoundButton(
             R.drawable.ic_close,
             stringResource(R.string.close),

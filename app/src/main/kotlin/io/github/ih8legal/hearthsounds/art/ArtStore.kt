@@ -69,7 +69,7 @@ class ArtStore(
         val mark = index.set(card.set)?.art.orEmpty()
         val result =
             runCatching {
-                looks.get("${card.id} ${version.code} $mark") { make(card, version, lists.get(card.set, mark, index.schema)) }
+                looks.get("${card.id} ${version.code} $mark") { make(card, version, lists.get(card.set, mark, index.schema).content) }
             }
         currentCoroutineContext().ensureActive()
         return result

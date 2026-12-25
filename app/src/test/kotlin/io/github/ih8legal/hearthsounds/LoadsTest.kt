@@ -7,7 +7,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.IOException
@@ -54,7 +57,30 @@ class LoadsTest {
             loads.get(5) { 5 }
             assertEquals(listOf(4L), gone)
             loads.get(3) { error("It should still be there") }
-            loads.clear()
-            assertEquals(setOf(2L, 4L, 3L, 5L), gone.toSet())
+            loads.get(2) { error("It should still be there") }
+            Unit
+        }
+
+    @Test
+    fun `what nobody waits for any longer makes room too`() =
+        runBlocking {
+            val gone = CompletableDeferred<Int>()
+            val loads = Loads<Int, Int>(scope, most = 1, onForget = { gone.complete(it) })
+            loads.get(1) { 1 }
+            val started = CompletableDeferred<Unit>()
+            val go = CompletableDeferred<Unit>()
+            val waiting =
+                launch(Dispatchers.Default) {
+                    loads.get(2) {
+                        started.complete(Unit)
+                        go.await()
+                        2
+                    }
+                }
+            started.await()
+            waiting.cancelAndJoin()
+            go.complete(Unit)
+            assertEquals(1, withTimeout(10_000) { gone.await() })
+            assertEquals(2, loads.get(2) { error("It should be there") })
         }
 }

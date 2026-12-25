@@ -97,8 +97,10 @@ class CardBox private constructor(
     }
 }
 
-/** Paints cards with OpenGL, where nobody can see it. It belongs to the thread that makes it. */
-class CardPainter {
+/** Paints cards with OpenGL. */
+internal class CardPainter(
+    private val gl: HiddenGl,
+) {
     private val program: Int
     private val places = HashMap<String, Int>()
     private val white: GlTexture
@@ -108,12 +110,17 @@ class CardPainter {
     val square: GlMesh
 
     init {
-        startGl()
         program = glProgram(VERTEX, FRAGMENT)
         white = texture(1, 1, tilesAcross = false, tilesUp = false, directBuffer(ByteArray(4) { -1 }))
         square = square()
         checkGl()
     }
+
+    /** Has to come before anything else here, if there is more than one of these. */
+    fun use() = gl.use()
+
+    /** Lets go of every mesh and texture. */
+    fun close() = gl.close()
 
     private fun place(name: String): Int = places.getOrPut(name) { GLES30.glGetUniformLocation(program, name) }
 

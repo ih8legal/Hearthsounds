@@ -11,22 +11,32 @@ import java.net.HttpURLConnection.HTTP_OK
 import java.util.zip.GZIPInputStream
 
 /**
+ * A list that says how to draw things.
+ *
+ * @property isRight whether it is the one that was asked for. If that can't be had, an older one is better than nothing.
+ */
+class DrawingList<T>(
+    val content: T,
+    val isRight: Boolean,
+)
+
+/**
  * Lists that say how to draw things. The app comes with them, but newer ones may have been published since.
  *
  * @param bundled opens one of the app's own files
  * @param folder where newer lists are kept
- * @param read makes a list from its text, or throws an [IllegalArgumentException] if that makes no sense
+ * @param make makes a list from its text, or throws an [IllegalArgumentException] if that makes no sense
  */
 class DrawingLists<T>(
     private val bundled: (String) -> InputStream,
     private val folder: File,
     private val client: OkHttpClient,
-    private val read: (String) -> T,
+    private val make: (String) -> T,
 ) {
     private val lock = Mutex()
 
     /** The list that was used last, with its mark. */
-    private var last: Pair<String, T>? = null
+    private var last: Pair<String, DrawingList<T>>? = null
 
     /**
      * A list from the phone, or else the newest one that was published.
@@ -37,27 +47,26 @@ class DrawingLists<T>(
         name: String,
         mark: String,
         schema: Int,
-    ): T = lock.withLock { last?.takeIf { it.first == mark }?.second ?: find(name, mark, schema) }
+    ): DrawingList<T> = lock.withLock { last?.takeIf { it.first == mark }?.second ?: find(name, mark, schema) }
 
     private fun find(
         name: String,
         mark: String,
         schema: Int,
-    ): T {
+    ): DrawingList<T> {
         val saved = File(folder, "$name.json")
         val onPhone = listOf(saved::inputStream) + { bundled("art/$name.json") }
         val found = onPhone.mapNotNull { open -> runCatching { open().use { it.readBytes() } }.getOrNull() }
         val right = found.find { mark.isNotEmpty() && sha1(it).startsWith(mark) }
         return try {
             val bytes = right ?: download("$PUBLISHED/art-$schema/$name.json.gz")
-            list(bytes).also { list ->
+            DrawingList(read(bytes), isRight = true).also { list ->
                 last = mark to list
                 if (right == null) saved.keep(bytes)
             }
         } catch (e: IOException) {
-            // Most files stay where they are when the game changes, so an older list is worth a try. The next card asks
-            // for the right one again.
-            list(found.firstOrNull() ?: throw e)
+            // Most files stay where they are when the game changes, so an older list is worth a try.
+            DrawingList(read(found.firstOrNull() ?: throw e), isRight = false)
         }
     }
 
@@ -67,9 +76,9 @@ class DrawingLists<T>(
             GZIPInputStream(response.body.byteStream()).use { it.readBytes() }
         }
 
-    private fun list(bytes: ByteArray): T =
+    private fun read(bytes: ByteArray): T =
         try {
-            read(bytes.decodeToString())
+            make(bytes.decodeToString())
         } catch (e: IllegalArgumentException) {
             throw IOException("The list can't be read", e)
         }

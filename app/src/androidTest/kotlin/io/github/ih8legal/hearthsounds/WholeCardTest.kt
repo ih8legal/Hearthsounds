@@ -231,6 +231,17 @@ class WholeCardTest {
         }
 
     @Test
+    fun anotherListCanTakeOverWhileCardsAreDrawn() =
+        runBlocking {
+            val pictures = pictures { if ("frames.json" in "${it.request().url}") throw IOException("No connection") else it.proceed(it.request()) }
+            // There is no list with this mark, so its cards are drawn with the one in the app too.
+            val other = index.copy(frames = "none")
+            val ids = NORMAL.take(5)
+            val drawn = ids.map { id -> listOf(index, other).map { async { pictures.draw(card(id), it, WIDTH) } } }.map { it.awaitAll() }
+            for ((id, pair) in ids zip drawn) assertTrue("$id looks different", pair[0].sameAs(pair[1]))
+        }
+
+    @Test
     fun theListKnowsEveryCard() {
         val list = json.decodeFromString<FrameList>(bundled("art/frames.json"))
         for (card in index.cards) {

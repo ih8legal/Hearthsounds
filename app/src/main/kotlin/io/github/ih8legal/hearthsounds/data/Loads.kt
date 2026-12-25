@@ -3,7 +3,6 @@ package io.github.ih8legal.hearthsounds.data
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -12,10 +11,10 @@ import kotlinx.coroutines.sync.withLock
  * Keeps what was loaded, and never loads the same thing twice at a time. If it gets too much, what wasn't used for the
  * longest time goes first.
  *
+ * @param scope where the loads run. They are finished even if nobody waits for them any longer.
  * @param most how much to keep, counted with [size]
  * @param onForget gets what isn't kept any longer. Someone may still be using it.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 class Loads<K : Any, V : Any>(
     private val scope: CoroutineScope,
     private val most: Long,
@@ -23,35 +22,45 @@ class Loads<K : Any, V : Any>(
     private val onForget: (V) -> Unit = {},
 ) {
     private val lock = Mutex()
+    private val running = HashMap<K, Deferred<V>>()
 
     /** Least recently used first. */
-    private val loads = LinkedHashMap<K, Deferred<V>>(16, 0.75f, true)
+    private val kept = LinkedHashMap<K, V>(16, 0.75f, true)
 
     /** What [load] makes, or made before. If it failed then, it is tried again. */
     suspend fun get(
         key: K,
         load: suspend () -> V,
     ): V {
-        val running =
+        val loading =
             lock.withLock {
-                loads[key]?.takeIf { !it.isCompleted || it.getCompletionExceptionOrNull() == null }
-                    ?: scope.async(Dispatchers.IO) { load() }.also { loads[key] = it }
+                kept[key]?.let { return it }
+                running.getOrPut(key) { scope.async(Dispatchers.IO) { keep(key, runCatching { load() }) } }
             }
-        return running.await().also { lock.withLock { makeRoom() } }
+        return loading.await()
     }
 
-    /** Keeps nothing of what is loaded by now. */
-    suspend fun clear() = lock.withLock { makeRoom(most = 0) }
+    private suspend fun keep(
+        key: K,
+        loaded: Result<V>,
+    ): V {
+        lock.withLock {
+            running.remove(key)
+            loaded.onSuccess {
+                kept[key] = it
+                makeRoom()
+            }
+        }
+        return loaded.getOrThrow()
+    }
 
-    private fun makeRoom(most: Long = this.most) {
+    private fun makeRoom() {
         var total = 0L
-        for ((key, load) in loads.entries.map { it.toPair() }.asReversed()) {
-            if (!load.isCompleted || load.getCompletionExceptionOrNull() != null) continue
-            val loaded = load.getCompleted()
-            total += size(loaded)
+        for ((key, one) in kept.entries.map { it.toPair() }.asReversed()) {
+            total += size(one)
             if (total > most) {
-                loads.remove(key)
-                onForget(loaded)
+                kept.remove(key)
+                onForget(one)
             }
         }
     }

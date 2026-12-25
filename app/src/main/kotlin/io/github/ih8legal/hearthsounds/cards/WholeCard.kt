@@ -52,8 +52,8 @@ class WholeCardFetcher(
         try {
             val width = if (data.large) LARGE else options.size.width.pxOrElse { LARGE }.coerceIn(SMALLEST, LARGE)
             val picture = pictures.draw(data.card, data.index, width)
-            // It counts as made smaller, so that Coil asks again when it's needed larger.
-            ImageFetchResult(picture.asImage(), isSampled = true, DataSource.DISK)
+            // If it counts as made smaller, Coil asks again when it's needed larger.
+            ImageFetchResult(picture.asImage(), isSampled = width < LARGE, DataSource.DISK)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

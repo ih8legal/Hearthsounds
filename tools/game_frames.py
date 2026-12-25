@@ -221,7 +221,8 @@ class Lists:
         tree = self._parts.tree(thing)
         points, count = tree["m_VertexData"], tree["m_VertexData"]["m_VertexCount"]
         used = {i: c for i, c in enumerate(points["m_Channels"]) if c["dimension"] & 15}
-        if tree["m_MeshCompression"] or any(c["stream"] for c in used.values()) or used[0]["format"]:
+        odd = used[0]["format"] or any(used[c]["format"] > 1 for c in CHANNELS if c in used)
+        if tree["m_MeshCompression"] or any(c["stream"] for c in used.values()) or odd:
             raise ValueError(f"the mesh {tree['m_Name']} is stored in an unknown way")
         wide = max(c["offset"] + NUMBERS[c["format"]] * (c["dimension"] & 15) for c in used.values())
         each = (wide + 3) // 4 * 4

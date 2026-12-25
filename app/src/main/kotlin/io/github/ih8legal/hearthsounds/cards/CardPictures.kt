@@ -5,12 +5,14 @@ import android.graphics.RectF
 import android.util.Half
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
+import io.github.ih8legal.hearthsounds.data.DrawingList
 import io.github.ih8legal.hearthsounds.data.DrawingLists
 import io.github.ih8legal.hearthsounds.data.Loads
 import io.github.ih8legal.hearthsounds.data.PartStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -25,6 +27,8 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeSource
 
 /** A golden card without its art. That moves, so it is drawn behind this. */
 class GoldenFrame(
@@ -50,11 +54,10 @@ class CardPictures(
     /** Everything that has to do with OpenGL happens here. */
     private val thread = Executors.newSingleThreadExecutor { Thread(it, "cards") }.asCoroutineDispatcher()
 
-    /** Only for the [thread]. */
-    private var painter: CardPainter? = null
-
     private val lock = Mutex()
-    private var lastKit: Kit? = null
+
+    /** What the next card is drawn with. Only with the [lock], like everything that has to do with who uses it. */
+    private var kit: Kit? = null
 
     /** The full screen shows the same one as the card's page. */
     private val goldenFrames = Loads<String, GoldenFrame>(scope, most = 2)
@@ -68,8 +71,7 @@ class CardPictures(
         index: CardIndex,
         width: Int,
     ): Bitmap =
-        oneOfAFew {
-            val kit = kit(index)
+        withKit(index) { kit ->
             val art = artOf(index.artUrl(card.id)) ?: throw IOException("The art of ${card.id} can't be loaded")
             kit.draw(card.face(kit.list.look(card.id)), golden = false, width, art)
         }
@@ -80,9 +82,8 @@ class CardPictures(
         index: CardIndex,
         width: Int,
     ): GoldenFrame =
-        goldenFrames.get("${card.id} ${index.frames} $width") {
-            oneOfAFew {
-                val kit = kit(index)
+        goldenFrames.get("${card.id} ${index.built} $width") {
+            withKit(index) { kit ->
                 val face = card.face(kit.list.look(card.id))
                 val layer = kit.list.layers(face, golden = true).first { it.first == CardLayer.ART }
                 val box = CardBox.of(face.kind)
@@ -94,60 +95,97 @@ class CardPictures(
             }
         }
 
-    private suspend fun <T> oneOfAFew(draw: suspend () -> T): T =
+    private suspend fun <T> withKit(
+        index: CardIndex,
+        draw: suspend (Kit) -> T,
+    ): T =
         withContext(Dispatchers.Default) {
             drawing.withPermit {
+                val used = lock.withLock { kitFor(index).also { it.users++ } }
                 try {
-                    draw()
+                    draw(used)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: IllegalStateException) {
-                    startOver()
+                    // Android can take everything away that is on the graphics chip. The next card gets a new kit then.
+                    withContext(NonCancellable) { lock.withLock { if (kit === used) kit = null } }
                     throw e
+                } finally {
+                    withContext(NonCancellable) {
+                        lock.withLock {
+                            used.users--
+                            used.closeIfUnused()
+                        }
+                    }
                 }
             }
         }
 
-    /** Android can take everything away that was on the graphics chip. The next card starts with nothing then. */
-    private suspend fun startOver() {
-        lock.withLock { lastKit = null }
-        withContext(thread) { painter = null }
+    private suspend fun kitFor(index: CardIndex): Kit {
+        val last = kit?.takeIf { it.mark == index.frames }
+        if (last?.isGood == true) return last
+        val list = lists.get(FRAMES, index.frames, index.schema)
+        if (last != null && !list.isRight) return last.also { it.asked = TimeSource.Monotonic.markNow() }
+        // It could be that nobody needs the parts for an older list any longer.
+        scope.launch(Dispatchers.IO) { parts.makeRoom() }
+        return withContext(NonCancellable) {
+            val new = Kit(index.frames, list, withContext(thread) { newPainter() })
+            val old = kit
+            kit = new
+            old?.closeIfUnused()
+            new
+        }
     }
 
-    private suspend fun kit(index: CardIndex): Kit =
-        lock.withLock {
-            lastKit?.takeIf { it.mark == index.frames } ?: newKit(index).also {
-                lastKit?.close()
-                lastKit = it
-            }
-        }
-
-    private suspend fun newKit(index: CardIndex): Kit {
-        val list = lists.get(FRAMES, index.frames, index.schema)
-        return Kit(index.frames, list, withContext(thread) { painter ?: CardPainter().also { painter = it } })
+    private fun newPainter(): CardPainter {
+        val gl = HiddenGl()
+        return runCatching { CardPainter(gl) }.onFailure { gl.close() }.getOrThrow()
     }
 
     /** Everything that was loaded for one list. */
     private inner class Kit(
         val mark: String,
-        val list: FrameList,
-        private val ownPainter: CardPainter,
+        found: DrawingList<FrameList>,
+        painter: CardPainter,
     ) {
+        val list = found.content
+        private val isRight = found.isRight
+
+        /** When there was no better list. */
+        var asked = TimeSource.Monotonic.markNow()
+
+        /** Whether it's too early to ask for a better list. */
+        val isGood get() = isRight || asked.elapsedNow() < NEXT_TRY
+
+        /** How many cards are being drawn with it. */
+        var users = 0
+
+        /** Only for the [thread]. */
+        private var painter: CardPainter? = painter
+
         private val pieces = Loads<Int, ByteArray>(scope, most = 16_000_000, size = { it.size.toLong() })
         private val letters = Loads<Int, LetterPainter>(scope, most = 8)
         private val meshes = Loads<Int, GlMesh>(scope, most = Long.MAX_VALUE)
         private val textures =
             Loads<Int, GlTexture>(scope, most = MOST_TEXTURES, size = { it.bytes }) { texture ->
-                scope.launch(thread) { if (ownPainter === painter) ownPainter.delete(texture) }
+                scope.launch(thread) { runCatching { ready()?.delete(texture) } } // The next card will notice if it can't.
             }
 
-        suspend fun close() = textures.clear()
+        /** Lets go of everything on the graphics chip once another kit has taken over and the last card is drawn. */
+        suspend fun closeIfUnused() {
+            if (users > 0 || kit === this) return
+            withContext(thread) {
+                painter?.close()
+                painter = null
+            }
+        }
+
+        private fun ready(): CardPainter? = painter?.also { it.use() }
 
         private suspend fun <T> paint(work: CardPainter.() -> T): T =
             withContext(thread) {
-                // Another painter doesn't know the meshes and textures of this one.
-                if (ownPainter !== painter) throw IOException("What was on the graphics chip is gone")
-                ownPainter.work()
+                // Something can still be loading for a card that nobody wants to see any longer.
+                (ready() ?: throw IOException("This was for an older list")).work()
             }
 
         private suspend fun piece(number: Int): ByteArray =
@@ -157,7 +195,7 @@ class CardPictures(
             letters.get(number) { list.font(number).let { LetterPainter(it, piece(it.piece)) } }
 
         private suspend fun mesh(number: Int): GlMesh {
-            if (number == CardLayer.SQUARE) return ownPainter.square
+            if (number == CardLayer.SQUARE) return paint { square }
             return meshes.get(number) {
                 val mesh = list.mesh(number)
                 val points = directBuffer(piece(mesh.pointsPiece), mesh.pointsStart, mesh.pointCount * mesh.pointSize)
@@ -299,6 +337,9 @@ class CardPictures(
     private companion object {
         const val FRAMES = "frames"
         const val MOST_AT_ONCE = 3
+
+        /** How long to wait until the right list is asked for again, if only an older one could be had. */
+        val NEXT_TRY = 1.minutes
 
         /** In bytes. One card takes up to 35 MB. */
         const val MOST_TEXTURES = 120_000_000L
