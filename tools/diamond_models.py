@@ -86,7 +86,7 @@ SCENE = "PortraitScene"  # what heroes have
 # The camera that takes the picture: where it looks at, and how much it sees. From drawing all models with the frame.
 VIEW = [-0.005, 0.11, 2.575]
 QUEUES = {"Background": 1000, "Geometry": 2000, "AlphaTest": 2450, "Transparent": 3000, "Overlay": 4000}
-OPAQUE = [1, 0, 1, 0]
+OPAQUE, SRC_ALPHA = [1, 0, 1, 0], 5
 FRONT_ONLY = 2
 POINTS = {"at": 0, "uv": 4}  # what the app needs to know of every mesh, with Unity's numbers for that
 COLORS, SECOND = 3, 5
@@ -567,6 +567,8 @@ class Models:
             blend = [setting(material, state) for state in material["blend"]]
             if blend != OPAQUE:
                 out["blend"] = blend
+            if blend[0] == SRC_ALPHA and "mask" in made and "effect" not in made:
+                made["mask"]["fades"] = True  # Taking the color away too would leave something dark behind.
         cull = setting(material, material["cull"])
         if cull != FRONT_ONLY:
             out["cull"] = cull

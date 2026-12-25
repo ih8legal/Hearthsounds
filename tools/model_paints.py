@@ -13,7 +13,7 @@ paint only has the ones that show. The app does them in this order:
 - color: what all of that is multiplied with.
 - points: the mesh's points have colors. Multiply with those too.
 - glow: a texture with light that is added, as much as the alpha says that is there so far.
-- mask: multiply with this texture's red, or with everything it has if "whole".
+- mask: multiply with this texture's red, or with everything it has if "whole". If it "fades", only the alpha counts.
 - dissolve: [start, width] of what the alpha has to be to be seen, and whether the second texture's alpha counts.
 - light: this much is added to the colors.
 - ready: multiply the colors with the alpha now, because the way of blending doesn't.

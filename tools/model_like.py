@@ -79,7 +79,7 @@ def fragment(p):
     if e:
         share = "w.z" if "flow" in e else f"{tex('mask')}.r * effectBy" if e.get("share") == "mask" else "t.a"
         o.append(f"  t.rgb = paint(t.rgb, e, effectHow, {share});")
-    if "mask" in p and (not e or e.get("share") != "mask"): o.append(f"  t *= {tex('mask')}{'' if p['mask'].get('whole') else '.r'};")
+    if "mask" in p and (not e or e.get("share") != "mask"): o.append(f"  t{'.a' if p['mask'].get('fades') else ''} *= {tex('mask')}{'' if p['mask'].get('whole') and not p['mask'].get('fades') else '.a' if p['mask'].get('whole') else '.r'};")
     if "dissolve" in p: o.append("  t.a *= smoothstep(dissolve.x, dissolve.x + dissolve.y, k);")
     if p.get("ready"): o.append("  t.rgb = (t.rgb + more) * t.a;")
     if p.get("darkens"): o.append("  t.rgb = mix(vec3(1.0), t.rgb, t.a);")
@@ -103,7 +103,7 @@ BLEND = [moderngl.ZERO, moderngl.ONE, moderngl.DST_COLOR, moderngl.SRC_COLOR, mo
 class Show(Cards):
     def __init__(self, path, gl, size=1024, samples=4):
         self.d = json.loads(pathlib.Path(path).read_text()); self.gl = gl; self.tex, self.vao, self.blobs, self.programs = {}, {}, {}, {}; self.loaded = 0; self.size = size
-        self.fbo = gl.framebuffer([gl.renderbuffer((size, size), 4, samples=samples)], gl.depth_renderbuffer((size, size), samples=samples)); self.out = gl.texture((size, size), 4); self.flat = gl.framebuffer([self.out]); self.white = gl.texture((1, 1), 4, b"\xff" * 4)
+        self.fbo = gl.framebuffer([gl.renderbuffer((size, size), 4, samples=samples)], gl.depth_renderbuffer((size, size), samples=samples)); self.out = gl.texture((size, size), 4); self.out.repeat_x = self.out.repeat_y = False; self.flat = gl.framebuffer([self.out]); self.white = gl.texture((1, 1), 4, b"\xff" * 4)
     def program(self, src):
         if src not in self.programs: self.programs[src] = self.gl.program(vertex_shader=VERT, fragment_shader=src)
         return self.programs[src]

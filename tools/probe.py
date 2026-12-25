@@ -1,17 +1,23 @@
-"""Scratch: how masks are used, and a black shape."""
-import collections, json, os, subprocess, sys
-if not os.path.exists("/tmp/cache/diamonds-list.json"): subprocess.run([sys.executable, "tools/diamond_models.py", "--out", "/tmp/cache/diamonds-list.json"], check=True)
-d = json.load(open("/tmp/cache/diamonds-list.json")); by = {i: c for c, i in d["cards"].items()}; use = collections.defaultdict(list)
-for i, m in enumerate(d["models"]):
-    for t in m["things"]:
-        p = t["paint"]
-        if "mask" in p and "effect" not in p: use[str(t.get("blend")), bool(p["mask"].get("whole"))].append(by[i])
-for k, v in use.items(): print("MASK", k, len(v), sorted(set(v)))
-m = d["models"][d["cards"]["BE_790"]]
-for t in m["things"]: print("THING", json.dumps({k: v for k, v in t.items() if k != "at"})[:700])
-m = d["models"][d["cards"]["BE_259"]]; print("ISISET", {k: v for k, v in m.items() if k != "things"}, d["meshes"][m["plane"]])
-from app_like import CACHE
+"""Scratch: a few cards from close by."""
+import json, os, pathlib, subprocess, sys, traceback
 import numpy as np
+from PIL import Image
+from dia import shot
+from like import Like
 from model_like import Show
-import moderngl
-S = Show("/tmp/cache/diamonds-list.json", moderngl.create_standalone_context(backend="egl"), 64); q = S.points(m["plane"]); print("PLANE", [[round(float(x), 3) for x in (*a, *b)] for a, b in zip(q["pos"], q["uv"])])
+if not os.path.exists("/tmp/cache/game-frames-d.json"): subprocess.run([sys.executable, "tools/game_frames.py", "--out", "/tmp/cache/game-frames-d.json"], check=True)
+subprocess.run([sys.executable, "tools/diamond_models.py", "--out", "/tmp/cache/diamonds-list.json"], check=True)
+L = Like(path="/tmp/cache/game-frames-d.json"); S = Show("/tmp/cache/diamonds-list.json", L.gl); by = {c["id"]: c for c in L.hsj.values()}
+def card_at(card, at, sec=None):
+    m = S.d["models"][S.d["cards"][card]]; a = L.about(by[card], L.white); a["has"].add("model"); a["model"] = S.draw(m, at, at if sec is None else sec); a["backdrop"] = (*m["backdrop"], 1.)
+    for k in ("plane", "wall"):
+        if k in m: a[k] = L.own(S.points(m[k]))
+    L.frame(a, "diamond"); L.texts(a, "diamond"); im = Image.new("RGBA", L.size, (246, 230, 196, 255)); im.alpha_composite(Image.fromarray(L.shot())); return im.convert("RGB")
+rows = []
+for card, times in (("BE_790", (0.5, 6.6, 7.0, 7.4, 7.8, 8.4)), ("BAR_048", (0.4, 1.2, 2., 2.8, 3.6, 4.4)), ("TIME_103", (0.5, 6.6, 7.0, 7.4, 7.8, 8.4)), ("ULD_003", (0.5, 3., 6., 7., 8., 10.)), ("SCH_351", (0.5, 3., 6., 7., 8., 10.))):
+    try: rows.append(np.hstack([np.asarray(card_at(card, t).crop((0, 0, 840, 700)).resize((360, 300), Image.LANCZOS)) for t in times]))
+    except Exception: print("FAILED", card); traceback.print_exc(limit=4)
+shot("near", Image.fromarray(np.vstack(rows)), 82)
+for card in ("BE_790", "TIME_103", "SCH_351"):
+    m = S.d["models"][S.d["cards"][card]]; print("CARD", card, m["length"], m.get("idle"), m["recordings"])
+    for t in m["things"]: print("  THING", json.dumps({k: v for k, v in t.items() if k != "at"})[:420], "AT", str(t["at"])[:120])
