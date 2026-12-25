@@ -41,4 +41,4 @@ The color of the ribbon on golden Death Knight cards is a guess. Blizzard's libr
 
 ## Left out
 
-Whole signature cards: the owner asked for their art as it is now. The shine that moves over golden frames. Diamond cards come next, see T09 in the plan.
+Whole signature cards: the owner asked for their art as it is now. The shine that moves over golden frames. Diamond cards are in `2026-12-25-diamond-cards-design.md`.

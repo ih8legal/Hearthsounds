@@ -1,0 +1,39 @@
+# Diamond cards
+
+Asked for by the owner on December 25, 2026: "also work on adding the Diamond cards". This is the second half of that request. The first is in `2026-12-25-whole-cards-design.md`.
+
+## What people see
+
+- 121 minions have one more view on their page, "Diamond card", right after the golden one. It has the diamond frame, and in it the small figure that moves and reaches over the frame, like in the game. A tap opens it full screen, where it goes on from the same moment.
+- The normal card stays until everything is there. Most need about 3 MB, and the largest one 6 MB. What was loaded stays on the phone.
+- It stands still while the phone's animations are switched off.
+- Phones before Android 13 have it too, unlike golden cards.
+
+## How it is drawn
+
+A diamond card has no art. Its definition names a model instead (`m_DiamondModel`): a small scene of meshes with materials and an animation. In the game, a camera of its own takes a picture of that scene all the time, and the picture lies on a mesh in the card's frame.
+
+1. `tools/diamond_models.py` runs on GitHub when the game changes. It turns each of those scenes into a list: what to paint, when, where and with what. It explains the list, and `tools/model_paints.py` explains the paints. As before, no mesh or texture is saved, only where Blizzard's server keeps each one.
+2. `tools/build_index.py` puts the list next to the others, as `art/diamonds.json`, and tells the app which cards have a scene.
+3. `DiamondCards` loads what one card needs. `CardPictures` draws its frame in two pictures: what is behind the scene, and what covers it.
+4. `ModelProgram` puts an OpenGL program together for each thing in the scene, from the steps that its paint has. About ninety are enough for all cards. The figure's points don't have bones. Where they are in every few frames is in a texture, so the program looks there.
+5. `DiamondStage` paints the scene and lays it between the two pictures of the frame, for every frame that the phone shows. `DiamondCard` gives it a part of the screen.
+6. `ModelClock` says what moment it is. The first time a scene goes right through. After that its quiet part often comes again before the big moment does, with the number that the game has for that (65 %).
+
+## How we know that it's right
+
+Blizzard's card library has no diamond cards, so there is nothing to compare with. What the paint programs do was worked out from what their materials have, and every scene was looked at in four moments, on its card. `DiamondCardTest` tries every program on the emulator, and draws some cards.
+
+## Approaches
+
+| Approach | Good | Bad |
+|---|---|---|
+| Paint the scenes in the app from the game's files (chosen) | Every card, sharp, always moving, little to download, new cards by themselves | The most work |
+| Make a film of each on GitHub, and let the app play it | Simple in the app | Blizzard's art would be in our repo, which the owner doesn't want. Hundreds of MB, and seams where a film starts again |
+| Show a still picture | Little to draw | The figure's movement is what makes a diamond card |
+
+## Left out
+
+- Sparks, smoke and leaves that the game makes out of particles, and the glitter that wanders over the frame.
+- Twelve heroes with a scene. Theirs work differently.
+- The other things that the game's golden looks can do in a scene, such as the flash of Endtime Murozond.
