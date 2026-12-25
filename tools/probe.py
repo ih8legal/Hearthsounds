@@ -23,7 +23,10 @@ def main():
             count[f[0].split("/")[1] if f[0].count("/") > 1 else "", tuple(t for t in of(i) if t in ("Android", "iOS", "Windows", "OSX", "astc", "dxt", "etc1", "etc2", "Amazon", "Google", "OneStore", "CN"))] += 1
     print("COUNT", count.most_common(12))
     from UnityPy.export import ShaderConverter
-    want = [f for f in files if f[0].endswith("essential_base_global-shader-0.unity3d")]
+    want = [f for f in files if f[0] == "Data/OSX/essential_base_global-shader-0.unity3d"]
+    import UnityPy.config
+    level = next(f for f in files if f[0].endswith("Hearthstone_Data/level0"))
+    UnityPy.config.FALLBACK_UNITY_VERSION = re.search(rb"\d{4}\.\d+\.\d+[abfp]\d+", game.read(level)).group().decode()
     for file in want:
         env = UnityPy.load(game.read(file))
         for thing in env.objects:
