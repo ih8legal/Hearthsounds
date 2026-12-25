@@ -28,6 +28,7 @@ def game(cards, *more, **rest):
 
 
 SILENT = game({})
+PLAIN = {"cards": {}}  # what game_art.py makes when no card has another version
 
 
 def one(moment, *clips):
@@ -251,24 +252,24 @@ class Build(unittest.TestCase):
             self.card("H", "HERO_SKINS", type="HERO"),
             self.card("NEW", "BE"),
         ]
-        index, unknown, _ = b.build(cards, TABLE, "2026-12-24", SILENT)
+        index, unknown, _ = b.build(cards, TABLE, "2026-12-24", SILENT, PLAIN)
         self.assertEqual([(s["id"], s["count"]) for s in index["sets"]], [("BE", 1), ("LEGACY", 2), ("HERO_SKINS", 1)])
         self.assertNotIn("V", [c["id"] for c in index["cards"]])
         self.assertEqual(unknown, [])
 
     def test_a_brand_new_set_comes_first_with_a_readable_name(self):
-        index, unknown, _ = b.build([self.card("A"), self.card("Z", "FROZEN_LAKE")], TABLE, "2027-03-01", SILENT)
+        index, unknown, _ = b.build([self.card("A"), self.card("Z", "FROZEN_LAKE")], TABLE, "2027-03-01", SILENT, PLAIN)
         new = {"id": "FROZEN_LAKE", "name": "Frozen Lake", "year": 2027, "group": "standard", "count": 1}
         self.assertEqual(index["sets"][0], new)
         self.assertEqual(unknown, ["FROZEN_LAKE"])
 
     def test_core_copies_are_marked(self):
         cards = [self.card("EX1_116", "LEGACY"), self.card("CORE_EX1_116", "CORE"), self.card("CORE_NEW", "CORE")]
-        index, _, _ = b.build(cards, TABLE, "2026-12-24", SILENT)
+        index, _, _ = b.build(cards, TABLE, "2026-12-24", SILENT, PLAIN)
         self.assertEqual([c["id"] for c in index["cards"] if c.get("copy")], ["CORE_EX1_116"])
 
     def test_multi_class_cards_keep_every_class(self):
-        index, _, _ = b.build([self.card("M", classes=["DRUID", "MAGE"])], TABLE, "2026-12-24", SILENT)
+        index, _, _ = b.build([self.card("M", classes=["DRUID", "MAGE"])], TABLE, "2026-12-24", SILENT, PLAIN)
         self.assertEqual(index["cards"][0]["classes"], ["DRUID", "MAGE"])
 
     def test_attack_and_health_are_what_is_printed_on_the_card(self):
@@ -279,7 +280,7 @@ class Build(unittest.TestCase):
             {"id": "Deathwing", "name": "Deathwing", "set": "BE", "type": "HERO", "health": 30, "armor": 5},
             {"id": "Fireball", "name": "Fireball", "set": "BE", "type": "SPELL"},
         ]
-        index, _, _ = b.build(cards, TABLE, "2026-12-24", SILENT)
+        index, _, _ = b.build(cards, TABLE, "2026-12-24", SILENT, PLAIN)
         self.assertEqual(
             {c["id"]: (c.get("attack"), c.get("health")) for c in index["cards"]},
             {
@@ -293,17 +294,92 @@ class Build(unittest.TestCase):
 
     def test_the_newest_cards_come_first(self):
         cards = [self.card("Old", dbfId=9), self.card("New", dbfId=120_000), self.card("Skin", "HERO_SKINS", dbfId=700)]
-        index, _, _ = b.build(cards, TABLE, "2026-12-24", SILENT)
+        index, _, _ = b.build(cards, TABLE, "2026-12-24", SILENT, PLAIN)
         self.assertEqual([c["id"] for c in index["cards"]], ["New", "Skin", "Old"])
+
+    def test_card_text_is_cleaned(self):
+        for text, cleaned in {
+            "[x]Deal $5 damage to all\nminions. Costs (1) less\nfor each Armor you have.": (
+                "Deal 5 damage to all minions. Costs (1) less for each Armor you have."
+            ),
+            "<b>Deathrattle:</b>& Restore #8_Health.": "<b>Deathrattle:</b> Restore 8 Health.",
+            "<b>Taunt</b>\n <b>Battlecry:</b> <b>Herald</b> {0}.": "<b>Taunt</b> <b>Battlecry:</b> <b>Herald</b>.",
+            "Summon a{1} {0} Silver\nHand Recruit.": "Summon a Silver Hand Recruit.",
+            "Reduce its\nCost by ({1}).": "Reduce its Cost by (X).",
+            "<b>{0}, {1}</b>\nSwap both.": "Swap both.",
+            "Plunder the enemy!0 <i>({0} left!)</i>0 <i>(Ready!)</i>": "Plunder the enemy!",
+            "<b>Battlecry:</b> ??? <i>Really?</I>": "<b>Battlecry:</b> ??? <i>Really?</i>",
+            "Barnes & Noble": "Barnes & Noble",
+            " ": None,
+        }.items():
+            self.assertEqual(b.card_text({"text": text}), cleaned)
+        self.assertEqual(b.card_text({"text": "Summon {0}.", "collectionText": "Summon a Golem."}), "Summon a Golem.")
+        self.assertEqual(b.card_text({"text": "Choose twice.", "collectionText": "{0} or {1}."}), "Choose twice.")
+
+    def test_what_kind_of_card_it_is(self):
+        cards = [
+            self.card("Both", races=["DRAGON", "UNDEAD"], text="Hi."),
+            self.card("Fireball", type="SPELL", spellSchool="FIRE"),
+            self.card("Plain", runeCost={"unholy": 1, "blood": 2, "frost": 0}),
+            self.card("Deathwing", type="HERO", armor=5),
+        ]
+        index, _, _ = b.build(cards, TABLE, "2026-12-24", SILENT, PLAIN)
+        about = {c["id"]: [c.get(k) for k in ("kinds", "runes", "armor", "text")] for c in index["cards"]}
+        self.assertEqual(
+            about,
+            {
+                "Both": [["DRAGON", "UNDEAD"], None, None, "Hi."],
+                "Fireball": [["FIRE"], None, None, None],
+                "Plain": [None, "2 Blood, 1 Unholy", None, None],
+                "Deathwing": [None, None, 5, None],
+            },
+        )
+
+    def test_each_set_gets_only_its_own_art(self):
+        def look(*numbers):
+            main, mask, texture, flow = numbers
+            return {
+                "main": main,
+                "mask": mask,
+                "layers": [{}, {"texture": texture, "flow": flow, "mask": [0, 1, 0, 0]}],
+            }
+
+        art = {
+            "version": "37",
+            "servers": ["https://a/"],
+            "files": [["aa11", 10], ["bb22", 20], ["cc33", 30]],
+            "textures": [[0, 1], [2, 2], [1, 3], [2, 4], [0, 5]],
+            "cards": {
+                "A": {"golden": look(4, 1, 3, 1), "signature": {"main": 3}},
+                "B": {"golden": {"main": 0, "effects": [{"texture": 2}, {}]}},
+            },
+        }
+        cards = [self.card("A"), self.card("B", "LEGACY"), self.card("C")]
+        index, _, _ = b.build(cards, TABLE, "2026-12-24", SILENT, art)
+        self.assertEqual([c.get("versions") for c in index["cards"]], [["golden", "signature"], ["golden"], None])
+        files = b.art_files(art, index["cards"])
+        self.assertEqual(files.keys(), {"BE", "LEGACY"})
+        self.assertEqual(
+            files["BE"],
+            {
+                "version": "37",
+                "servers": ["https://a/"],
+                "textures": [[0, 5], [1, 2], [1, 4]],
+                "files": [{"key": "aa11", "start": 10}, {"key": "cc33", "start": 30}],
+                "cards": {"A": {"golden": look(0, 1, 2, 1), "signature": {"main": 2}}},
+            },
+        )
+        self.assertEqual(files["LEGACY"]["cards"], {"B": {"golden": {"main": 0, "effects": [{"texture": 1}, {}]}}})
 
     def test_flavor_text_is_cleaned(self):
         self.assertEqual(b.clean("[x]One\n<i>two</i>\u00a0three "), "One two three")
         self.assertIsNone(b.clean("  "))
 
     def test_a_thin_index_is_refused(self):
-        index, _, _ = b.build([self.card("A")], TABLE, "2026-12-24", SILENT)
-        self.assertEqual(b.check(index), ["only 1 cards", "only 0 cards with sounds"])
-        index, _, _ = b.build([self.card("A", health=None)], TABLE, "2026-12-24", SILENT)
+        index, _, _ = b.build([self.card("A")], TABLE, "2026-12-24", SILENT, PLAIN)
+        nothing = [f"only 0 cards with {what}" for what in ("sounds", "text", "golden art")]
+        self.assertEqual(b.check(index), ["only 1 cards", *nothing])
+        index, _, _ = b.build([self.card("A", health=None)], TABLE, "2026-12-24", SILENT, PLAIN)
         self.assertIn("minions without attack or health", b.check(index))
 
 
@@ -338,7 +414,7 @@ class GameFiles(unittest.TestCase):
                 "3" * 32: ["Roar", 0, 2, 700, 30],
             },
         }
-        return b.build([{"id": "A", "name": "A", "set": "BE"}], TABLE, "2026-12-24T12:00:00Z", found)[0]
+        return b.build([{"id": "A", "name": "A", "set": "BE"}], TABLE, "2026-12-24T12:00:00Z", found, PLAIN)[0]
 
     def test_only_what_the_cards_use(self):
         game = self.build("1" * 32)["game"]

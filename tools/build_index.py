@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Make the small card index that the app reads.
 
-    python3 tools/build_index.py --game-sounds game-sounds.json --out app/src/main/assets/index.json
+    python3 tools/build_index.py --game-sounds game-sounds.json --game-art game-art.json \\
+        --out app/src/main/assets/index.json
 
-Cards and art come from HearthstoneJSON. Which sounds a card has, and where Blizzard's server keeps
-them, comes from the game itself, in the list from game_sounds.py. The app only ever reads the index,
-so a source can be swapped here without touching it.
+Cards and their normal art come from HearthstoneJSON. Which sounds a card has, how its golden and signature
+art is drawn, and where Blizzard's server keeps all that comes from the game itself, in the lists from
+game_sounds.py and game_art.py. The app only ever reads what this makes, so a source can be swapped here
+without touching it.
+
+Next to the index it makes a folder "art", with a file for each set that says how to draw its golden and
+signature art. The app only gets the one it needs.
 """
 
 import argparse
@@ -15,6 +20,7 @@ import gzip
 import json
 import pathlib
 import re
+import shutil
 import sys
 import urllib.request
 
@@ -26,7 +32,7 @@ SETS_FILE = pathlib.Path(__file__).with_name("sets.json")
 
 # The number of the index's layout. It goes up when apps made for the old layout can't read the new one, or
 # when apps need something that older lists don't have.
-SCHEMA = 3
+SCHEMA = 4
 
 GROUPS = [
     "Sounds",
@@ -294,15 +300,76 @@ class Sounds:
 
 def clean(text):
     """Flavor text without the game's markup."""
-    text = re.sub(r"<[^>]+>|\[x\]", "", text or "")
-    text = re.sub(r"\s+", " ", text.replace("\\n", " ").replace("\u00a0", " ")).strip()
-    return text or None
+    return _one_line(re.sub(r"<[^>]+>|\[x\]", "", text or ""))
+
+
+def _one_line(text):
+    return re.sub(r"\s+", " ", text.replace("\\n", " ").replace("\u00a0", " ")).strip() or None
+
+
+def card_text(card):
+    """What it says on a card, on one line. Only <b> and <i> are left of the game's markup."""
+    text = card.get("text") or ""
+    if "{" in text and "{" not in card.get("collectionText", "{"):
+        text = card["collectionText"]
+    text = re.sub(r"[@\d]?\s*<i>\((?:\{0\} left!|Ready!)\)</i>", "", text)  # only makes sense in a match
+    text = text.replace("({0})", "(X)").replace("({1})", "(X)")
+    text = re.sub(r"<b>[{}\d, ]+</b>|\s*\{\d\}", "", text)  # the game fills these in during a match
+    text = re.sub(r"[$#](?=\d)|\[x\]", "", text)  # marks for numbers that can grow, and for fixed line breaks
+    text = re.sub(r"_|(?<!\s)&(?=\s|$)|(?<=>)&", " ", text)  # more marks for line breaks
+    text = re.sub(r"<(/?)([a-zA-Z])>", lambda tag: f"<{tag[1]}{tag[2].lower()}>", text)
+    text = _one_line(text)
+    return text and re.sub(r" (?=[.,])", "", text)
+
+
+def runes(cost):
+    """What a Death Knight's card costs in runes, such as "2 Blood, 1 Frost"."""
+    return ", ".join(f"{cost[rune]} {rune.title()}" for rune in ("blood", "frost", "unholy") if cost.get(rune))
 
 
 def as_lines(rows):
     """Text with a line for each row and tabs in it. The app opens much faster with this than with JSON, because
     it can leave the text alone until someone opens a card."""
     return "\n".join("\t".join(map(str, row)) for row in rows)
+
+
+def stored_file(entry):
+    return dict(zip(("key", "start"), entry))
+
+
+def art_files(art, cards):
+    """{set: how to draw the golden and signature art of its cards}, from the list of game_art.py."""
+    sets = {}
+    for card in cards:
+        looks = art["cards"].get(card["id"])
+        if looks:
+            sets.setdefault(card["set"], {})[card["id"]] = looks
+    return {code: _art_file(art, looks) for code, looks in sets.items()}
+
+
+def _art_file(art, cards):
+    textures, files = {}, {}
+
+    def renumber(part):
+        """The numbers of the textures in the whole list turn into numbers in this file's own list."""
+        out = dict(part)
+        for name in ("main", "mask", "texture", "flow"):
+            if isinstance(part.get(name), int):
+                out[name] = textures.setdefault(part[name], len(textures))
+        for name in ("layers", "effects"):
+            if name in part:
+                out[name] = [renumber(one) for one in part[name]]
+        return out
+
+    looks = {card: {version: renumber(look) for version, look in looks.items()} for card, looks in cards.items()}
+    rows = [art["textures"][n] for n in textures]
+    return {
+        "version": art["version"],
+        "servers": art["servers"],
+        "textures": [[files.setdefault(file, len(files)), *about] for file, *about in rows],
+        "files": [stored_file(art["files"][n]) for n in files],
+        "cards": looks,
+    }
 
 
 def game_files(game, names, used):
@@ -318,14 +385,15 @@ def game_files(game, names, used):
     return {
         "version": game["version"],
         "servers": game["servers"],
-        "files": [dict(zip(("key", "start"), game["files"][i])) for i in files],
+        "files": [stored_file(game["files"][i]) for i in files],
         "headers": headers,
         "sounds": as_lines(rows),
     }
 
 
-def build(cards, table, now, game):
-    """The whole index, the codes of new sets, and the emotes without a name. `game` is from game_sounds.py."""
+def build(cards, table, now, game, art):
+    """The whole index, the codes of new sets, and the emotes without a name. `game` is from game_sounds.py, and
+    `art` from game_art.py."""
     cards = [{"type": "MINION"} | c for c in cards]
     ids = {c["id"] for c in cards}
     sounds = Sounds(game, cards)
@@ -352,7 +420,16 @@ def build(cards, table, now, game):
             for key, value in (("attack", c.get("attack")), ("health", c.get("durability", c.get("health")))):
                 if value is not None:
                     entry[key] = value
-        for key, value in (("flavor", clean(c.get("flavor"))), ("artist", c.get("artist"))):
+        school = [c["spellSchool"]] if "spellSchool" in c else []
+        for key, value in (
+            ("armor", c.get("armor")),
+            ("text", card_text(c)),
+            ("kinds", c.get("races", school)),
+            ("runes", runes(c.get("runeCost", {}))),
+            ("flavor", clean(c.get("flavor"))),
+            ("artist", c.get("artist")),
+            ("versions", list(art["cards"].get(c["id"], ()))),
+        ):
             if value:
                 entry[key] = value
         if c["id"].startswith("CORE_") and c["id"][5:] in ids:
@@ -413,9 +490,10 @@ def check(index):
     minions = [c for c in index["cards"] if c["type"] == "MINION"]
     if sum("attack" in c and "health" in c for c in minions) < len(minions) * 0.9:
         problems.append("minions without attack or health")
-    with_sounds = sum(1 for c in index["cards"] if c.get("sounds"))
-    if with_sounds < len(index["cards"]) * 0.7:
-        problems.append(f"only {with_sounds} cards with sounds")
+    for what, field, least in (("sounds", "sounds", 0.7), ("text", "text", 0.8), ("golden art", "versions", 0.9)):
+        n = sum(1 for c in index["cards"] if c.get(field))
+        if n < len(index["cards"]) * least:
+            problems.append(f"only {n} cards with {what}")
     return problems
 
 
@@ -430,19 +508,26 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--game-sounds", required=True, type=pathlib.Path, help="made by game_sounds.py")
+    parser.add_argument("--game-art", required=True, type=pathlib.Path, help="made by game_art.py")
     args = parser.parse_args()
 
     cards = fetch(CARDS_URL)
     table = json.loads(SETS_FILE.read_text())
     game = json.loads(args.game_sounds.read_text())
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    index, unknown, emotes = build(cards, table, now, game)
+    art = json.loads(args.game_art.read_text())
+    index, unknown, emotes = build(cards, table, now, game, art)
 
     problems = check(index)
     if problems:
         sys.exit("Index not written: " + "; ".join(problems))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")))
+    folder = args.out.with_name("art")
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    for code, file in art_files(art, index["cards"]).items():
+        (folder / f"{code}.json").write_text(json.dumps(file, separators=(",", ":")))
 
     with_sounds = sum(1 for c in index["cards"] if c.get("sounds"))
     rows = sum(len(c["sounds"].splitlines()) for c in index["cards"] if "sounds" in c)
@@ -451,6 +536,14 @@ def main():
         types = collections.Counter(c["type"] for c in index["cards"] if stat in c)
         print(f"  with {stat}: " + ", ".join(f"{n} {name.lower()}s" for name, n in types.most_common()))
     print(f"{args.out.stat().st_size / 1e6:.1f} MB")
+    versions = collections.Counter(version for c in index["cards"] for version in c.get("versions", ()))
+    sizes = [file.stat().st_size for file in folder.iterdir()]
+    print(f"{dict(versions)}, {len(sizes)} files with {sum(sizes) / 1e6:.1f} MB on how to draw them")
+    kinds = collections.Counter(kind for c in index["cards"] for kind in c.get("kinds", ()))
+    print("Kinds: " + ", ".join(f"{kind} {n}" for kind, n in kinds.most_common()))
+    odd = [c["id"] for c in index["cards"] if re.search(r"[{}@|$#_\[\]]", c.get("text", ""))]
+    if odd:
+        print(f"Texts with something left in them: {len(odd)}, such as {', '.join(odd[:9])}")
     print(f"{len(index['game']['sounds'].splitlines())} sound files from Hearthstone {game['version']}")
     for s in index["sets"][:8]:
         voiced = sum(1 for c in index["cards"] if c["set"] == s["id"] and c.get("sounds"))

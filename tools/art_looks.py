@@ -8,7 +8,7 @@ them into a "look", with only what the app needs:
     {"main": 0, "mask": 1, "effects": [...]}    older cards: effects that are added up first
     {"main": 0}                                 a picture that stands still
 
-Textures are numbers in a list, see game_art.py. The app's CardLook.kt and LookShader.kt say what each number
+Textures are numbers in a list, see game_art.py. The app's Look.kt and LookShader.kt say what each number
 does. A number that changes is a list with a letter in front, and time is in seconds:
 
     ["r", start, speed]                             rises

@@ -40,8 +40,9 @@ VERSIONS = {
     ),
 }
 NORMAL = "m_PortraitTexturePath"
-# How many bytes a texture has, for the formats the app can read: size of a block's side, bytes in a block.
-FORMATS = {1: (1, 1), 3: (1, 3), 4: (1, 4), 5: (1, 4), 10: (4, 8), 12: (4, 16), 63: (1, 1)}
+# The formats that the app can read, as the size of a block's side and the bytes in a block. RGB, RGBA, DXT1, DXT5.
+FORMATS = {3: (1, 3), 4: (1, 4), 10: (4, 8), 12: (4, 16)}
+LARGEST = 1024  # A texture has smaller copies of itself behind it. No phone needs a larger one than this.
 
 Start = collections.namedtuple("Start", "file first blocks files name inside")
 
@@ -64,6 +65,11 @@ def trees_in(job):
     file, stored, numbers, unity = job
     things = UnityFile(check(file, unpack(stored)), unity)
     return {n: (things.tree(things.inside[n]), [things.name, *things.outside]) for n in numbers if things.inside.get(n)}
+
+
+def bytes_in(kind, width, height):
+    side, size = FORMATS[kind]
+    return size * -(-width // side) * -(-height // side)
 
 
 def read_start(game, file):
@@ -99,9 +105,14 @@ def textures_in(job):
         if kind not in FORMATS or begins is None:
             odd[f"format {kind}" if kind not in FORMATS else "inline"] += 1
             continue
-        side, size = FORMATS[kind]
-        size *= -(-width // side) * -(-height // side)
-        found = find(start.blocks, begins + where["offset"], size) if size <= where["size"] else None
+        at, size = where["offset"], bytes_in(kind, width, height)
+        for _ in range(1, texture["m_MipCount"]):
+            if max(width, height) <= LARGEST:
+                break
+            at, width, height = at + size, max(width // 2, 1), max(height // 2, 1)
+            size = bytes_in(kind, width, height)
+        whole = at + size <= where["offset"] + where["size"]
+        found = find(start.blocks, begins + at, size) if whole else None
         if found:
             edges = texture["m_TextureSettings"]
             out[asked] = [width, height, kind, edges["m_WrapU"], edges["m_WrapV"], *found]
