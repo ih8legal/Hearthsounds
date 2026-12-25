@@ -32,19 +32,24 @@ def main():
             print("MODEL", card, f["m_Name"], n, "points stride", stride, "vertexcount", va["VertexCount"], "frames", va["RecordedFrameCount"], "tex", W, H, img.shape, "aabb", {k: list(x.values()) for k, x in m["m_LocalAABB"].items()})
             print("UV2", uv2[:12].tolist(), uv2.min(0), uv2.max(0), "unique", len(np.unique(uv2.round(6), axis=0))); print("POS", pos[:12].tolist())
             print("UV", uv.min(0), uv.max(0))
-            N, F = va["VertexCount"], va["RecordedFrameCount"]; td = img.reshape(H, W, 4)[::-1]; rows = -(-N * F // W); print("ROWS", rows, "total", 2 * rows + 1)
-            for r in (0, 1, 2, rows, rows + 1, rows + 2, 2 * rows, 2 * rows + 1): print("ROW", r, td[r, :14].tolist(), "nonzero", int(td[r].any(1).sum()))
-            idx = np.round(uv2[:, 0] * N - 0.5).astype(int); best = []
-            for flip in (False, True):
-                T2 = td[:, ::-1] if flip else td
-                for first in (0, 1):
-                    A, B = (T2[first + k * rows: first + (k + 1) * rows].reshape(-1, 4)[: N * F].astype(float) for k in (0, 1))
-                    for order, hi, lo in (("hl", A, B), ("lh", B, A)):
-                        val = (hi * 256 + lo)[:, :3].reshape(F, N, 3)
-                        for f in list(range(0, F, max(F // 8, 1))):
-                            q = val[f][idx]; res = 0; fit = []
-                            for ax in range(3):
-                                M = np.c_[q[:, ax], np.ones(n)]; sol, *_ = np.linalg.lstsq(M, pos[:, ax], rcond=None); res += np.abs(M @ sol - pos[:, ax]).mean(); fit.append(sol)
-                            best.append((res, flip, first, order, f, [x.tolist() for x in fit]))
-            best.sort(key=lambda b: b[0]); print("BEST", best[:4])
+            import itertools
+            N, F = va["VertexCount"], va["RecordedFrameCount"]; td = img.reshape(H, W, 4)[::-1].astype(float); rows = -(-N * F // W); idx = np.round(uv2[:, 0] * N - 0.5).astype(int)
+            dec = lambda p, i: (p[..., i] + p[..., i + 1] / 255) / 255
+            A, B = td[:rows].reshape(-1, 4)[: N * F].reshape(F, N, 4), td[rows + 1: 2 * rows + 1].reshape(-1, 4)[: N * F].reshape(F, N, 4)
+            d = np.stack([dec(A, 0), dec(A, 2), dec(B, 0)], 2) - 0.5; w = dec(B, 2)
+            print("W", np.unique(w.round(5))[:12], "per frame", [np.unique(w[f].round(5))[:3].tolist() for f in range(0, F, max(F // 10, 1))]); print("SPAN", d.min((0, 1)), d.max((0, 1)), "typical", np.abs(d).mean((0, 1)))
+            ib = np.frombuffer(bytes(m["m_IndexBuffer"]), "<u4" if m["m_IndexFormat"] else "<u2").astype(int); tri = ib[: len(ib) // 3 * 3].reshape(-1, 3); e = np.vstack([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]); E0 = pos[e[:, 0]] - pos[e[:, 1]]; L = np.linalg.norm(E0, axis=1)
+            res = []
+            for perm in itertools.permutations(range(3)):
+                for sign in itertools.product((1, -1), repeat=3):
+                    ks = []
+                    for f in range(1, F, max(F // 25, 1)):
+                        D = (d[f][idx][:, perm] * sign); De = D[e[:, 0]] - D[e[:, 1]]; q = (De ** 2).sum(1); ok = q > np.quantile(q, .6)
+                        ks.append(-2 * (E0 * De).sum(1)[ok] / q[ok])
+                    k = np.concatenate(ks); k = k[(k > .02) & (k < 50)]
+                    if len(k) < 100: continue
+                    h, edges = np.histogram(np.log(k), 200); top = h.argmax(); res.append((h[top] / len(k), round(float(np.exp((edges[top] + edges[top + 1]) / 2)), 4), perm, sign, len(k)))
+            res.sort(reverse=True); print("SCALE", res[:6])
+            sc = res[0][1]; perm, sign = res[0][2], res[0][3]
+            for f in range(0, F, max(F // 8, 1)): P = pos + sc * d[f][idx][:, perm] * sign; Ln = np.linalg.norm(P[e[:, 0]] - P[e[:, 1]], axis=1); print("FRAME", f, "box", P.min(0).round(4).tolist(), P.max(0).round(4).tolist(), "edges change", round(float(np.median(np.abs(Ln / L - 1))), 4))
 main()
