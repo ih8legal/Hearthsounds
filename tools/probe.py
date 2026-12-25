@@ -1,31 +1,19 @@
-"""Scratch: compare many cards drawn from the tool's list with Blizzard's own pictures."""
-import os, pathlib, subprocess, sys
-os.makedirs("/tmp/cache", exist_ok=True); r = subprocess.run([sys.executable, "tools/game_frames.py", "--out", "/tmp/cache/game-frames.json"], check=True)
+"""Scratch: what the shadows' textures look like."""
 from like import *
-from match import align
-L = Like(); random.seed(int(os.environ.get("SEED", "31"))); print("LOADED", L.loaded)
-rows = []
-def one(num, golden, start=None, kind=None):
-    c = L.hsj[num]
-    try: o, t = L.theirs(num, golden), L.art(c["id"])
-    except Exception as e: print("MISSING", num, c["name"], repr(e)[:40]); return
-    if kind: c = {**c, "type": kind}
-    im = L.draw(c, t, golden); t.release(); s = STARTS.get((*o.shape[:2], golden))
-    if c["type"] in ("HERO", "LOCATION", "SKIN") or not s:
-        try: cc, m = max((align(over(Image.fromarray(im)), o, q) for q in ((1.72, 60, 94), (1.739, 58, 94), (1.9, 34, 99), (1.7, 53, 113), (1.4, 80, 150), (2.2, 10, 60))), key=lambda r: r[0])
-        except cv2.error: print("NOFIT", num, c["name"], o.shape); return
-        s = (m[0, 0], m[0, 2], m[1, 2]); print("PLACE", c["type"], c["name"], o.shape[:2], round(cc, 3), [round(float(x), 3) for x in s])
-    back, diff = L.compare(o, im, golden, start=s); rows.append((float((diff > 60).mean()), num, c["name"], c["type"], golden, o, back, diff))
-nums = [n for n in L.lib if n in L.hsj and L.hsj[n]["set"] != "HERO_SKINS"]
-for k in ("LOCATION", "HERO"):
-    for n in random.sample([n for n in nums if L.hsj[n]["type"] == k], 6): one(n, False)
-one(103471, False, kind="SKIN"); one(104637, False, kind="SKIN")
-two = [n for n in nums if len(L.hsj[n].get("races", [])) == 2]
-for n in random.sample(two, 6): one(n, False)
-for n in random.sample([n for n in nums if L.lib[n]["imageGold"] and L.hsj[n]["type"] in ("MINION", "SPELL", "WEAPON", "HERO")], 40): one(n, True)
-e = [r[0] for r in rows]; print("ERROR", len(e), "median", round(np.median(e), 4))
-for r in sorted(rows, key=lambda r: -r[0])[:12]: print("WORST", round(r[0], 4), *r[1:5])
-def sheet(rs):
-    out = [np.hstack([cv2.resize(x, (300, 414)) for x in (r[-3], r[-2], np.repeat(r[-1][..., None], 3, 2).astype(np.uint8))]) for r in rs]
-    return Image.fromarray(np.vstack([np.hstack(out[i:i + 3]) for i in range(0, len(out) // 3 * 3, 3)]))
-shot("special", sheet([r for r in rows if not r[4]][:18]), 80)
+L = Like(); out = []
+def tex(n):
+    file, w, h, kind, across, up, *place = L.d["textures"][n]; raw = L.fetch(file, place)
+    from app_like import dxt
+    im = dxt(raw, w, h, kind == 12) if kind in (10, 12) else np.frombuffer(raw, np.uint8).reshape(h, w, -1)
+    return np.dstack([im, np.full((h, w), 255, np.uint8)]) if im.shape[2] == 3 else im
+for kind, cond in (("LOCATION", "cost"), ("MINION", "runes"), ("MINION", "tradeable"), ("MINION", "classes"), ("MINION", "faction"), ("SPELL", "elite"), ("WEAPON", "elite")):
+    for p in L.d["frames"][kind]["golden" if kind == "SPELL" else "normal"]["parts"]:
+        if p["paint"] in ("shadow", "stain") and cond in p.get("only", ()):
+            t = p["textures"][0]; n = t[0] if t[0] >= 0 else L.d["classes"][kind]["MAGE"][0]; im = tex(n)
+            if p["mesh"] >= 0:
+                m = L.d["meshes"][p["mesh"]]; piece, start, count, each = m["points"]; raw = np.frombuffer(L.piece(piece), np.uint8)[start:start + count * each].reshape(count, each); at, size = m["uv"]; uv = raw[:, at:at + 2 * size].copy().view("<f4" if size == 4 else "<f2").astype(float)
+            else: uv = np.array([[0, 0], [1, 1]], float)
+            uv = uv * t[1:3] + t[3:5]; h, w = im.shape[:2]; lo, hi = uv.min(0), uv.max(0); print("SHADOW", kind, cond, "texture", n, L.d["textures"][n][1:6], "uv", lo.round(3), hi.round(3), "color", p["colors"])
+            x0, x1 = (np.array([lo[0], hi[0]]) % 1.0001 * w).astype(int); y0, y1 = (np.array([lo[1], hi[1]]) % 1.0001 * h).astype(int); x0, x1 = min(x0, x1), max(x0, x1); y0, y1 = min(y0, y1), max(y0, y1)
+            c = im[y0:max(y1, y0 + 2), x0:max(x1, x0 + 2)][::-1]; c = np.hstack([c[..., :3], np.full((c.shape[0], 4, 3), (255, 0, 0), np.uint8), np.repeat(c[..., 3:], 3, 2)]); print("VALUES", c[0, 0], c[c.shape[0] // 2, c.shape[1] // 4]); out.append(cv2.resize(c, (420, 200), interpolation=cv2.INTER_AREA))
+shot("shadows", Image.fromarray(np.vstack([np.hstack(out[i:i + 3] + [np.zeros((200, 420, 3), np.uint8)] * (3 - len(out[i:i + 3]))) for i in range(0, len(out), 3)])))
