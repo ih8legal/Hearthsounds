@@ -66,13 +66,39 @@ def main():
                 print("KINDS", len(kinds))
                 for k, n in kinds.most_common(12):
                     print("   K", n, [x.decode() for x in k])
-                shown = [max((t for t in texts if b"_DebugMode" not in t), key=len)]
-                plain = [t for t in texts if b"_DebugMode" not in t]
-                shown.append(min(plain, key=len))
-                for t in shown:
-                    print("GLSL-BEGIN", name, len(t))
-                    print(t.decode(errors="replace"))
-                    print("GLSL-END")
+                def fragment(t):
+                    return t[t.index(b"#ifdef FRAGMENT"):]
+                def body(t):
+                    return t[t.index(b"void main()"):]
+                if name.startswith("Custom"):
+                    done = set()
+                    for t in texts:
+                        f = body(fragment(t))
+                        if f in done or len(f) < 900:
+                            continue
+                        done.add(f)
+                        print("GLSL-BEGIN", name, "fragment", [x.decode() for x in features(t)]); print(f.decode()); print("GLSL-END")
+                else:
+                    small = [t for t in texts if b"_DebugMode" in t]
+                    by = collections.defaultdict(list)
+                    for t in small:
+                        by[features(t)].append(t)
+                    print("LENGTHS", {tuple(x.decode()[1:].replace("Layer", "L") for x in k if b"Layer" in x): sorted({len(body(fragment(t))) for t in v}) for k, v in by.items()})
+                    want = [(b"_DebugMode", b"_Layer1_FlowTex", b"_Layer1_Tex", b"_Layer2_Tex", b"_Layer3_Tex", b"_MaskTex", b"_ShadowTex")]
+                    def nearest(w):
+                        return min(by, key=lambda k: len(set(k) ^ set(w)))
+                    for w in want:
+                        k = nearest(w)
+                        done = set()
+                        for t in by[k]:
+                            f = body(fragment(t))
+                            if f in done:
+                                continue
+                            done.add(f)
+                            if len(done) == 1:
+                                v = body(t[:t.index(b"#ifdef FRAGMENT")])
+                                print("GLSL-BEGIN uber vertex", [x.decode() for x in k]); print(v.decode()); print("GLSL-END")
+                            print("GLSL-BEGIN uber fragment", len(done), [x.decode() for x in k]); print(f.decode()); print("GLSL-END")
 
 
 main()
