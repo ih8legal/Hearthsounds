@@ -54,6 +54,7 @@ SOUNDS, HEROES, EMOTES, MATCH, CARDS, HOLIDAYS, ERRORS = range(7)
 # The moments a card makes a sound, in the order of its page, with the group and name of their rows.
 # The numbers are the game's own for what heroes say.
 ROWS = {
+    "entrance": (SOUNDS, "Entrance"),
     "play": (SOUNDS, "Play"),
     "attack": (SOUNDS, "Attack"),
     "death": (SOUNDS, "Death"),
@@ -185,15 +186,17 @@ class Sounds:
 
     def of(self, card):
         """The rows of a card's page: [(group number, label, names of the files that play together)]."""
-        rows, together = [], collections.defaultdict(list)
+        rows, together, played = [], collections.defaultdict(list), []
         for i, (moment, lines) in enumerate(self._game["cards"].get(card["id"], [])):
             if by_a_hero(moment, lines):
                 for clips, when in lines:
                     speaker = self._speaker(clips[0])
                     who = self._who(when) or (self._cards[speaker]["name"] if speaker else "Hero")
                     rows += [Row(HEROES, who, who, [clip]) for clip in clips]
-            elif moment == "music" or all("Stinger" in self.names.get(clip, "") for line in lines for clip in line[0]):
+            elif moment.startswith("music") or self._is_stinger(lines):
                 together[f"music {i}"].append(lines)  # not together with the voice, so that both can be heard
+                if moment in ("music", "play"):
+                    played.append(lines)
             else:
                 together[moment].append(lines)
         for moment, sounds in together.items():
@@ -204,6 +207,7 @@ class Sounds:
                     rows += self._moment(name, sounds)
             elif name not in LEFT_OUT:
                 self.unknown[name] += 1
+        rows += self._entrance(together.get("play", []), played)
         if card["type"] == "HERO":
             rows += self._said[card["id"]] + self._said[self._game["heroes"].get(card["id"])]
         elif not any(row.group == SOUNDS for row in rows):
@@ -211,6 +215,27 @@ class Sounds:
         if card["type"] != "HERO":
             rows += self._by_name(card, voice=True)
         return self._finish(rows)
+
+    def _is_stinger(self, lines):
+        return all("Stinger" in self.names.get(clip, "") for line in lines for clip in line[0])
+
+    def _entrance(self, voice, music):
+        """A row with the voice and the music that are heard together when the card is played, if it has both."""
+        if not voice or not music:
+            return []
+        usual, stinger = self._moment("play", voice)[0], self._moment("music", music[:1])[0]
+        if usual.label != ROWS["play"][1]:
+            return []  # it only says something to certain opponents
+        group, label = ROWS["entrance"]
+        return [Row(group, list(ROWS).index("entrance"), label, unique(usual.clips + stinger.clips))]
+
+    def starts(self, card, rows):
+        """{file: [seconds, volume]} for the entrance among the rows of a card, if not everything starts right away and
+        as loud as it can."""
+        starts = self._game.get("starts", {}).get(card["id"], {})
+        own = {self.names[clip]: start for clip, start in starts.items() if clip in self.names}
+        files = [file for _, label, files in rows if label == ROWS["entrance"][1] for file in files]
+        return {file: own[file] for file in files if file in own}
 
     def _by_name(self, card, voice):
         """Rows for sounds that are played by an animation, where nothing looked. Their names tell whose they are."""
@@ -530,8 +555,13 @@ def build(cards, table, now, game, art):
         if rows:
             entry["sounds"] = as_lines((group, label, *files) for group, label, files in rows)
             used.update(name for _, _, files in rows for name in files)
+        starts = sounds.starts(c, rows)
+        if starts:
+            entry["starts"] = as_lines((name, *start) for name, start in starts.items())
         out.append(entry)
         counts[entry["set"]] = counts.get(entry["set"], 0) + 1
+    landings = [sounds.names.get(clip, "") for clip in game.get("landings", ())]
+    used.update(filter(None, landings))
     # Newest first: the game numbers its cards as they are added. The app shows them in this order when asked.
     added = {c["id"]: c.get("dbfId", 0) for c in cards}
     out.sort(key=lambda entry: added[entry["id"]], reverse=True)
@@ -562,6 +592,7 @@ def build(cards, table, now, game, art):
         "groups": GROUPS,
         "sets": sets,
         "cards": out,
+        "landings": landings,
         "game": game_files(game, sounds.names, used),
     }
     return index, sorted(set(unknown)), sounds.unknown

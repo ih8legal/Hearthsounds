@@ -58,9 +58,9 @@ class UnityFile:
             return []
         return [c["component"]["m_PathID"] for c in self.tree(place)["m_Component"]]
 
-    def parts(self, place):
-        """The fields of the scripts on a thing."""
-        return [self.tree(c) for c in self._components(place) if self.kind(c) == "MonoBehaviour"]
+    def parts(self, place, kind="MonoBehaviour"):
+        """The fields of the scripts on a thing, or of its other components of one kind."""
+        return [self.tree(c) for c in self._components(place) if self.kind(c) == kind]
 
     def children(self, place):
         """The things below a thing."""

@@ -61,6 +61,7 @@ class CardSounds(unittest.TestCase):
         self.assertEqual(
             self.rows(game({"A": leeroy})),
             [
+                ("Sounds", "Entrance", ["VO_EX1_116_Play_01", "Leeroy_Jenkins_Music"]),
                 ("Sounds", "Play", ["VO_EX1_116_Play_01"]),
                 ("Sounds", "Attack", ["VO_EX1_116_Attack_02"]),
                 ("Sounds", "Death", ["VO_EX1_116_Death_03"]),
@@ -70,8 +71,40 @@ class CardSounds(unittest.TestCase):
 
     def test_music_is_found_by_its_name_too(self):
         found = game({"A": [one("play", "VO_Play"), one("play", "Cursed_Play_Stinger_3")]})
-        self.assertEqual(self.labels(found), ["Play", "Music"])
+        self.assertEqual(self.labels(found), ["Entrance", "Play", "Music"])
         self.assertEqual(self.labels(game({"A": [one("play", "WildBloodstinger_Play")]})), ["Play"])
+
+    def test_an_entrance_is_what_plays_together_when_the_card_is_played(self):
+        voice = ["play", [[["VO_1", "VO_2"]], [["VO_Uther"], ["other", "class", 5]]]]
+        both = [
+            voice,
+            one("play", "roar"),
+            one("music trigger 1", "Later"),
+            one("music", "Horns"),
+            one("music", "Drums"),
+        ]
+        found = game({"A": both})
+        self.assertEqual(self.rows(found)[0], ("Sounds", "Entrance", ["VO_1", "roar", "Horns"]))
+        self.assertEqual(self.labels(found).count("Entrance"), 1)
+        for alone in (
+            [voice],
+            [one("music", "Horns")],
+            [voice, one("music trigger 1", "Later")],
+            [["play", [[["VO_Uther"], ["other", "class", 5]]]], one("music", "Horns")],
+        ):
+            self.assertNotIn("Entrance", self.labels(game({"A": alone})))
+
+    def test_when_the_parts_of_an_entrance_start(self):
+        found = game(
+            {"A": [one("play", "VO_Play"), one("play", "roar"), one("music", "Horns")], "B": [one("play", "VO_B")]}
+        )
+        clip = {sound[0]: number for number, sound in found["sounds"].items()}
+        found["starts"] = {"A": {clip["VO_Play"]: [0.25, 1], clip["Horns"]: [0, 0.8]}, "B": {clip["VO_B"]: [2, 1]}}
+        cards = [{"id": card, "name": card, "type": "MINION"} for card in "AB"]
+        sounds = b.Sounds(found, cards)
+        self.assertEqual(
+            [sounds.starts(card, sounds.of(card)) for card in cards], [{"VO_Play": [0.25, 1], "Horns": [0, 0.8]}, {}]
+        )
 
     def test_what_belongs_to_the_same_moment_plays_together(self):
         found = game({"A": [one("attack", "VO_Attack"), one("attack", "1H_Staff_Underlay_Attack")]})

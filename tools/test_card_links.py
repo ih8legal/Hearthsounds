@@ -8,8 +8,8 @@ A, B, C, D = ("a" * 32, "b" * 32, "c" * 32, "d" * 32)
 class File:
     """Stands in for UnityFile. `things` is {place: (fields of its scripts, places of its children)}."""
 
-    def __init__(self, things=(), owners=(), scripts=()):
-        self._things, self._owners, self._scripts = dict(things), dict(owners), scripts
+    def __init__(self, things=(), owners=(), scripts=(), trees=()):
+        self._things, self._owners, self._scripts, self._trees = dict(things), dict(owners), scripts, dict(trees)
 
     def parts(self, place):
         return self._things.get(place, ([], []))[0]
@@ -19,6 +19,9 @@ class File:
 
     def owner(self, place):
         return self._owners.get(place)
+
+    def tree(self, place):
+        return self._trees[place]
 
     def scripts(self, names=None):
         return [tree for tree in self._scripts if names is None or tree["m_Name"] in names]
@@ -202,6 +205,17 @@ class Sounds(unittest.TestCase):
 
     def test_a_script_can_play_nothing(self):
         self.assertEqual(self.read({"m_CardSoundData": {"m_AudioSource": source(0)}}, sound(A)), (False, []))
+
+    def test_when_a_sound_starts_and_how_loud_it_is(self):
+        def starts(script, volume=1.0):
+            things = {1: ([{"m_Other": 1}, script], [2]), 2: ([sound(A, B, C)], [])}
+            return c.read_starts(File(things, {20: 2}, trees={20: {"m_Volume": volume}}), 1)
+
+        late = {"m_CardSoundData": {"m_AudioSource": source(20), "m_DelaySec": 0.20000000298}}
+        self.assertEqual(starts(late), {B: [0.2, 1], C: [0.2, 1]})
+        self.assertEqual(starts(late, 0.85), {B: [0.2, 0.85], C: [0.2, 0.85]})
+        self.assertEqual(starts({"m_CardSoundData": {"m_AudioSource": source(20), "m_DelaySec": 0.0}}), {})
+        self.assertEqual(starts({"m_CardSoundData": {"m_AudioSource": source(0)}}), {})
 
     def test_card_ids_are_written_the_same_way_everywhere(self):
         lines = [

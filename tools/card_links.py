@@ -13,7 +13,8 @@ The result for each card is a list of [moment, lines], one for each sound prefab
 same moment plays together, and of a prefab's lines the game uses only one.
 
 - moment: play, attack, death or music, or one of these with a number: trigger, announcer, and emote,
-  where it is the game's own number for what a hero says
+  where it is the game's own number for what a hero says. Music that isn't for when the card is played has
+  its moment too, such as "music trigger 1".
 - lines: [clips] or [clips, condition]. The one without a condition is used if no condition is met.
 - clips: the numbers of audio clips. If there are more than one, the game picks one at random.
 - condition: [side, kind, value]. It asks for a certain card, character (number), class (number) or tag
@@ -159,6 +160,20 @@ def read_sound(file, prefab):
         return music, [line for tree in scripts for line in _lines(file, tree, {})]
     # The announcer's lines and a few effects have no script that says what to play.
     return music, [[clips] for clips in _clips_below(file, prefab)]
+
+
+def read_starts(file, prefab):
+    """{clip: [seconds, volume]} for what a sound prefab usually plays, if it waits first or is turned down."""
+    out = {}
+    for tree in file.parts(prefab):
+        data = tree.get("m_CardSoundData") or {}
+        source = data.get("m_AudioSource") or {}
+        if source.get("m_PathID") and not source["m_FileID"]:
+            start = [round(data.get("m_DelaySec", 0), 3), round(file.tree(source["m_PathID"])["m_Volume"], 3)]
+            if start != [0, 1]:
+                clips = _clips(file.parts(file.owner(source["m_PathID"])))
+                out |= {clip: start for choices in clips for clip in choices}
+    return out
 
 
 def _lines(file, node, around):
