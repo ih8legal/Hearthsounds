@@ -17,8 +17,11 @@ A sound's place is a list of numbers that skips layers 1 and 2:
 
 `start` and `stored` say where it is in the bundle, not counting the marks. A sound in packed
 blocks needs the whole blocks. They are unpacked one by one (a block is plain if both its sizes are
-the same), and the sound is the `size` bytes after the first `skip`. GamePlace.kt in the app
-follows these steps.
+the same), and the sound is the `size` bytes after the first `skip`. GamePlace in the app's
+GameFiles.kt follows these steps.
+
+The pictures that golden and signature art is made of have places like this too. They lie in a
+bundle as they are, without a third layer. See game_art.py.
 """
 
 import collections
@@ -37,8 +40,9 @@ def lz4_unpack(data, size):
     return lz4.block.decompress(data, uncompressed_size=size)
 
 
-def pieces_start(data):
-    """Where a container's pieces start, or None if they aren't all plain and of the usual size."""
+def pieces_start(data, whole=True):
+    """Where a container's pieces start, or None if they aren't all plain and of the usual size. If `data` is only
+    the start of the container, not `whole`, the table alone has to do for the rest."""
     header = int.from_bytes(data[4:8], "big")
     if not header:
         return 8 if data[8:9] == b"N" and len(data) - 9 <= PIECE else None
@@ -47,10 +51,16 @@ def pieces_start(data):
     for i in range(count):
         stored, size = struct.unpack(">II", data[12 + 24 * i : 20 + 24 * i])
         full = size == PIECE or (i == count - 1 and size < PIECE)
-        if data[at : at + 1] != b"N" or stored != size + 1 or not full:
+        plain = data[at : at + 1] == b"N" or (at >= len(data) and not whole)
+        if not plain or stored != size + 1 or not full:
             return None
         at += stored
     return header
+
+
+def without_marks(pieces):
+    """The contents of a container, from where its pieces start."""
+    return b"".join(pieces[at + 1 : at + 1 + PIECE] for at in range(0, len(pieces), PIECE + 1))
 
 
 def read_bundle(data):
@@ -97,6 +107,14 @@ def read_bundle(data):
 
 def _round_up(n):
     return (n + 15) & ~15
+
+
+def contents(data, blocks, at, size):
+    """`size` bytes from `at` in a bundle's contents. `data` has to reach far enough into the bundle."""
+    inside = [b for b in blocks if b.at < at + size and b.at + b.size > at]
+    stored = [(b, data[b.start : b.start + b.stored]) for b in inside]
+    joined = b"".join(part if b.kind == PLAIN else lz4_unpack(part, b.size) for b, part in stored)
+    return joined[at - inside[0].at :][:size]
 
 
 def find(blocks, at, size):

@@ -172,6 +172,11 @@ class Game:
         key = self._stored[file[1]]
         return self._places.get(key, (key, 0, None))
 
+    def start(self, file, size):
+        """The first bytes of a file the way it is stored."""
+        key, begins, whole = self.where(file)
+        return self._item("data", key, "", begins, min(size, whole or size))
+
     def download(self, file):
         """A file the way it is stored. See unpack()."""
         key, start, size = self.where(file)
