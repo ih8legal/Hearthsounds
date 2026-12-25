@@ -105,7 +105,7 @@ jobs:
       - name: Run on an emulator and print screenshots
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 33
           arch: x86_64
           profile: pixel_6
           disable-animations: true
