@@ -16,4 +16,4 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q pillow && python tools/faces.py
+      - run: pip install -q UnityPy==1.25.4 && python tools/tags.py

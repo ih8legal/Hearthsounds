@@ -22,7 +22,7 @@ def game(cards, *more, **rest):
         card: [[moment, [[[numbers[c] for c in clips], *when] for clips, *when in lines]] for moment, lines in moments]
         for card, moments in cards.items()
     }
-    empty = {"heroes": {}, "characters": {}, "names": {}, "headers": {}, "version": "1", "servers": []}
+    empty = {"heroes": {}, "characters": {}, "names": {}, "runes": {}, "headers": {}, "version": "1", "servers": []}
     sounds = {number: [name, 0, 0, 1, 1] for name, number in numbers.items()}
     return empty | {"cards": links, "sounds": sounds, "files": [["aa11", 0]]} | rest
 
@@ -276,6 +276,8 @@ class Build(unittest.TestCase):
         cards = [
             self.card("Doomsayer", attack=0, health=7),
             {"id": "Axe", "name": "Axe", "set": "BE", "type": "WEAPON", "attack": 3, "durability": 2},
+            {"id": "Mace", "name": "Mace", "set": "BE", "type": "WEAPON", "attack": 4, "durability": 0, "health": 3},
+            self.card("Built by players", cost=0, attack=0, health=0),
             {"id": "Tavern", "name": "Tavern", "set": "BE", "type": "LOCATION", "health": 3},
             {"id": "Deathwing", "name": "Deathwing", "set": "BE", "type": "HERO", "health": 30, "armor": 5},
             {"id": "Fireball", "name": "Fireball", "set": "BE", "type": "SPELL"},
@@ -286,6 +288,8 @@ class Build(unittest.TestCase):
             {
                 "Doomsayer": (0, 7),
                 "Axe": (3, 2),
+                "Mace": (4, 3),
+                "Built by players": (None, None),
                 "Tavern": (None, 3),
                 "Deathwing": (None, None),
                 "Fireball": (None, None),
@@ -320,10 +324,11 @@ class Build(unittest.TestCase):
         cards = [
             self.card("Both", races=["DRAGON", "UNDEAD"], text="Hi."),
             self.card("Fireball", type="SPELL", spellSchool="FIRE"),
-            self.card("Plain", runeCost={"unholy": 1, "blood": 2, "frost": 0}),
+            self.card("Plain"),
             self.card("Deathwing", type="HERO", armor=5),
         ]
-        index, _, _ = b.build(cards, TABLE, "2026-12-24", SILENT, PLAIN)
+        found = game({}, runes={"Plain": {"Unholy": 1, "Blood": 2}})
+        index, _, _ = b.build(cards, TABLE, "2026-12-24", found, PLAIN)
         about = {c["id"]: [c.get(k) for k in ("kinds", "runes", "armor", "text")] for c in index["cards"]}
         self.assertEqual(
             about,
@@ -380,7 +385,9 @@ class Build(unittest.TestCase):
         nothing = [f"only 0 cards with {what}" for what in ("sounds", "text", "golden art")]
         self.assertEqual(b.check(index), ["only 1 cards", *nothing])
         index, _, _ = b.build([self.card("A", health=None)], TABLE, "2026-12-24", SILENT, PLAIN)
-        self.assertIn("minions without attack or health", b.check(index))
+        self.assertIn("minions without their numbers", b.check(index))
+        index["cards"][0] |= {"type": "WEAPON", "attack": 3, "health": 0}
+        self.assertIn("weapons without their numbers", b.check(index))
 
 
 class SetTable(unittest.TestCase):
@@ -405,6 +412,7 @@ class GameFiles(unittest.TestCase):
             "heroes": {},
             "characters": {},
             "names": {},
+            "runes": {},
             "files": [["aa11", 0], ["bb22", 500], ["cc33", 900]],
             "headers": {"7": "c2V2ZW4=", "8": "ZWlnaHQ="},
             "sounds": {

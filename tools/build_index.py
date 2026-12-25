@@ -322,9 +322,9 @@ def card_text(card):
     return text and re.sub(r" (?=[.,])", "", text)
 
 
-def runes(cost):
-    """What a Death Knight's card costs in runes, such as "2 Blood, 1 Frost"."""
-    return ", ".join(f"{cost[rune]} {rune.title()}" for rune in ("blood", "frost", "unholy") if cost.get(rune))
+def runes(needed):
+    """What a Death Knight's card needs, such as "2 Blood, 1 Frost"."""
+    return ", ".join(f"{needed[rune]} {rune}" for rune in sorted(needed))
 
 
 def as_lines(rows):
@@ -413,11 +413,14 @@ def build(cards, table, now, game, art):
             "type": c["type"],
             "rarity": c.get("rarity", "FREE"),
         }
-        if "cost" in c and c.get("set") != "HERO_SKINS":
+        # Players build Zilliax Deluxe 3000 themselves, and until then the game shows no numbers on it.
+        unfinished = c["type"] == "MINION" and c.get("health") == 0
+        if "cost" in c and c.get("set") != "HERO_SKINS" and not unfinished:
             entry["cost"] = c["cost"]
-        if c["type"] in ("MINION", "WEAPON", "LOCATION"):
-            # Weapons and locations have durability where a minion has health.
-            for key, value in (("attack", c.get("attack")), ("health", c.get("durability", c.get("health")))):
+        if c["type"] in ("MINION", "WEAPON", "LOCATION") and not unfinished:
+            # Weapons and locations have durability where a minion has health. HearthstoneJSON has it in either
+            # field, and then a 0 in the other.
+            for key, value in (("attack", c.get("attack")), ("health", c.get("durability") or c.get("health"))):
                 if value is not None:
                     entry[key] = value
         school = [c["spellSchool"]] if "spellSchool" in c else []
@@ -425,7 +428,7 @@ def build(cards, table, now, game, art):
             ("armor", c.get("armor")),
             ("text", card_text(c)),
             ("kinds", c.get("races", school)),
-            ("runes", runes(c.get("runeCost", {}))),
+            ("runes", runes(game["runes"].get(c["id"], {}))),
             ("flavor", clean(c.get("flavor"))),
             ("artist", c.get("artist")),
             ("versions", list(art["cards"].get(c["id"], ()))),
@@ -487,9 +490,10 @@ def check(index):
         problems.append("the same card twice")
     if any(not c["name"] for c in index["cards"]):
         problems.append("a card with no name")
-    minions = [c for c in index["cards"] if c["type"] == "MINION"]
-    if sum("attack" in c and "health" in c for c in minions) < len(minions) * 0.9:
-        problems.append("minions without attack or health")
+    for kind in ("MINION", "WEAPON", "LOCATION"):
+        cards = [c for c in index["cards"] if c["type"] == kind]
+        if sum(bool(c.get("health")) and ("attack" in c or kind == "LOCATION") for c in cards) < len(cards) * 0.9:
+            problems.append(f"{kind.lower()}s without their numbers")
     for what, field, least in (("sounds", "sounds", 0.7), ("text", "text", 0.8), ("golden art", "versions", 0.9)):
         n = sum(1 for c in index["cards"] if c.get(field))
         if n < len(index["cards"]) * least:

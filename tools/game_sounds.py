@@ -10,6 +10,8 @@ Everything in the list comes from the game's own files. build_index.py makes the
 - cards: for each collectible card with sounds, its moments and their clips. See card_links.py.
 - heroes, characters, names: which character a hero is, what characters are called, and the names of
   cards that are in a condition.
+- runes: which runes a card needs. This has nothing to do with sounds, but it is in the same table, and
+  HearthstoneJSON leaves it out.
 - sounds: for each clip's number, [name, header checksum, file, *place]. How a place works is in
   sound_places.py. A clip that can't be fetched on its own only has a name.
 - files, headers, servers: the files with sounds as [key, where the pieces start], the Vorbis headers by
@@ -152,6 +154,7 @@ def read_game(game):
         "heroes": {card: who for card, who in tables.heroes.items() if card in cards or card in asked},
         "characters": tables.characters,
         "names": {card: tables.names[card] for card in sorted(asked) if card in tables.names},
+        "runes": {card: runes for card, runes in tables.runes.items() if card in cards},
         "files": files,
         "sounds": sounds,
     }
