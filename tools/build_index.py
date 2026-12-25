@@ -111,6 +111,9 @@ CLASSES = {
 }
 SILENCED = 188
 
+# What the game plays where nothing should be heard.
+SILENCE = "NullSilence"
+
 # One row of a card's page while it is being made. Rows are sorted by group and place. `clips` are the
 # numbers of the clips that play together.
 Row = collections.namedtuple("Row", "group place label clips")
@@ -129,18 +132,11 @@ def file_names(sounds):
     return {n: name if same[name.lower()] == 1 else f"{name} {n[:6]}" for n, name in sounds.items()}
 
 
-def names_by_card(names, ids):
-    """Sorts sounds by the card id that their names start with: {id: [numbers]}."""
-    by_lower = {i.lower(): i for i in ids}
-    out = {}
-    for number, name in sorted(names.items(), key=lambda item: item[1]):
-        words = re.sub(r"^VO_", "", name, flags=re.I).lower().split("_")
-        for n in range(min(4, len(words) - 1), 0, -1):  # the longest id that fits
-            card = by_lower.get("_".join(words[:n]))
-            if card:
-                out.setdefault(card, []).append(number)
-                break
-    return out
+def card_in(name, ids):
+    """The card whose id a clip's name starts with, the longest one if there are more. `ids` has them in lower case."""
+    words = re.sub(r"^VO_", "", name, flags=re.I).lower().split("_")
+    fits = (ids.get("_".join(words[:n])) for n in range(min(4, len(words) - 1), 0, -1))
+    return next(filter(None, fits), None)
 
 
 class Sounds:
@@ -149,27 +145,34 @@ class Sounds:
     def __init__(self, game, cards):
         self._game = game
         self._cards = {card["id"]: card for card in cards}
-        self.names = file_names({n: sound[0] for n, sound in game["sounds"].items() if len(sound) > 1})
+        self.names = file_names({n: s[0] for n, s in game["sounds"].items() if len(s) > 1 and s[0] != SILENCE})
+        self._owners = {i.lower(): i for i in self._cards}
         self.unknown = collections.Counter()  # emotes that nobody has given a name here yet
 
         linked = {clip for card in game["cards"].values() for _, lines in card for line in lines for clip in line[0]}
-        self._unlinked = names_by_card({n: name for n, name in self.names.items() if n not in linked}, self._cards)
+        self._unlinked = collections.defaultdict(list)
+        for clip, name in sorted(self.names.items(), key=lambda item: item[1]):
+            if clip not in linked:
+                self._unlinked[card_in(name, self._owners)].append(clip)
 
-        # What a hero says about a card is written down with the card. This finds it for the hero.
+        # What a hero says about a card is written down with the card. This finds it for the hero, by the
+        # hero's card id or character number.
         self._said = collections.defaultdict(list)
         for card in cards:
             for moment, lines in game["cards"].get(card["id"], []):
                 if by_a_hero(moment, lines):
-                    for clips, (_, _, who) in lines:
-                        self._said[who] += [Row(CARDS, card["name"], card["name"], [clip]) for clip in clips]
+                    for clips, when in lines:
+                        for who in {when[2], self._speaker(clips[0])} - {None}:
+                            self._said[who] += [Row(CARDS, card["name"], card["name"], [clip]) for clip in clips]
 
     def of(self, card):
-        """The rows of a card's page: [{g: group number, l: label, f: names of the files that play together}]."""
+        """The rows of a card's page: [(group number, label, names of the files that play together)]."""
         rows, together = [], collections.defaultdict(list)
         for i, (moment, lines) in enumerate(self._game["cards"].get(card["id"], [])):
             if by_a_hero(moment, lines):
                 for clips, when in lines:
-                    who = self._who(when, clips[0])
+                    speaker = self._speaker(clips[0])
+                    who = self._who(when) or (self._cards[speaker]["name"] if speaker else "Hero")
                     rows += [Row(HEROES, who, who, [clip]) for clip in clips]
             elif moment == "music" or all("Stinger" in self.names.get(clip, "") for line in lines for clip in line[0]):
                 together[f"music {i}"].append(lines)  # not together with the voice, so that both can be heard
@@ -229,26 +232,30 @@ class Sounds:
         if side == "self":
             return f"{label} when silenced" if value == SILENCED else f"{label} in a special case"
         what = "Start" if label == "Start of the game" else label
-        return f"{what} {'against' if side == 'other' else 'with'} {self._who(when, clip)}"
+        # Without a name for them, the clip's own name still ends with who the line is for.
+        who = self._who(when) or self.names.get(clip, "").rstrip("_0123456789").split("_")[-1].title()
+        return f"{what} {'against' if side == 'other' else 'with'} {who}"
 
-    def _who(self, when, clip):
-        """The name of the card, character or class that a condition asks for."""
+    def _who(self, when):
+        """The name of the card, character or class that a condition asks for, if it has one."""
         _, kind, value = when
-        name = None
         if kind == "class":
-            name = CLASSES.get(value)
-        elif kind == "character":
-            name = self._game["characters"].get(str(value))
-        elif kind == "card":
-            name = self._cards[value]["name"] if value in self._cards else self._game["names"].get(value)
-            # "Anduin" is enough for "Anduin Wrynn" and all his other versions. The name has to be there,
-            # because a few heroes have someone else's number.
-            character = self._game["characters"].get(str(self._game["heroes"].get(value)), "")
-            if character and character in (name or ""):
-                name = character
-        # Without a name for it, the clip's own name still ends with what the line is about.
-        name = name or self.names.get(clip, "").rstrip("_0123456789").split("_")[-1].title()
-        return name.split(",")[0]  # "Diablo" and not "Diablo, Lord of Terror"
+            return CLASSES.get(value)
+        if kind == "character":
+            return self._character(value)
+        name = self._cards[value]["name"] if value in self._cards else self._game["names"].get(value, "")
+        # "Anduin" is enough for "Anduin Wrynn" and all his other versions. The name has to be there,
+        # because a few heroes have someone else's number.
+        character = self._character(self._game["heroes"].get(value))
+        return character if character and character in name else name.split(",")[0]
+
+    def _character(self, number):
+        name = self._game["characters"].get(str(number), "")
+        return name if " " in name else re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name)  # such as "LichKing"
+
+    def _speaker(self, clip):
+        """The card id of the hero who says this, going by the clip's name."""
+        return card_in(self.names.get(clip, ""), self._owners)
 
     def _finish(self, rows):
         """Puts rows in order, drops repeats, numbers the ones that share a label, and gives the files' names."""
@@ -263,7 +270,7 @@ class Sounds:
         for group, label, files in unique:
             used[group, label] += 1
             number = f" {used[group, label]}" if total[group, label] > 1 else ""
-            out.append({"g": group, "l": label + number, "f": list(files)})
+            out.append((group, label + number, files))
         return out
 
 
@@ -274,15 +281,20 @@ def clean(text):
     return text or None
 
 
-def game_files(game, names, cards):
-    """Where the game keeps these cards' sounds, with a line for each: its name, a tab, the file's number,
-    and its place in that file (see sound_places.py). These are plain lines and not JSON so that the app
-    can leave them alone until someone opens a card, and so opens faster."""
+def as_lines(rows):
+    """Text with a line for each row and tabs in it. The app opens much faster with this than with JSON, because
+    it can leave the text alone until someone opens a card."""
+    return "\n".join("\t".join(map(str, row)) for row in rows)
+
+
+def game_files(game, names, used):
+    """Where the game keeps the sounds in `used`, with a line for each: its name, the file's number, and its
+    place in that file (see sound_places.py)."""
     numbers = {name: number for number, name in names.items()}
-    files, headers, lines = {}, {}, []
-    for name in sorted({name for card in cards for row in card.get("sounds", []) for name in row["f"]}):
+    files, headers, rows = {}, {}, []
+    for name in sorted(used):
         _, checksum, file, *place = game["sounds"][numbers[name]]
-        lines.append(f"{name}\t{' '.join(map(str, [files.setdefault(file, len(files)), *place]))}")
+        rows.append((name, " ".join(map(str, [files.setdefault(file, len(files)), *place]))))
         if checksum:
             headers[str(checksum)] = game["headers"][str(checksum)]
     return {
@@ -290,7 +302,7 @@ def game_files(game, names, cards):
         "servers": game["servers"],
         "files": [dict(zip(("key", "start"), game["files"][i])) for i in files],
         "headers": headers,
-        "sounds": "\n".join(lines),
+        "sounds": as_lines(rows),
     }
 
 
@@ -299,7 +311,7 @@ def build(cards, table, now, game):
     cards = [{"type": "MINION"} | c for c in cards]
     ids = {c["id"] for c in cards}
     sounds = Sounds(game, cards)
-    out, counts, unknown = [], {}, []
+    out, counts, unknown, used = [], {}, [], set()
     for c in cards:
         code = c.get("set")
         known = table.get(code)
@@ -324,7 +336,8 @@ def build(cards, table, now, game):
             entry["copy"] = True
         rows = sounds.of(c)
         if rows:
-            entry["sounds"] = rows
+            entry["sounds"] = as_lines((group, label, *files) for group, label, files in rows)
+            used.update(name for _, _, files in rows for name in files)
         out.append(entry)
         counts[entry["set"]] = counts.get(entry["set"], 0) + 1
 
@@ -354,7 +367,7 @@ def build(cards, table, now, game):
         "groups": GROUPS,
         "sets": sets,
         "cards": out,
-        "game": game_files(game, sounds.names, out),
+        "game": game_files(game, sounds.names, used),
     }
     return index, sorted(set(unknown)), sounds.unknown
 
@@ -403,11 +416,10 @@ def main():
     args.out.write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")))
 
     with_sounds = sum(1 for c in index["cards"] if c.get("sounds"))
-    rows = sum(len(c.get("sounds", [])) for c in index["cards"])
-    print(f"{len(index['cards'])} cards in {len(index['sets'])} sets, {with_sounds} with sounds, {rows} sounds")
+    rows = sum(len(c["sounds"].splitlines()) for c in index["cards"] if "sounds" in c)
+    print(f"{len(index['cards'])} cards in {len(index['sets'])} sets, {with_sounds} with sounds, {rows} rows")
     print(f"{args.out.stat().st_size / 1e6:.1f} MB")
-    files = index["game"]["sounds"].count("\n") + 1
-    print(f"{files} sound files from Hearthstone {game['version']}")
+    print(f"{len(index['game']['sounds'].splitlines())} sound files from Hearthstone {game['version']}")
     for s in index["sets"][:8]:
         voiced = sum(1 for c in index["cards"] if c["set"] == s["id"] and c.get("sounds"))
         print(f"  {s['name']}: {s['count']} cards, {voiced} with sounds")

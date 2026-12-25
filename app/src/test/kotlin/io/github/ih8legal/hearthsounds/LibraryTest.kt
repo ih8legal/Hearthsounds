@@ -4,6 +4,7 @@ import io.github.ih8legal.hearthsounds.data.ALL_CARDS
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.CardSet
+import io.github.ih8legal.hearthsounds.data.CardSound
 import io.github.ih8legal.hearthsounds.data.Filters
 import io.github.ih8legal.hearthsounds.data.GameFiles
 import io.github.ih8legal.hearthsounds.data.Names
@@ -114,17 +115,20 @@ class LibraryTest {
             {"schema":2,"built":"2026-12-24","art":"a/{id}","groups":["Sounds"],
              "sets":[{"id":"BE","name":"Newest","year":2026,"group":"standard","count":1}],"later":true,
              "cards":[{"id":"BE_1","name":"A","set":"BE","classes":["MAGE"],"type":"SPELL","rarity":"EPIC",
-                       "sounds":[{"g":0,"l":"Play","f":["VO_A","Roar"]}]}],
+                       "sounds":"0\tPlay\tVO_A\tRoar\n3\tStart of the game\tVO_B\nnonsense\n0\tNo file"},
+                      {"id":"BE_2","name":"B","set":"BE","classes":["MAGE"],"type":"SPELL","rarity":"EPIC"}],
              "game":{"version":"37","servers":["https://one/"],"files":[{"key":"abcdef01","start":36}],
                      "headers":{"3605052372":"BXZvcmJpcw=="},"sounds":"Roar\t0 100 20\nVO_B with a space\t0 200 30 5 60 40 80"}}
             """.trimIndent()
         val index = json.decodeFromString(CardIndex.serializer(), text)
         val card = checkNotNull(index.card("BE_1"))
         assertNull(card.cost)
-        assertEquals(listOf("VO_A", "Roar"), card.sounds.single().files)
+        val rows = listOf(CardSound(0, "Play", listOf("VO_A", "Roar")), CardSound(3, "Start of the game", listOf("VO_B")))
+        assertEquals(rows, card.sounds)
+        assertEquals(emptyList<CardSound>(), index.card("BE_2")?.sounds)
         assertEquals("a/BE_1", index.artUrl(card.id))
         assertEquals(SetGroup.STANDARD, index.set("BE")?.group)
-        assertEquals(listOf(null, 137L..156L), card.sounds.single().files.map { index.game.place(it)?.range })
+        assertEquals(listOf(null, 137L..156L), card.sounds.first().files.map { index.game.place(it)?.range })
         assertEquals(237L..266L, index.game.place("VO_B with a space")?.range)
         assertEquals("\u0005vorbis", index.game.header(3605052372)?.decodeToString())
         assertNull(index.game.header(1))

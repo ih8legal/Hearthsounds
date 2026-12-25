@@ -57,13 +57,22 @@ data class Card(
     val artist: String? = null,
     /** A reprint of a card that is also in the index under its first set. */
     val copy: Boolean = false,
-    val sounds: List<CardSound> = emptyList(),
-)
+    /** A line for each row on the card's page, with tabs in it. */
+    @SerialName("sounds") private val rows: String = "",
+) {
+    /** Sorting out all 55,000 rows takes a moment, so each card's wait until someone opens it. */
+    val sounds: List<CardSound> by lazy {
+        rows.lines().mapNotNull { row ->
+            val parts = row.split('\t')
+            val group = parts.first().toIntOrNull()
+            if (group == null || parts.size < 3) null else CardSound(group, parts[1], parts.drop(2))
+        }
+    }
+}
 
 /** One row on a card's page. The files play together. */
-@Serializable
 data class CardSound(
-    @SerialName("g") val group: Int,
-    @SerialName("l") val label: String,
-    @SerialName("f") val files: List<String>,
+    val group: Int,
+    val label: String,
+    val files: List<String>,
 )
