@@ -1,49 +1,57 @@
-"""Scratch: finds the formulas of the paint programs by comparing with Blizzard's own pictures."""
-import io, json, sys
+"""Scratch: draws many cards and compares them with Blizzard's own pictures."""
+import base64, collections, io, json, random, sys
 import cv2, numpy as np
 from PIL import Image
 from collect import load
-import frame
-from frame import Painter, draw_card
+from cards import Cards, about, CLASSES
 from match import align, get, library, over
-d = load(); lib = library()
-print("SETS", len(d["sets"]), "TAGS", len(d["tags"]), "OWN", len(d["own_marks"]), list(d["own_marks"].items())[:5], "ODD", d["odd"], "EXTRA", {k: v and d["meshes"].get(v, {}).get("name") for k, v in d["extra"].items()})
-# extra pictures: the first texture alone, its alpha, the second texture, its alpha
-frame.FRAG.update({"one": "void main() { o = vec4(texture(_MainTex, st(a, _MainTex_ST)).rgb, 1.0); }", "onea": "void main() { o = vec4(vec3(texture(_MainTex, st(a, _MainTex_ST)).a), 1.0); }", "sec": "void main() { o = vec4(texture(_SecondTex, st(b, _SecondTex_ST)).rgb, 1.0); }", "seca": "void main() { o = vec4(vec3(texture(_SecondTex, st(b, _SecondTex_ST)).a), 1.0); }"})
-p = Painter(d, (840, 1155))
-def picture(prefab, ch, off, force=()):
-    p.begin(); draw_card(p, prefab, ch, off=off, force=force); return p.image()
-def fit(name, num, cid, prefab, part, i, golden):
-    ref = lib[num]; o = over(Image.open(io.BytesIO(get(ref["imageGold" if golden else "image"]))))
-    art = np.asarray(Image.open(io.BytesIO(get(f"https://art.hearthstonejson.com/v1/512x/{cid}.jpg"))).convert("RGBA")); t = p.texture("art " + cid, art)
-    port = ("PortraitFrame_mesh", 1 if prefab.startswith(("Ability", "Weapon", "Hero")) else 0)
-    base = {port: {"textures": {"_MainTex": t}}}
-    off = ["RuneHolder_Mesh", "RuneHolder_Shadow_Mesh", "/Multi_RacePlate_mesh", "/RacePlate_mesh", "Highlight_Card_Plane"]
-    mine = over(Image.fromarray(picture(prefab, base, off)))
-    best = max((align(mine, o, (s, x, y)) for s in (1.85, 1.9) for x in (35, 62) for y in (99, 112)), key=lambda r: r[0])
-    H, W = o.shape[:2]; warp = lambda im: cv2.warpAffine(im, best[1], (W, H), flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP)
-    layers = {}
-    for k in ("one", "onea", "sec", "seca"):
-        ch = dict(base); q = dict(ch.get((part, i), {})); q["kind"] = k; ch[part, i] = q; layers[k] = warp(over(Image.fromarray(picture(prefab, ch, off)))).astype(float) / 255
-    ch = dict(base); ch[part, i] = {**ch.get((part, i), {}), "kind": "plain", "values": {"_Color": (1.0, 0.0, 1.0, 1.0)}, "textures": {"_MainTex": p.texture("white", np.full((4, 4, 4), 255, np.uint8))}}
-    m = warp(over(Image.fromarray(picture(prefab, ch, off)))); mask = (m[..., 0] > 250) & (m[..., 1] < 5) & (m[..., 2] > 250); mask = cv2.erode(mask.astype(np.uint8), np.ones((3, 3))) > 0
-    print("PART", name, round(best[0], 4), "pixels", int(mask.sum())); return o.astype(float) / 255, layers, mask
-def table(x, y, bins=8):
-    q = np.quantile(x, np.linspace(0, 1, bins + 1)); return [(round(float(np.median(x[(x >= a) & (x <= b)])), 3), round(float(np.median(y[(x >= a) & (x <= b)])), 3)) for a, b in zip(q[:-1], q[1:]) if ((x >= a) & (x <= b)).sum() > 5]
-def solve(name, target, terms, mask):
-    A = np.stack([t[mask] for t in terms.values()], 1); y = target[mask]
-    w = np.ones(len(y), bool)
-    for _ in range(6):
-        c, *_ = np.linalg.lstsq(A[w], y[w], rcond=None); r = np.abs(A @ c - y); w = r < max(np.quantile(r, 0.7), 0.01)
-    print("SOLVE", name, {k: round(float(v), 3) for k, v in zip(terms, c)}, "left", round(float(np.median(np.abs(A @ c - y))), 4))
-for name, num, cid, prefab, part, i, golden in (("mana", 36, "EX1_573", "Ally", "Gem_Mana", 0, 0), ("attack", 36, "EX1_573", "Ally", "Gem_Attack", 0, 0), ("health", 36, "EX1_573", "Ally", "Gem_Health", 0, 0), ("gem", 36, "EX1_573", "Ally", "RarityGem", 0, 0), ("mana gold", 36, "EX1_573", "Ally_Premium", "Gem_Mana", 0, 1), ("attack gold", 36, "EX1_573", "Ally_Premium", "Gem_Attack", 0, 1)):
-    o, L, mask = fit(name, num, cid, prefab, part, i, golden)
-    for c in range(3): solve(f"{name} {'rgb'[c]}", o[..., c], {"main": L["one"][..., c], "alpha": L["onea"][..., 0], "main*alpha": L["one"][..., c] * L["onea"][..., 0], "1": np.ones(mask.shape)}, mask)
-    print("ALPHA", name, table(L["onea"][..., 0][mask], (o[..., 2] - L["one"][..., 2])[mask]), table(L["onea"][..., 0][mask], (o[..., 0] - L["one"][..., 0])[mask]))
-for name, num, cid, prefab, part, i, golden in (("ally portrait", 36, "EX1_573", "Ally", "PortraitFrame_mesh", 0, 0), ("spell portrait", 315, "CS2_029", "Ability", "PortraitFrame_mesh", 1, 0), ("weapon portrait", 401, "CS2_106", "Weapon", "PortraitFrame_mesh", 1, 0)):
-    o, L, mask = fit(name, num, cid, prefab, part, i, golden)
-    r = (o[..., 1] + o[..., 0]) / np.maximum(L["one"][..., 1] + L["one"][..., 0], 0.02); good = mask & (L["one"][..., 1] > 0.15)
-    print("SECOND", name, "alpha", np.quantile(L["seca"][..., 0][good], [0, .5, 1]).round(3), table(L["sec"][..., 1][good], r[good], 12))
-for name, num, cid, prefab, golden in (("swords gold", 401, "CS2_106", "Weapon_Premium", 1), ("swords", 401, "CS2_106", "Weapon", 0)):
-    o, L, mask = fit(name, num, cid, prefab, "Wep_Swords", 0, golden)
-    for c in range(3): solve(f"{name} {'rgb'[c]}", o[..., c], {"main": L["one"][..., c], "1": np.ones(mask.shape)}, mask)
+def shot(name, image, quality=85):
+    b = io.BytesIO(); image.convert("RGB").save(b, "JPEG", quality=quality); t = base64.b64encode(b.getvalue()).decode(); print("SHOT-BEGIN", name)
+    for i in range(0, len(t), 2000): print(t[i:i + 2000])
+    print("SHOT-END", flush=True)
+d = load(); lib = library(); C = Cards(d)
+hsj = {c["dbfId"]: c for c in json.loads(get("https://api.hearthstonejson.com/v1/latest/enUS/cards.collectible.json"))}
+gems = next(t for t in d["textures"].values() if t["name"] == "GenFX_RarityGems")["image"]
+shot("gems", Image.fromarray(np.hstack([gems[..., :3], np.repeat(gems[..., 3:], 3, 2)])).resize((512, 256)))
+runes = next(t for t in d["textures"].values() if t["name"] == "CardRunes_DeathKnight")["image"]; shot("runes", Image.fromarray(over(Image.fromarray(runes), (255, 0, 255))))
+for f in ("Ally", "Ability", "Weapon", "Hero", "Location"):
+    print("FRAME", f, len(C.frames[f]["parts"]), collections.Counter((p["paint"], *p.get("use", ()), *p.get("only", ())) for p in C.frames[f]["parts"]))
+random.seed(3); groups = collections.defaultdict(list)
+for num, ref in lib.items():
+    c = hsj.get(num)
+    if not c or c["set"] == "HERO_SKINS": continue
+    tags = d["tags"].get(c["id"], {}); cl = c.get("classes") or [c.get("cardClass", "NEUTRAL")]
+    key = (c["type"], min(len(cl), 3), c.get("rarity", "FREE"), "trade" if tags.get(1720) else "forge" if tags.get(2785) else "prep" if tags.get(4354) else "", "school" if c.get("spellSchool") else "", min(len(c.get("races", [])), 2), bool(c.get("runeCost")))
+    groups[key].append(num)
+pick = [n for g in groups.values() for n in random.sample(g, min(3, len(g)))]
+print("GROUPS", len(groups), "PICK", len(pick))
+def draw(c, art, golden=False):
+    tags = d["tags"].get(c["id"], {}); frame, has = about(d, c, tags); cl = c.get("classes") or [c.get("cardClass", "NEUTRAL")]
+    cl = [x for x in cl if x in CLASSES]; has |= {"school"} if c.get("spellSchool") else {"no school"}
+    ref = d["own_marks"].get(c["id"]) or d["marks"].get(d["sets"].get(c["id"])); mark = ref and d["refs"].get(ref)
+    return C.draw(frame, has, art, cl if len(cl) < 3 else ["NEUTRAL"], mark=mark)
+rows, fits = [], collections.defaultdict(list)
+for num in pick:
+    c = hsj[num]; ref = lib[num]
+    try: o = over(Image.open(io.BytesIO(get(ref["image"])))); art = np.asarray(Image.open(io.BytesIO(get(f"https://art.hearthstonejson.com/v1/512x/{c['id']}.jpg"))).convert("RGBA"))
+    except Exception as e: print("MISSING", num, c["name"], repr(e)[:80]); continue
+    t = C.gl.texture((art.shape[1], art.shape[0]), 4, art[::-1].tobytes()); t.build_mipmaps()
+    mine = over(Image.fromarray(draw(c, t))); t.release(); H, W = o.shape[:2]
+    try: best = max((align(mine, o, (s, x, y)) for s, x, y in (((1.9, 34, 99), (1.9, 60, 99)) if (H, W) != (518, 375) else ((1.8918, 63, 99), (1.84, 62, 112)))), key=lambda r: r[0])
+    except cv2.error: print("NOFIT", num, c["name"]); continue
+    back = cv2.warpAffine(mine, best[1], (W, H), flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP); diff = np.abs(back.astype(int) - o).max(2)
+    fits[c["type"], H, W].append([best[1][0, 0], best[1][1, 1], best[1][0, 2], best[1][1, 2]])
+    rows.append((float((diff > 48).mean()), num, c["name"], c["type"], c.get("classes") or c.get("cardClass"), c.get("rarity"), c["set"], c.get("races"), c.get("spellSchool"), round(best[0], 3), o, back, diff))
+for k, v in fits.items(): print("PLACE", k, len(v), np.median(v, 0).round(4).tolist(), np.std(v, 0).round(4).tolist())
+rows.sort(key=lambda r: -r[0])
+for r in rows[:45]: print("WORST", round(r[0], 4), *r[1:10])
+print("MEDIAN", np.median([r[0] for r in rows]), len(rows))
+def sheet(rs):
+    out = []
+    for r in rs: out.append(np.hstack([cv2.resize(x, (300, 414)) for x in (r[10], r[11], np.repeat(r[12][..., None], 3, 2).astype(np.uint8))]))
+    return Image.fromarray(np.vstack([np.hstack(out[i:i + 3]) for i in range(0, len(out) // 3 * 3, 3)]))
+seen, some = set(), []
+for r in rows:
+    k = (r[3], str(r[4])[:12] if isinstance(r[4], list) else "", r[7] is not None, r[8] is not None)
+    if k not in seen: seen.add(k); some.append(r)
+shot("worst", sheet(some[:12]), 80)
