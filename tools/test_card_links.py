@@ -159,6 +159,9 @@ class Sounds(unittest.TestCase):
         script = {"m_CardSoundData": {"m_AudioSource": source(20)}, "m_TagVoDataList": [silenced]}
         self.assertEqual(self.read(script, sound(A), sound(B)), (False, [[[A]], [[B], ["self", "tag", 188]]]))
 
+    def test_a_script_can_play_nothing(self):
+        self.assertEqual(self.read({"m_CardSoundData": {"m_AudioSource": source(0)}}, sound(A)), (False, []))
+
     def test_card_ids_are_written_the_same_way_everywhere(self):
         lines = [
             [[A]],

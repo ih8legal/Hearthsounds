@@ -14,15 +14,16 @@ runs:
       shell: bash
       run: echo "version=$(python3 tools/game_sounds.py --version || echo unknown)" >> "$GITHUB_OUTPUT"
 
-    # This list stays the same until the game or these tools change. If the new version of the game
-    # can't be read, the last list is used: most sounds don't move.
+    # This list stays the same until the game or these tools change. If a new one can't be made, the
+    # last one is used: most sounds don't move. The number in the key goes up when game-sounds.json
+    # gets a new layout.
     - name: Find the list of the game's sounds
       id: sounds
       uses: actions/cache/restore@v4
       with:
         path: game-sounds.json
-        key: game-sounds-${{ hashFiles('tools/*.py') }}-${{ steps.game.outputs.version }}
-        restore-keys: game-sounds-${{ hashFiles('tools/*.py') }}-
+        key: game-sounds-3-${{ hashFiles('tools/*.py') }}-${{ steps.game.outputs.version }}
+        restore-keys: game-sounds-3-
 
     - uses: actions/setup-python@v5
       if: steps.sounds.outputs.cache-hit != 'true' && steps.game.outputs.version != 'unknown'
@@ -43,10 +44,15 @@ runs:
       uses: actions/cache/save@v4
       with:
         path: game-sounds.json
-        key: game-sounds-${{ hashFiles('tools/*.py') }}-${{ steps.game.outputs.version }}
+        key: game-sounds-3-${{ hashFiles('tools/*.py') }}-${{ steps.game.outputs.version }}
 
+    # Every sound comes from the game, so it's better to stop here than to make a list without any.
     - name: Make the card list
       shell: bash
       run: |
+        if [ ! -f game-sounds.json ]; then
+          echo "::error::The game couldn't be read, and there is no earlier list of its sounds to use."
+          exit 1
+        fi
         python3 tools/build_index.py --game-sounds game-sounds.json --out app/src/main/assets/index.json
         ls -l app/src/main/assets

@@ -110,12 +110,11 @@ def read_sound(file, prefab):
     """(is it music, lines) from a sound prefab."""
     parts = file.parts(prefab)
     music = any("m_MusicStingerData" in tree for tree in parts)
-    lines = []
-    for tree in parts:
-        if "m_CardSoundData" in tree:
-            lines += _lines(file, tree, {})
+    scripts = [tree for tree in parts if "m_CardSoundData" in tree]
+    if scripts:
+        return music, [line for tree in scripts for line in _lines(file, tree, {})]
     # The announcer's lines and a few effects have no script that says what to play.
-    return music, lines or [[clips] for clips in _clips_below(file, prefab)]
+    return music, [[clips] for clips in _clips_below(file, prefab)]
 
 
 def _lines(file, node, around):

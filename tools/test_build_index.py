@@ -81,6 +81,34 @@ class CardSounds(unittest.TestCase):
             self.rows(found), [("Sounds", "Play 1", ["VO_1", "laugh"]), ("Sounds", "Play 2", ["VO_2", "laugh"])]
         )
 
+    def test_every_random_clip_is_in_a_row_even_if_two_sounds_have_them(self):
+        heckler = [one("play", "taunt1", "taunt2"), one("play", "laugh1", "laugh2", "laugh3")]
+        self.assertEqual(
+            [files for _, _, files in self.rows(game({"A": heckler}))],
+            [["taunt1", "laugh1"], ["taunt2", "laugh2"], ["taunt1", "laugh3"]],
+        )
+
+    def test_a_line_for_someone_plays_with_the_moments_other_sounds(self):
+        voice = [[["VO_Play"]], [["VO_Uther_1", "VO_Uther_2"], ["other", "character", 13]]]
+        found = game({"A": [one("play", "sword1", "sword2"), ["play", voice]]}, characters={"13": "Uther"})
+        self.assertEqual(
+            [row[1:] for row in self.rows(found)],
+            [
+                ("Play 1", ["sword1", "VO_Play"]),
+                ("Play 2", ["sword2", "VO_Play"]),
+                ("Play against Uther 1", ["VO_Uther_1", "sword1"]),
+                ("Play against Uther 2", ["VO_Uther_2", "sword1"]),
+            ],
+        )
+
+    def test_when_silenced_each_sound_plays_what_it_has_for_that(self):
+        silenced = ["self", "tag", b.SILENCED]
+        lucentbark = [["death", [[["VO_Resurrected"]], [["VO_Death"], silenced]]], ["death", [[["bark"], silenced]]]]
+        self.assertEqual(
+            [row[1:] for row in self.rows(game({"A": lucentbark}))],
+            [("Death", ["VO_Resurrected"]), ("Death when silenced", ["VO_Death", "bark"])],
+        )
+
     def test_a_spell_leaves_out_what_a_minion_would_do(self):
         moments = [one("play", "Robot_Play"), one("attack", "Robot_Attack"), one("death", "Robot_Death")]
         self.assertEqual(self.labels(game({"A": moments}), card_type="SPELL"), ["Play"])
@@ -171,7 +199,7 @@ class CardSounds(unittest.TestCase):
         self.assertEqual(self.sounds.unknown, {"emote 99": 1})
 
     def test_a_hero_who_only_says_wow_at_fireworks_says_it_once(self):
-        wow = [one("emote 33", "wow"), one("emote 35", "wow"), one("emote 36", "boom")]
+        wow = [one("emote 33", "wow"), one("emote 33", "wow"), one("emote 35", "wow"), one("emote 36", "boom")]
         self.assertEqual(self.labels(game({"A": wow}), card_type="HERO"), ["Wow", "Fireworks"])
 
     def test_the_start_against_someone(self):
@@ -280,7 +308,7 @@ class GameFiles(unittest.TestCase):
                 "0" * 32: ["Other", 8, 0, 1, 1],
                 "1" * 32: ["VO_Play", 7, 2, 100, 20],
                 "2" * 32: ["Roar", 0, 1, 300, 40, 5, 60, 40, 80],
-                "3" * 32: ["ROAR", 0, 2, 700, 30],
+                "3" * 32: ["Roar", 0, 2, 700, 30],
             },
         }
         return b.build([{"id": "A", "name": "A", "set": "BE"}], TABLE, "2026-12-24T12:00:00Z", found)[0]
@@ -294,10 +322,11 @@ class GameFiles(unittest.TestCase):
 
     def test_each_sound_gets_a_line_and_a_name_of_its_own(self):
         index = self.build("1" * 32, "2" * 32, "3" * 32)
-        self.assertEqual(index["cards"][0]["sounds"], "0\tPlay\tVO_Play\tRoar 222222\tROAR 333333")
-        lines = ["ROAR 333333\t0 700 30", "Roar 222222\t1 300 40 5 60 40 80", "VO_Play\t0 100 20"]
+        two, three = "Roar " + "2" * 32, "Roar " + "3" * 32
+        self.assertEqual(index["cards"][0]["sounds"], f"0\tPlay\tVO_Play\t{two}\t{three}")
+        lines = [f"{two}\t0 300 40 5 60 40 80", f"{three}\t1 700 30", "VO_Play\t1 100 20"]
         self.assertEqual(index["game"]["sounds"].split("\n"), lines)
-        self.assertEqual([file["key"] for file in index["game"]["files"]], ["cc33", "bb22"])
+        self.assertEqual([file["key"] for file in index["game"]["files"]], ["bb22", "cc33"])
 
 
 if __name__ == "__main__":

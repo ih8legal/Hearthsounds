@@ -119,6 +119,11 @@ SILENCE = "NullSilence"
 Row = collections.namedtuple("Row", "group place label clips")
 
 
+def unique(things):
+    """A list without its repeats, also if the things are lists."""
+    return [thing for i, thing in enumerate(things) if thing not in things[:i]]
+
+
 def by_a_hero(moment, lines):
     """If a sound is only there for a hero on the same side, it is the hero who speaks and not the card."""
     return not moment.startswith("emote") and all(
@@ -127,9 +132,9 @@ def by_a_hero(moment, lines):
 
 
 def file_names(sounds):
-    """{number: a name of its own}. A few clips share a name, so those get the start of their number too."""
-    same = collections.Counter(name.lower() for name in sounds.values())
-    return {n: name if same[name.lower()] == 1 else f"{name} {n[:6]}" for n, name in sounds.items()}
+    """{number: a name of its own}. A few clips share a name, so those get their number too."""
+    same = collections.Counter(sounds.values())
+    return {n: name if same[name] == 1 else f"{name} {n}" for n, name in sounds.items()}
 
 
 def card_in(name, ids):
@@ -211,19 +216,30 @@ class Sounds:
         return rows
 
     def _moment(self, name, sounds):
-        """The rows for one moment. Its sounds play together, and the game picks one line of each."""
+        """The rows for one moment. Its sounds play together, and the game picks one clip for each. If a sound has
+        a line for a certain opponent or the like, that one plays instead of its usual one."""
         place = list(ROWS).index(name)
         group, label = ROWS[name]
-        rows = []
-        plain = [next((line[0] for line in lines if len(line) == 1), []) for lines in sounds]
-        varied = max(plain, key=len)
-        others = [clips[0] for clips in plain if clips and clips is not varied]
-        rows += [Row(group, place, label, list(dict.fromkeys([clip, *others]))) for clip in varied]
-        used = {clip for clips in plain for clip in clips}
-        for line in (line for lines in sounds for line in lines if len(line) > 1):
-            # Often the same clip is there for each version of a hero. The first one is enough.
-            rows += [Row(group, place, self._for(label, line[1], clip), [clip]) for clip in line[0] if clip not in used]
-            used.update(line[0])
+
+        def choices(*when):
+            """For each sound, the clips it has for this condition, or for none."""
+            return [unique([clip for clips, *asks in lines if asks == [*when] for clip in clips]) for lines in sounds]
+
+        def pick(options, i):
+            return unique([clips[i % len(clips)] for clips in options if clips])
+
+        usual = choices()
+        rows = [Row(group, place, label, pick(usual, i)) for i in range(max(map(len, usual)))]
+        used = {clip for clips in usual for clip in clips}
+        for when in unique([line[1] for lines in sounds for line in lines if len(line) > 1]):
+            special = choices(when)
+            others = [[] if clips else instead for clips, instead in zip(special, usual)]
+            for i in range(max(map(len, special))):
+                clips = pick(special, i)
+                # Often the same clip is there for each version of a hero. The first one is enough.
+                if not used.issuperset(clips):
+                    used.update(clips)
+                    rows.append(Row(group, place, self._for(label, when, clips[0]), unique(clips + pick(others, 0))))
         return rows
 
     def _for(self, label, when, clip):
@@ -260,14 +276,15 @@ class Sounds:
     def _finish(self, rows):
         """Puts rows in order, drops repeats, numbers the ones that share a label, and gives the files' names."""
         wow = [row.clips for row in rows if row.label == "Wow"]
-        unique = {}
+        found = []
         for row in sorted(rows, key=lambda row: (row.group, row.place)):
-            files = tuple(self.names[clip] for clip in row.clips if clip in self.names)
+            files = [self.names[clip] for clip in row.clips if clip in self.names]
             # At fireworks, most heroes just say "Wow" again.
             if files and not (row.label == "Fireworks" and row.clips in wow):
-                unique[row.group, row.label, files] = None
-        total, used, out = collections.Counter(key[:2] for key in unique), collections.Counter(), []
-        for group, label, files in unique:
+                found.append((row.group, row.label, files))
+        found = unique(found)
+        total, used, out = collections.Counter(row[:2] for row in found), collections.Counter(), []
+        for group, label, files in found:
             used[group, label] += 1
             number = f" {used[group, label]}" if total[group, label] > 1 else ""
             out.append((group, label + number, files))

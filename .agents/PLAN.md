@@ -41,7 +41,7 @@ Newest first, with the reason, so nobody reopens them by accident.
 ## Build and check
 
 - `python3 -m unittest discover -s tools` checks the tools. It needs only Python.
-- The app needs a card list in `app/src/main/assets/index.json`. CI makes it on every build: `tools/game_sounds.py` reads the game, and `tools/build_index.py` makes the list. To get one without reading 2 GB, take the published one: `curl -s https://raw.githubusercontent.com/ih8legal/Hearthsounds/card-list/index-2.json.gz | gunzip > app/src/main/assets/index.json`.
+- The app needs a card list in `app/src/main/assets/index.json`. CI makes it on every build: `tools/game_sounds.py` reads the game, and `tools/build_index.py` makes the list. To get one without reading 2 GB, take the published one: `mkdir -p app/src/main/assets && curl -s https://raw.githubusercontent.com/ih8legal/Hearthsounds/card-list/index-2.json.gz | gunzip > app/src/main/assets/index.json`.
 - `./gradlew :app:testDebugUnitTest :app:assembleDebug` needs the Android SDK, so in most cloud sandboxes only CI can run it.
 - CI also runs the app on an emulator and prints small screenshots into that step's log as base64 JPEGs, between SHOT-BEGIN and SHOT-END lines. After REPORT come measurements from the tests, such as how long the card list takes to load.
 
