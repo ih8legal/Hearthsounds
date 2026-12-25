@@ -114,8 +114,10 @@ abstract class ScreenTest(
     protected fun openCard(name: String) {
         chooseAllCards()
         compose.onNode(hasSetTextAction()).performTextReplacement(name)
-        compose.waitUntilAtLeastOneExists(hasText(name) and !hasSetTextAction(), WAIT_MS)
-        compose.onAllNodes(hasText(name) and !hasSetTextAction()).onFirst().performClick()
+        // Whole cards have their name in the picture.
+        val card = (hasText(name) or hasContentDescription(name)) and !hasSetTextAction()
+        compose.waitUntilAtLeastOneExists(card, WAIT_MS)
+        compose.onAllNodes(card).onFirst().performClick()
         button("Back")
     }
 

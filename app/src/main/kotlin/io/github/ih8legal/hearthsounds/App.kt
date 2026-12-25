@@ -6,15 +6,24 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import io.github.ih8legal.hearthsounds.art.ArtList
 import io.github.ih8legal.hearthsounds.art.ArtStore
+import io.github.ih8legal.hearthsounds.art.loadArt
 import io.github.ih8legal.hearthsounds.audio.SoundPlayer
 import io.github.ih8legal.hearthsounds.audio.SoundStore
+import io.github.ih8legal.hearthsounds.cards.CardPictures
+import io.github.ih8legal.hearthsounds.cards.FrameList
+import io.github.ih8legal.hearthsounds.cards.WholeCardFetcher
+import io.github.ih8legal.hearthsounds.cards.WholeCardKeyer
 import io.github.ih8legal.hearthsounds.data.CardRepository
+import io.github.ih8legal.hearthsounds.data.DrawingLists
 import io.github.ih8legal.hearthsounds.data.GameServers
+import io.github.ih8legal.hearthsounds.data.PartStore
 import io.github.ih8legal.hearthsounds.share.Sharing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -42,18 +51,27 @@ class App :
     val repository by lazy { CardRepository({ assets.open("index.json") }, File(filesDir, "cards"), client) }
     private val gameServers by lazy { GameServers(client) }
     val sounds by lazy { SoundStore(cacheDir, gameServers, scope) }
-    val art by lazy { ArtStore(assets::open, cacheDir, client, gameServers, scope) }
+    private val gameParts by lazy { PartStore(File(cacheDir, "textures"), gameServers) }
+    val art by lazy { ArtStore(lists { json.decodeFromString<ArtList>(it) }, gameParts, scope) }
+    val cards by lazy { CardPictures(lists { json.decodeFromString<FrameList>(it) }, gameParts, { loadArt(this, it, whole = true) }, scope) }
     val player by lazy { SoundPlayer(this, scope) }
     val sharing by lazy { Sharing(this) }
+
+    private fun <T> lists(read: (String) -> T) = DrawingLists(assets::open, File(cacheDir, "art"), client, read)
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader
             .Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }
-            .crossfade(true)
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { client }))
+                add(WholeCardFetcher.Factory { cards })
+                add(WholeCardKeyer())
+            }.crossfade(true)
             .build()
 
     private companion object {
+        val json = Json { ignoreUnknownKeys = true }
+
         /** Some networks silently block game servers. The next server shouldn't have to wait long for that. */
         const val CONNECT_SECONDS = 5L
 

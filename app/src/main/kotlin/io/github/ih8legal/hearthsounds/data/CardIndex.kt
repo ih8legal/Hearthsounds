@@ -14,6 +14,8 @@ data class CardIndex(
     /** The newest first. */
     val cards: List<Card>,
     val game: GameFiles,
+    /** The start of the SHA-1 of the file that says how to draw whole cards. */
+    val frames: String = "",
 ) {
     private val byId: Map<String, Card> by lazy { cards.associateBy { it.id } }
 
@@ -60,7 +62,10 @@ data class Card(
     /** Of a weapon or location, this is its durability. */
     val health: Int? = null,
     val armor: Int? = null,
-    /** What the card does. It can have <b> and <i> in it. */
+    /**
+     * What the card does. It can have <b> and <i> in it, line breaks where the card has them, and spaces that keep words
+     * together. If it starts with [x], the card has these lines and no others.
+     */
     val text: String? = null,
     /** A minion's types, such as DRAGON, or a spell's school. */
     val kinds: List<String> = emptyList(),
@@ -75,6 +80,9 @@ data class Card(
     /** A line for each row on the card's page, with tabs in it. */
     @SerialName("sounds") private val rows: String = "",
 ) {
+    /** The [text] without what is only there for its place on the card. */
+    val plainText: String? by lazy { text?.removePrefix("[x]")?.replace(SPACES, " ")?.trim() }
+
     /** The name without marks, for searching and for the alphabet. */
     val searchName: String by lazy { searchKey(name) }
 
@@ -87,6 +95,8 @@ data class Card(
         }
     }
 }
+
+private val SPACES = Regex("[\\s\u00a0]+")
 
 /** One row on a card's page. The files play together. */
 data class CardSound(

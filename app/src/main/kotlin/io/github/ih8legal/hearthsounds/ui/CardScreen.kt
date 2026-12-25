@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,12 +34,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -68,6 +69,7 @@ import io.github.ih8legal.hearthsounds.App
 import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.art.artRequest
+import io.github.ih8legal.hearthsounds.cards.CardBox
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.Names
@@ -81,6 +83,9 @@ private val widest = 640.dp
 private const val WIDE = 1.08f
 private const val TALL = 0.8f
 
+/** A whole card doesn't use the full width, so that the page still starts on the screen. */
+private const val WHOLE = 0.88f
+
 /** Faces are mostly in the upper half of the art. */
 private val upperHalf = BiasAlignment(0f, -0.4f)
 
@@ -89,13 +94,13 @@ fun CardScreen(
     index: CardIndex,
     card: Card,
     details: Boolean,
-    onArt: (ArtVersion) -> Unit,
+    onPicture: (CardView) -> Unit,
     onBack: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as App
-    val versions = if (details) card.shownVersions() else listOf(ArtVersion.NORMAL)
-    var chosen by rememberSaveable(card.id) { mutableStateOf(ArtVersion.NORMAL) }
-    val version = chosen.takeIf(versions::contains) ?: ArtVersion.NORMAL // A newer list can have fewer versions.
+    val views = card.views(details)
+    var chosen by rememberSaveable(card.id) { mutableStateOf(views.first()) }
+    val view = chosen.takeIf(views::contains) ?: views.first() // A newer list can have fewer of them.
     var sharing by remember { mutableStateOf<SharedSound?>(null) }
     DisposableEffect(card.id) { onDispose { app.player.stop() } }
 
@@ -110,9 +115,9 @@ fun CardScreen(
             state = scroll,
             contentPadding = PaddingValues(bottom = bottom + 24.dp),
         ) {
-            item(contentType = "art") { CardArt(index, card, version, onClick = { onArt(version) }) }
-            if (versions.size > 1) {
-                item(contentType = "versions") { Versions(versions, version, onChoose = { chosen = it }) }
+            item(contentType = "picture") { Picture(index, card, view, onClick = { onPicture(view) }) }
+            if (views.size > 1) {
+                item(contentType = "views") { Views(views, view, onChoose = { chosen = it }) }
             }
             item(contentType = "title") { Title(card, details) }
             if (card.sounds.isEmpty()) {
@@ -151,7 +156,7 @@ fun CardScreen(
             item(contentType = "facts") { Facts(index, card, details) }
             item(contentType = "notice") { Notice(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp)) }
         }
-        ClockShade(scroll)
+        ClockShade(scroll, view.isWhole)
         RoundButton(
             R.drawable.ic_back,
             stringResource(R.string.back),
@@ -166,11 +171,14 @@ fun CardScreen(
     sharing?.let { ShareSheet(it, onDismiss = { sharing = null }) }
 }
 
-/** Keeps the clock and battery readable, over light art and over the text when the art is out of view. */
+/** Keeps the clock and battery readable, over light art and over the page when there is no art behind them. */
 @Composable
-private fun ClockShade(scroll: LazyListState) {
+private fun ClockShade(
+    scroll: LazyListState,
+    isWhole: Boolean,
+) {
     val artIsGone by remember(scroll) { derivedStateOf { scroll.firstVisibleItemIndex > 0 } }
-    if (artIsGone) {
+    if (artIsGone || isWhole) {
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(extraColors.bar))
     } else {
         Box(
@@ -192,20 +200,72 @@ private fun rowShape(
     return RoundedCornerShape(top, top, bottom, bottom)
 }
 
+/** The card or its art, at the top of the page. */
+@Composable
+private fun Picture(
+    index: CardIndex,
+    card: Card,
+    view: CardView,
+    onClick: () -> Unit,
+) {
+    val moving = movingArt(card, view, index)
+    val proportions by animateFloatAsState(
+        when {
+            view.isWhole -> WHOLE
+            view.version == ArtVersion.SIGNATURE && moving?.loading == false -> TALL
+            else -> WIDE
+        },
+    )
+    Crossfade(view.isWhole, Modifier.testTag("picture").fillMaxWidth().aspectRatio(proportions)) { isWhole ->
+        if (isWhole) {
+            CardItself(index, card, moving.takeIf { view.isWhole }, onClick)
+        } else {
+            CardArt(index, card, moving.takeIf { !view.isWhole }, onClick)
+        }
+    }
+}
+
+@Composable
+private fun CardItself(
+    index: CardIndex,
+    card: Card,
+    moving: MovingArt?,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .aspectRatio(CardBox.RATIO, matchHeightConstraintsFirst = true)
+                .clip(RoundedCornerShape(24.dp))
+                .clickable(onClickLabel = stringResource(R.string.view_card), onClick = onClick),
+        ) {
+            // The normal card stays until the golden one is there.
+            Crossfade(moving?.painter) { painter ->
+                if (painter == null) {
+                    WholeCardImage(card, index, Modifier.fillMaxSize(), large = true)
+                } else {
+                    Image(painter, card.name, Modifier.testTag("moving art").fillMaxSize())
+                }
+            }
+            if (moving != null) MovingArtStatus(moving, Modifier.align(Alignment.Center))
+        }
+    }
+}
+
 @Composable
 private fun CardArt(
     index: CardIndex,
     card: Card,
-    version: ArtVersion,
+    moving: MovingArt?,
     onClick: () -> Unit,
 ) {
-    val moving = movingArt(card, version, index)
-    val proportions by animateFloatAsState(if (version == ArtVersion.SIGNATURE && moving?.loading == false) TALL else WIDE)
     Box(
         Modifier
-            .testTag("art")
-            .fillMaxWidth()
-            .aspectRatio(proportions)
+            .fillMaxSize()
             .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClickLabel = stringResource(R.string.view_art), onClick = onClick),
@@ -233,23 +293,27 @@ private fun CardArt(
     }
 }
 
-/** Switches between the versions of the art. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Switches between the ways to look at the card. There can be more of them than fit next to each other. */
 @Composable
-private fun Versions(
-    versions: List<ArtVersion>,
-    chosen: ArtVersion,
-    onChoose: (ArtVersion) -> Unit,
+private fun Views(
+    views: List<CardView>,
+    chosen: CardView,
+    onChoose: (CardView) -> Unit,
 ) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
-        versions.forEachIndexed { i, version ->
-            SegmentedButton(
-                selected = version == chosen,
-                onClick = { onChoose(version) },
-                shape = SegmentedButtonDefaults.itemShape(i, versions.size),
-            ) {
-                Text(stringResource(version.label), maxLines = 1)
-            }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (view in views) {
+            FilterChip(
+                selected = view == chosen,
+                onClick = { onChoose(view) },
+                label = { Text(stringResource(view.label), maxLines = 1) },
+            )
         }
     }
 }
@@ -271,8 +335,8 @@ private fun Title(
         )
         if (details) {
             Numbers(listOfNotNull(card.mana(), card.strength(), card.endurance()))
-            if (card.text != null) {
-                Text(cardText(card.text), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.bodyLarge)
+            card.plainText?.let {
+                Text(cardText(it), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.bodyLarge)
             }
         }
         if (!card.flavor.isNullOrBlank()) {

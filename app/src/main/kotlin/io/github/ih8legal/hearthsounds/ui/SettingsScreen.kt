@@ -3,8 +3,10 @@ package io.github.ih8legal.hearthsounds.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +20,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -34,7 +37,7 @@ import io.github.ih8legal.hearthsounds.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(
+fun SettingsScreen(
     cardsFrom: String?,
     details: Boolean,
     onDetails: (Boolean) -> Unit,
@@ -43,7 +46,7 @@ fun AboutScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.about)) },
+                title = { Text(stringResource(R.string.settings)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
                 },
@@ -63,16 +66,17 @@ fun AboutScreen(
                 .padding(inner)
                 .padding(20.dp)
                 .widthIn(max = 640.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                SheetHeading(stringResource(R.string.shown_with_cards))
-                Column(Modifier.selectableGroup()) {
+            SheetHeading(stringResource(R.string.what_to_show))
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Column(Modifier.selectableGroup().padding(8.dp)) {
                     DetailsChoice(false, chosen = !details, onDetails)
                     DetailsChoice(true, chosen = details, onDetails)
                 }
             }
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(4.dp))
+            SheetHeading(stringResource(R.string.about))
             Text(stringResource(R.string.about_unofficial), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.about_content), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.about_trademarks), style = MaterialTheme.typography.bodyLarge)
@@ -96,9 +100,9 @@ private fun DetailsChoice(
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .selectable(chosen, role = Role.RadioButton) { onChoose(details) }
-            .padding(vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         RadioButton(chosen, onClick = null)

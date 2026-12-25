@@ -3,6 +3,7 @@ package io.github.ih8legal.hearthsounds.art
 import android.content.Context
 import android.graphics.Bitmap
 import coil3.imageLoader
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
@@ -39,11 +40,18 @@ fun artRequest(
     return request.build()
 }
 
-/** The art as a picture that can be drawn into a clip, or null if it can't be loaded. */
+/**
+ * The art as a picture that can be drawn into another one, or null if it can't be loaded.
+ *
+ * @param whole if the bars around it have to stay, because it goes behind the frame of a card
+ */
 suspend fun loadArt(
     context: Context,
     url: String,
+    whole: Boolean = false,
 ): Bitmap? {
-    val request = artRequest(context, url).newBuilder().allowHardware(false).build()
-    return (context.imageLoader.execute(request) as? SuccessResult)?.image?.toBitmap()
+    val request = artRequest(context, url).newBuilder().allowHardware(false)
+    // The finished card is kept in memory, so its art doesn't have to be there too.
+    if (whole) request.transformations().memoryCachePolicy(CachePolicy.DISABLED)
+    return (context.imageLoader.execute(request.build()) as? SuccessResult)?.image?.toBitmap()
 }

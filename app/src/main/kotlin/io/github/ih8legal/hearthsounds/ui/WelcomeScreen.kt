@@ -38,7 +38,7 @@ import io.github.ih8legal.hearthsounds.data.Stat
 /** Onyxia. She has every number a minion can have, a short name, and a picture without bars. */
 private const val EXAMPLE = "EX1_562"
 
-/** Asks once how much to show of each card. The About page has the same choice. */
+/** Asks once how much to show of each card. The settings have the same choice. */
 @Composable
 fun WelcomeScreen(
     index: CardIndex?,
@@ -100,7 +100,11 @@ private fun Option(
             // What the library looks like with this choice.
             Box(Modifier.width(136.dp).clearAndSetSemantics {}) {
                 val card = index?.card(EXAMPLE)
-                if (card != null) CardTile(card, index.artUrl(card.id), Stat.MANA, details, onClick = {}, enabled = false)
+                when {
+                    card == null -> {}
+                    details -> WholeCardTile(card, index, onClick = {}, enabled = false)
+                    else -> CardTile(card, index.artUrl(card.id), Stat.MANA, onClick = {}, enabled = false)
+                }
             }
             DetailsWords(details, Modifier.weight(1f))
         }

@@ -9,8 +9,10 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -24,7 +26,7 @@ class FirstStartTest : ScreenTest(details = null) {
         shot("24-first-start")
         text("Art only").performClick()
         openCard("Dark Deacon")
-        compose.onNode(hasText("Golden")).assertDoesNotExist()
+        compose.onNode(hasText("Golden card")).assertDoesNotExist()
         compose.onNode(hasText("Battlecry", substring = true)).assertDoesNotExist()
         text("Minion, 3 mana")
     }
@@ -41,9 +43,9 @@ class FirstStartTest : ScreenTest(details = null) {
         openCard("Dark Deacon")
         text("Battlecry", substring = true)
         button("Back").performClick()
-        button("About").performClick()
+        button("Settings").performClick()
         text("All the details").assertIsSelected()
-        shot("25-about")
+        shot("25-settings")
         text("Art only").performClick()
         compose.waitUntilAtLeastOneExists(hasText("Art only") and isSelected(), WAIT_MS)
         button("Back").performClick()
@@ -52,23 +54,28 @@ class FirstStartTest : ScreenTest(details = null) {
     }
 }
 
-/** The app with all the details. */
+/** The app with whole cards. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class DetailsTest : ScreenTest(details = true) {
-    private fun choose(version: String) {
-        text(version).performClick()
-        compose.waitUntilAtLeastOneExists(hasText(version) and isSelected(), WAIT_MS)
-        compose.waitUntil("the art is loaded", WAIT_MS) {
+    private fun choose(
+        view: String,
+        moves: Boolean = true,
+    ) {
+        text(view).performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasText(view) and isSelected(), WAIT_MS)
+        compose.waitUntil("the picture is loaded", WAIT_MS) {
             compose.onAllNodesWithTag("loading art", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
         }
-        compose.onNodeWithTag("moving art", useUnmergedTree = true).assertExists()
+        compose.waitForIdle()
+        val pictures = compose.onAllNodesWithTag("moving art", useUnmergedTree = true)
+        assertEquals(if (moves) 1 else 0, pictures.fetchSemanticsNodes().size)
     }
 
     @Test
     fun library() {
-        compose.waitUntilAtLeastOneExists(hasContentDescription("health", substring = true) and isOnScreen, WAIT_MS)
-        shot("26-details")
+        button("change set")
+        shot("26-whole-cards")
         button("Switch to list view").performClick()
         compose.waitUntilAtLeastOneExists(hasText("Battlecry", substring = true) and isOnScreen, WAIT_MS)
         shot("27-details-list")
@@ -79,39 +86,53 @@ class DetailsTest : ScreenTest(details = true) {
     fun aCardInAllItsVersions() {
         openCard("Dark Deacon")
         text("Battlecry", substring = true)
-        text("Normal").assertIsSelected()
-        shot("28-normal")
-        choose("Golden")
-        shot("29-golden")
-        choose("Signature")
-        shot("30-signature")
-        compose.onNodeWithTag("art").performClick()
+        text("Card").assertIsSelected()
+        shot("28-whole-card")
+        choose("Golden card")
+        shot("29-golden-card")
+        compose.onNodeWithTag("picture").performClick()
         button("Close")
         compose.waitUntilAtLeastOneExists(hasContentDescription("Dark Deacon"), WAIT_MS)
-        shot("31-signature-full-screen")
+        shot("30-golden-card-full-screen")
         button("Close").performClick()
-        text("Signature").assertIsSelected()
+        text("Golden card").assertIsSelected()
+        choose("Art", moves = false)
+        shot("31-normal-art")
+        choose("Golden art")
+        choose("Signature art")
+        shot("32-signature-art")
+        choose("Card", moves = false)
+        compose.onNodeWithTag("picture").performClick()
+        button("Close")
+        shot("37-card-full-screen")
     }
 
     @Test
     fun cardsWithOtherNumbers() {
         openCard("Deathstalker Rexxar")
         button("5 armor")
-        shot("32-hero-card")
+        shot("33-hero-card")
         button("Back").performClick()
         openCard("Grotesque Runeblade")
         button("2 durability")
         scrollTo("Runes")
         text("1 Blood, 1 Unholy")
-        shot("33-weapon")
+        button("Back").performClick()
+        // Hero skins only have a frame around their picture.
+        openCard("Magni Bronzebeard")
+        text("Golden art")
+        compose.onNode(hasText("Golden card")).assertDoesNotExist()
+        shot("38-hero-skin")
     }
 
     @Test
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
     fun dark() {
         Phone.shell("cmd uimode night yes")
+        button("change set")
+        shot("39-dark-whole-cards")
         openCard("Dark Deacon")
-        choose("Golden")
-        shot("34-dark-details")
+        choose("Golden card")
+        shot("34-dark-golden-card")
     }
 }

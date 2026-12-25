@@ -21,17 +21,7 @@ class ArtList(
         version: String,
     ): Look? = cards[card]?.get(version)
 
-    fun texture(number: Int): TextureSource {
-        val about = textures[number]
-        return TextureSource(
-            place = GamePlace(files[about[0]], about.drop(TextureSource.NUMBERS)),
-            width = about[1],
-            height = about[2],
-            format = about[3],
-            tilesAcross = about[4] == 0,
-            tilesUp = about[5] == 0,
-        )
-    }
+    fun texture(number: Int): TextureSource = TextureSource(files, textures[number])
 }
 
 /** A texture in the game's files. Where it doesn't tile, its edge goes on forever. */
@@ -44,8 +34,16 @@ data class TextureSource(
     val tilesAcross: Boolean,
     val tilesUp: Boolean,
 ) {
-    companion object {
-        /** How many numbers come before a texture's place. */
-        const val NUMBERS = 6
-    }
+    /** From a list's row of numbers. The first one says which of the [files] it is in. */
+    constructor(files: List<GameFile>, row: List<Int>) : this(
+        place = GamePlace(files[row[0]], row.drop(6)),
+        width = row[1],
+        height = row[2],
+        format = row[3],
+        tilesAcross = row[4] == 0,
+        tilesUp = row[5] == 0,
+    )
+
+    /** Its pixels from the bytes at its [place], see [TextureFormat.decode]. */
+    fun pixels(bytes: ByteArray): ByteArray = TextureFormat.decode(bytes, width, height, format)
 }

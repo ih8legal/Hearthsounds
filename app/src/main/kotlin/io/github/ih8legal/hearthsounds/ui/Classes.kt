@@ -147,12 +147,13 @@ private fun TabName(classId: String) {
 fun ClassHeading(
     index: CardIndex,
     section: ClassSection,
+    side: Dp,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
-            .padding(vertical = 8.dp)
+            .padding(horizontal = side, vertical = 8.dp)
             .semantics(mergeDescendants = true) { heading() },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,

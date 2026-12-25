@@ -2,7 +2,7 @@ package io.github.ih8legal.hearthsounds.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
@@ -37,37 +38,53 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.art.artRequest
+import io.github.ih8legal.hearthsounds.cards.CardBox
 import io.github.ih8legal.hearthsounds.data.Card
+import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.Stat
 
+/** A card in the library, as it is in the game. */
+@Composable
+fun WholeCardTile(
+    card: Card,
+    index: CardIndex,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    WholeCardImage(
+        card,
+        index,
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(CardBox.RATIO)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(enabled, role = Role.Button, onClick = onClick),
+    )
+}
+
 /**
- * A card in the library, as a picture with its name.
+ * A card in the library, as its art with its name.
  *
  * @param stat the number to show next to the name
- * @param details if all of the card's numbers go on the picture instead
  */
 @Composable
 fun CardTile(
     card: Card,
     art: String,
     stat: Stat,
-    details: Boolean,
     onClick: () -> Unit,
     enabled: Boolean = true,
 ) {
     Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(16.dp), color = extraColors.card) {
         Column {
-            Box {
-                Art(art, Modifier.fillMaxWidth().aspectRatio(1f))
-                if (details) CornerNumbers(card, Modifier.matchParentSize().padding(6.dp))
-            }
+            Art(art, Modifier.fillMaxWidth().aspectRatio(1f))
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 12.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CardName(card.name, Modifier.weight(1f), lines = 2)
-                if (!details) StatBadge(card, stat)
+                StatBadge(card, stat)
             }
         }
     }
@@ -91,9 +108,10 @@ fun CardRow(
             Art(art, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)), thumbnail = true)
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                 CardName(card.name, Modifier, lines = 1)
-                if (details && card.text != null) {
+                val text = card.plainText
+                if (details && text != null) {
                     Text(
-                        cardText(card.text),
+                        cardText(text),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -181,20 +199,6 @@ private fun StatBadge(
             Stat.HEALTH -> card.endurance().takeIf { card.health != null }
         }
     if (number != null) NumberBadge(number)
-}
-
-/** A card's numbers where the game has them: what it costs at the top, and the others in the corners at the bottom. */
-@Composable
-private fun CornerNumbers(
-    card: Card,
-    modifier: Modifier,
-) {
-    Box(modifier) {
-        val ring = Modifier.border(2.dp, extraColors.card, CircleShape).padding(1.dp)
-        card.mana()?.let { NumberBadge(it, ring.align(Alignment.TopStart)) }
-        card.strength()?.let { NumberBadge(it, ring.align(Alignment.BottomStart)) }
-        card.endurance()?.let { NumberBadge(it, ring.align(Alignment.BottomEnd)) }
-    }
 }
 
 @Composable

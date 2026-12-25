@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Publishes the card list where the app looks for a newer one: the card-list branch. With it go the files
-# that say how to draw each set's golden and signature art. Each new list replaces the branch's only
-# commit, so the repo stays small. Does nothing if everything is the same as what is published, except for
-# the time the list was made.
+# that say how to draw each set's golden and signature art, and whole cards. Each new list replaces the
+# branch's only commit, so the repo stays small. Does nothing if everything is the same as what is
+# published, except for the time the list was made.
 #
 #   bash tools/ci/publish_list.sh app/src/main/assets/index.json
 set -euo pipefail

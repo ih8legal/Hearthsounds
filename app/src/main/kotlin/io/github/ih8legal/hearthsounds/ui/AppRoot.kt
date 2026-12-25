@@ -24,12 +24,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 
 private const val FADE_MS = 220
-private const val FULL_SCREEN = "art/{id}/{version}"
+private const val FULL_SCREEN = "picture/{id}/{view}"
 
 /** The length of the day in a time such as 2026-12-24T12:00:00Z. */
 private const val DAY = 10
@@ -76,7 +75,7 @@ fun AppRoot() {
                     library,
                     details,
                     onCard = { nav.navigate("card/${it.id}") { launchSingleTop = true } },
-                    onAbout = { nav.navigate("about") { launchSingleTop = true } },
+                    onSettings = { nav.navigate("settings") { launchSingleTop = true } },
                 )
             }
             composable("card/{id}") { entry ->
@@ -85,19 +84,20 @@ fun AppRoot() {
                         index,
                         card,
                         details,
-                        onArt = { nav.navigate("art/${card.id}/${it.name}") { launchSingleTop = true } },
+                        onPicture = { nav.navigate("picture/${card.id}/${it.name}") { launchSingleTop = true } },
                         onBack = { nav.popBackStack() },
                     )
                 }
             }
             composable(FULL_SCREEN) { entry ->
                 ForCard(entry.arguments?.getString("id")) { index, card ->
-                    val version = card.shownVersions().find { it.name == entry.arguments?.getString("version") }
-                    ArtScreen(index, card, version ?: ArtVersion.NORMAL, onBack = { nav.popBackStack() })
+                    val views = card.views(details)
+                    val view = views.find { it.name == entry.arguments?.getString("view") }
+                    ArtScreen(index, card, view ?: views.first(), onBack = { nav.popBackStack() })
                 }
             }
-            composable("about") {
-                AboutScreen(index?.built?.take(DAY), details, library::showDetails, onBack = { nav.popBackStack() })
+            composable("settings") {
+                SettingsScreen(index?.built?.take(DAY), details, library::showDetails, onBack = { nav.popBackStack() })
             }
         }
         val screen by nav.currentBackStackEntryAsState()

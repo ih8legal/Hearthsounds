@@ -305,21 +305,36 @@ class Build(unittest.TestCase):
     def test_card_text_is_cleaned(self):
         for text, cleaned in {
             "[x]Deal $5 damage to all\nminions. Costs (1) less\nfor each Armor you have.": (
-                "Deal 5 damage to all minions. Costs (1) less for each Armor you have."
+                "[x]Deal 5 damage to all\nminions. Costs (1) less\nfor each Armor you have."
             ),
-            "<b>Deathrattle:</b>& Restore #8_Health.": "<b>Deathrattle:</b> Restore 8 Health.",
-            "<b>Taunt</b>\n <b>Battlecry:</b> <b>Herald</b> {0}.": "<b>Taunt</b> <b>Battlecry:</b> <b>Herald</b>.",
-            "Summon a{1} {0} Silver\nHand Recruit.": "Summon a Silver Hand Recruit.",
-            "Reduce its\nCost by ({1}).": "Reduce its Cost by (X).",
+            "<b>Deathrattle:</b>& Restore #8_Health.": "<b>Deathrattle:</b> Restore 8\u00a0Health.",
+            "<b>Taunt</b>\n <b>Battlecry:</b> <b>Herald</b> {0}.": "<b>Taunt</b>\n<b>Battlecry:</b> <b>Herald</b>.",
+            "Summon a{1} {0} Silver\nHand Recruit.": "Summon a Silver\nHand Recruit.",
+            "Reduce its\nCost by ({1}).": "Reduce its\nCost by (X).",
             "<b>{0}, {1}</b>\nSwap both.": "Swap both.",
             "Plunder the enemy!0 <i>({0} left!)</i>0 <i>(Ready!)</i>": "Plunder the enemy!",
+            "Every turn, draw.\n@<i>({0} left!)</i>@<i>(Ready!)</i>": "Every turn, draw.",
             "<b>Battlecry:</b> ??? <i>Really?</I>": "<b>Battlecry:</b> ??? <i>Really?</i>",
-            "Barnes & Noble": "Barnes & Noble",
-            " ": None,
+            "Written as\\ntwo lines": "Written as\ntwo lines",
+            "[x]After a spell,\n summon  a\n__Trogg_": "[x]After a spell,\nsummon a\n\u00a0\u00a0Trogg\u00a0",
+            "Rock \\& Roll & more": "Rock & Roll & more",
+            "[x] ": None,
         }.items():
             self.assertEqual(b.card_text({"text": text}), cleaned)
         self.assertEqual(b.card_text({"text": "Summon {0}.", "collectionText": "Summon a Golem."}), "Summon a Golem.")
         self.assertEqual(b.card_text({"text": "Choose twice.", "collectionText": "{0} or {1}."}), "Choose twice.")
+
+    def test_two_classes_are_listed_from_left_to_right(self):
+        for names, expected in {
+            ("MAGE", "DRUID"): ["DRUID", "MAGE"],
+            ("HUNTER", "MAGE"): ["MAGE", "HUNTER"],
+            ("DEMONHUNTER", "WARRIOR"): ["WARRIOR", "DEMONHUNTER"],
+            ("ROGUE", "MAGE", "DRUID"): ["ROGUE", "MAGE", "DRUID"],
+            ("NEW", "MAGE"): ["NEW", "MAGE"],
+        }.items():
+            self.assertEqual(b.classes({"classes": list(names)}), expected)
+        self.assertEqual([b.classes({"cardClass": "MAGE"}), b.classes({})], [["MAGE"], ["NEUTRAL"]])
+        self.assertLessEqual({name for pair in b.RIGHT_TO_LEFT for name in pair}, set(b.LEFT_TO_RIGHT))
 
     def test_what_kind_of_card_it_is(self):
         cards = [
@@ -379,6 +394,19 @@ class Build(unittest.TestCase):
             },
         )
         self.assertEqual(files["LEGACY"]["cards"], {"B": {"golden": {"main": 0, "effects": [{"texture": 1}, {}]}}})
+
+    def test_the_file_for_whole_cards(self):
+        cards = {"A": {"mark": 1, "traits": ["elite"]}, "B": {}, "GONE": {"mark": 2}}
+        frames = {"version": "37", "files": [["aa11", 10]], "cards": cards, "frames": {"MINION": {"normal": {}}}}
+        index, _, _ = b.build([self.card("A"), self.card("B")], TABLE, "2026-12-24", SILENT, PLAIN)
+        text = b.add_frames(index, frames)
+        self.assertEqual(index["frames"], hashlib.sha1(text.encode()).hexdigest()[:12])
+        expected = {"files": [{"key": "aa11", "start": 10}], "cards": {"A": cards["A"]}}
+        self.assertEqual(json.loads(text), frames | expected)
+        frames["frames"] |= dict.fromkeys(["HERO", "LOCATION", "SPELL", "WEAPON"], {"normal": {}, "golden": {}})
+        index["cards"][1]["type"] = "SOMETHING_NEW"
+        problems = ["no golden frame for a minion", "only 1 cards with the icon of their set"]
+        self.assertEqual(b.check_frames(index, frames), problems)
 
     def test_flavor_text_is_cleaned(self):
         self.assertEqual(b.clean("[x]One\n<i>two</i>\u00a0three "), "One two three")

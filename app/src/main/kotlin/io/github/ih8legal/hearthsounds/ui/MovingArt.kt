@@ -39,25 +39,40 @@ import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.art.LookPainter
 import io.github.ih8legal.hearthsounds.art.canDrawLooks
+import io.github.ih8legal.hearthsounds.cards.GoldenCardPainter
+import io.github.ih8legal.hearthsounds.cards.WholeCardFetcher
+import io.github.ih8legal.hearthsounds.cards.hasGoldenFrame
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 
-@get:StringRes
-val ArtVersion.label: Int
-    get() =
-        when (this) {
-            ArtVersion.NORMAL -> R.string.normal
-            ArtVersion.GOLDEN -> R.string.golden
-            ArtVersion.SIGNATURE -> R.string.signature
-        }
+/** The ways to look at a card, in the order in which they are offered. */
+enum class CardView(
+    val version: ArtVersion,
+    /** The card itself, or only its art. */
+    val isWhole: Boolean,
+    @param:StringRes val label: Int,
+) {
+    CARD(ArtVersion.NORMAL, isWhole = true, R.string.whole_card),
+    GOLDEN_CARD(ArtVersion.GOLDEN, isWhole = true, R.string.golden_card),
+    ART(ArtVersion.NORMAL, isWhole = false, R.string.art),
+    GOLDEN_ART(ArtVersion.GOLDEN, isWhole = false, R.string.golden_art),
+    SIGNATURE_ART(ArtVersion.SIGNATURE, isWhole = false, R.string.signature_art),
+}
 
-/** The versions of a card's art that this phone can show. */
-fun Card.shownVersions(): List<ArtVersion> = if (canDrawLooks) ArtVersion.of(this) else listOf(ArtVersion.NORMAL)
+/** What there is to see of a card on this phone. */
+fun Card.views(details: Boolean): List<CardView> {
+    if (!details) return listOf(CardView.ART)
+    val versions = if (canDrawLooks) ArtVersion.of(this) else listOf(ArtVersion.NORMAL)
+    return CardView.entries.filter { it.version in versions && (it != CardView.GOLDEN_CARD || hasGoldenFrame) }
+}
 
 /**
- * Golden or signature art.
+ * Golden or signature art, on its own or on a whole card.
  *
  * @property painter draws it. While another version is [loading] this is still the last one, and before that there is none.
  */
@@ -67,40 +82,60 @@ class MovingArt(
     val retry: () -> Unit,
 )
 
-/** Loads a version of a card's art and keeps it moving, or gives null for the normal one, which is a plain picture. */
+/** Loads a view of a card and keeps it moving, or gives null for the normal ones, which are plain pictures. */
 @Composable
 fun movingArt(
     card: Card,
-    version: ArtVersion,
+    view: CardView,
     index: CardIndex,
-): MovingArt? = if (version != ArtVersion.NORMAL && canDrawLooks) loadedArt(card, version, index) else null
+): MovingArt? = if (view.version != ArtVersion.NORMAL && canDrawLooks) loadedArt(card, view, index) else null
+
+/** What is shown, and the art in it, which has to know what time it is. */
+private class Moving(
+    val painter: Painter,
+    val art: LookPainter,
+)
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 private fun loadedArt(
     card: Card,
-    version: ArtVersion,
+    view: CardView,
     index: CardIndex,
 ): MovingArt {
-    val store = (LocalContext.current.applicationContext as App).art
-    var painter by remember(card.id) { mutableStateOf<LookPainter?>(null) }
+    val app = LocalContext.current.applicationContext as App
+    var shown by remember(card.id, view.isWhole) { mutableStateOf<Moving?>(null) }
     var loading by remember { mutableStateOf(true) }
     var tries by remember { mutableIntStateOf(0) }
-    LaunchedEffect(card.id, version, index, tries) {
+    LaunchedEffect(card.id, view, index, tries) {
         loading = true
-        painter = store.load(card, version, index).mapCatching(::LookPainter).getOrNull()
+        val loaded = runCatching { app.load(card, view, index) }
+        currentCoroutineContext().ensureActive() // If nobody waits for it any longer, it didn't fail.
+        shown = loaded.getOrNull()
         loading = false
     }
-    LaunchedEffect(painter) {
-        val moving = painter ?: return@LaunchedEffect
+    LaunchedEffect(shown) {
+        val art = shown?.art ?: return@LaunchedEffect
         val phone = currentCoroutineContext()[MotionDurationScale]
         // It stands still while the phone's animations are switched off.
         snapshotFlow { phone?.scaleFactor == 0f }.collectLatest { still ->
-            while (!still) withInfiniteAnimationFrameNanos { moving.seconds = moving.art.seconds(it) }
+            while (!still) withInfiniteAnimationFrameNanos { art.seconds = art.art.seconds(it) }
         }
     }
-    return MovingArt(painter, loading) { tries++ }
+    return MovingArt(shown?.painter, loading) { tries++ }
 }
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private suspend fun App.load(
+    card: Card,
+    view: CardView,
+    index: CardIndex,
+): Moving =
+    coroutineScope {
+        val frame = if (view.isWhole) async { cards.goldenFrame(card, index, WholeCardFetcher.LARGE) } else null
+        val art = LookPainter(art.load(card, view.version, index).getOrThrow(), withBars = view.isWhole)
+        Moving(if (frame == null) art else GoldenCardPainter(art, frame.await()), art)
+    }
 
 /** Goes on top of the art until the version that was asked for is there. */
 @Composable

@@ -34,14 +34,15 @@ jobs:
 
       # New cards still went out, with the sounds and art where they were before. GitHub emails the owner
       # about a run that fails, so a game that can't be read any more doesn't go unnoticed.
-      - name: Check that the sounds and art are from the current game
+      - name: Check that the sounds, art and card frames are from the current game
         env:
           CURRENT: ${{ steps.list.outputs.version }}
         run: |
           cd app/src/main/assets
           sounds=$(jq -r .game.version index.json)
           art=$(jq -r .version art/CORE.json)
-          if [ "$sounds" != "$CURRENT" ] || [ "$art" != "$CURRENT" ]; then
-            echo "::error::The game is at version $CURRENT, but its sounds were last listed for $sounds and its art for $art. See the step that lists them."
+          frames=$(jq -r .version art/frames.json)
+          if [ "$sounds" != "$CURRENT" ] || [ "$art" != "$CURRENT" ] || [ "$frames" != "$CURRENT" ]; then
+            echo "::error::The game is at version $CURRENT, but its sounds were last listed for $sounds, its art for $art and its card frames for $frames. See the step that lists them."
             exit 1
           fi

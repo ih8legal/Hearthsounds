@@ -64,11 +64,11 @@ class MovingArtTest {
 
     private fun tap(text: String) {
         val place = Rect()
-        wait(text) { it.text?.toString() == text && !it.isEditable }.getBoundsInScreen(place)
+        wait(text) { text in listOf(it.text?.toString(), it.contentDescription?.toString()) && !it.isEditable }.getBoundsInScreen(place)
         Phone.shell("input tap ${place.centerX()} ${place.centerY()}")
     }
 
-    /** How much of the art looks different after a while, from 0 to 1. */
+    /** How much of the picture looks different after a while, from 0 to 1. */
     private fun change(): Float {
         fun art(): IntArray {
             val screen = checkNotNull(phone.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
@@ -83,7 +83,7 @@ class MovingArtTest {
     }
 
     @Test
-    fun goldenArtMovesUnlessThePhonesAnimationsAreOff() {
+    fun goldenCardsMoveUnlessThePhonesAnimationsAreOff() {
         context
             .getSharedPreferences("library", Context.MODE_PRIVATE)
             .edit(commit = true) {
@@ -96,7 +96,7 @@ class MovingArtTest {
             name.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "Dark Deacon")
             wait("The search") { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, name)
             tap("Dark Deacon")
-            tap("Golden")
+            tap("Golden card")
             Thread.sleep(PICTURES_MS)
             // It should notice a change of this setting while it is open.
             val changes =
@@ -106,7 +106,7 @@ class MovingArtTest {
                     change()
                 }
             Phone.screenshot("36-moving")
-            Phone.report("Of a golden picture, ${changes.map { "${(it * 100).toInt()} %" }} changed with, without and with animations")
+            Phone.report("Of a golden card, ${changes.map { "${(it * 100).toInt()} %" }} changed with, without and with animations")
             assertTrue("$changes", changes[0] > 0.02f && changes[2] > 0.02f)
             assertEquals(0f, changes[1], 0f)
         }

@@ -102,7 +102,7 @@ fun LibraryScreen(
     model: LibraryViewModel,
     details: Boolean,
     onCard: (Card) -> Unit,
-    onAbout: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     val state by model.index.collectAsStateWithLifecycle()
     val choice by model.choice.collectAsStateWithLifecycle()
@@ -138,7 +138,7 @@ fun LibraryScreen(
     val short = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < SHORT
     val page = lastPage.takeIf(found.pages::contains) ?: ALL_CLASSES
     Column(Modifier.fillMaxSize().imePadding()) {
-        Header(index, found, page, grid, short, model, onSets = { open(Sheet.SETS) }, onAbout = onAbout)
+        Header(index, found, page, grid, short, model, onSets = { open(Sheet.SETS) }, onSettings = onSettings)
         // Another set has other pages, so it starts with a new pager.
         val pages = found.pages
         key(found.choice.setId, pages) {
@@ -203,7 +203,7 @@ private fun Header(
     short: Boolean,
     model: LibraryViewModel,
     onSets: () -> Unit,
-    onAbout: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     val setId = results.choice.setId
     // Counted once, not again for every letter typed.
@@ -233,8 +233,8 @@ private fun Header(
                         stringResource(if (grid) R.string.show_list else R.string.show_grid),
                     )
                 }
-                IconButton(onClick = onAbout) {
-                    Icon(painterResource(R.drawable.ic_info), stringResource(R.string.about))
+                IconButton(onClick = onSettings) {
+                    Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
                 }
             }
             if (!short) {
@@ -383,17 +383,20 @@ private fun Cards(
     val scroll = key(results.choice.toString()) { rememberLazyGridState() }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val wide: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+    // The pictures of whole cards have some room around the card already.
+    val gap = if (grid && details) 4.dp else 12.dp
+    val side = if (grid && details) 8.dp else 16.dp
     LazyVerticalGrid(
         columns = GridCells.Adaptive(if (grid) 156.dp else 320.dp),
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         state = scroll,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom + 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(if (grid) 12.dp else 3.dp),
+        contentPadding = PaddingValues(start = side, end = side, bottom = bottom + 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
+        verticalArrangement = Arrangement.spacedBy(if (grid) gap else 3.dp),
     ) {
         for (section in sections) {
             if (page == ALL_CLASSES) {
-                stickyHeader(key = "class ${section.classId}", contentType = "class") { ClassHeading(index, section) }
+                stickyHeader(key = "class ${section.classId}", contentType = "class") { ClassHeading(index, section, 16.dp - side) }
             }
             items(
                 section.cards,
@@ -403,7 +406,11 @@ private fun Cards(
                 val art = index.artUrl(card.id)
                 val stat = results.choice.sort.stat ?: Stat.MANA
                 val open = { onCard(card) }
-                if (grid) CardTile(card, art, stat, details, open) else CardRow(card, art, stat, details, open)
+                when {
+                    !grid -> CardRow(card, art, stat, details, open)
+                    details -> WholeCardTile(card, index, open)
+                    else -> CardTile(card, art, stat, open)
+                }
             }
         }
         item(key = "notice", span = wide, contentType = "notice") { Notice(Modifier.padding(top = 24.dp)) }

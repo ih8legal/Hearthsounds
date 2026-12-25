@@ -2,15 +2,15 @@
 """Make the small card index that the app reads.
 
     python3 tools/build_index.py --game-sounds game-sounds.json --game-art game-art.json \\
-        --out app/src/main/assets/index.json
+        --game-frames game-frames.json --out app/src/main/assets/index.json
 
 Cards and their normal art come from HearthstoneJSON. Which sounds a card has, how its golden and signature
-art is drawn, and where Blizzard's server keeps all that comes from the game itself, in the lists from
-game_sounds.py and game_art.py. The app only ever reads what this makes, so a source can be swapped here
-without touching it.
+art and the whole card are drawn, and where Blizzard's server keeps all that comes from the game itself, in
+the lists from game_sounds.py, game_art.py and game_frames.py. The app only ever reads what this makes, so a
+source can be swapped here without touching it.
 
 Next to the index it makes a folder "art", with a file for each set that says how to draw its golden and
-signature art. The app only gets the one it needs.
+signature art, and one for whole cards. The app only gets the ones it needs.
 """
 
 import argparse
@@ -33,7 +33,9 @@ SETS_FILE = pathlib.Path(__file__).with_name("sets.json")
 
 # The number of the index's layout. It goes up when apps made for the old layout can't read the new one, or
 # when apps need something that older lists don't have.
-SCHEMA = 4
+SCHEMA = 5
+
+FRAMES = "frames"  # the name of the file for whole cards. The others are named after sets.
 
 GROUPS = [
     "Sounds",
@@ -308,19 +310,67 @@ def _one_line(text):
     return re.sub(r"\s+", " ", text.replace("\\n", " ").replace("\u00a0", " ")).strip() or None
 
 
+FIXED = "[x]"
+
+
 def card_text(card):
-    """What it says on a card, on one line. Only <b> and <i> are left of the game's markup."""
+    """What it says on a card, with line breaks where the game has them. Of the game's markup, <b> and <i> are left,
+    and [x] at the start of a text that mustn't have more lines than these. The game also has spaces that don't break,
+    and moves the text with some of them at the ends of lines."""
     text = card.get("text") or ""
     if "{" in text and "{" not in card.get("collectionText", "{"):
         text = card["collectionText"]
+    fixed = FIXED in text
+    text = text.replace(FIXED, "").replace("\\n", "\n")
     text = re.sub(r"[@\d]?\s*<i>\((?:\{0\} left!|Ready!)\)</i>", "", text)  # only makes sense in a match
     text = text.replace("({0})", "(X)").replace("({1})", "(X)")
-    text = re.sub(r"<b>[{}\d, ]+</b>|\s*\{\d\}", "", text)  # the game fills these in during a match
-    text = re.sub(r"[$#](?=\d)|\[x\]", "", text)  # marks for numbers that can grow, and for fixed line breaks
-    text = re.sub(r"_|(?<!\s)&(?=\s|$)|(?<=>)&", " ", text)  # more marks for line breaks
+    text = re.sub(r"<b>[{}\d, ]+</b>| *\{\d\}", "", text)  # the game fills these in during a match
+    text = re.sub(r"[$#](?=\d)", "", text)  # marks for numbers that can grow
+    text = re.sub(r"(?<![\s\\])&(?=\s|$)", "", text).replace("\\&", "&")  # another mark for line breaks
+    text = text.replace("_", "\u00a0")
     text = re.sub(r"<(/?)([a-zA-Z])>", lambda tag: f"<{tag[1]}{tag[2].lower()}>", text)
-    text = _one_line(text)
-    return text and re.sub(r" (?=[.,])", "", text)
+    lines = [re.sub(r" (?=[.,])", "", re.sub(r" +", " ", line)).strip(" ") for line in text.split("\n")]
+    text = "\n".join(line for line in lines if line.strip())
+    return FIXED + text if text and fixed else text or None
+
+
+# On a card with two classes, the left half has the color of the one that comes first here...
+LEFT_TO_RIGHT = [
+    "DEATHKNIGHT",
+    "DRUID",
+    "HUNTER",
+    "MAGE",
+    "PALADIN",
+    "PRIEST",
+    "ROGUE",
+    "SHAMAN",
+    "WARLOCK",
+    "WARRIOR",
+    "DEMONHUNTER",
+]
+# ...except for these. All of this is from Blizzard's own pictures of cards.
+RIGHT_TO_LEFT = {
+    ("DEATHKNIGHT", "HUNTER"),
+    ("DRUID", "HUNTER"),
+    ("DRUID", "PRIEST"),
+    ("HUNTER", "DEMONHUNTER"),
+    ("HUNTER", "MAGE"),
+    ("MAGE", "SHAMAN"),
+    ("MAGE", "WARLOCK"),
+    ("MAGE", "WARRIOR"),
+    ("PALADIN", "WARRIOR"),
+    ("PRIEST", "ROGUE"),
+    ("ROGUE", "DEMONHUNTER"),
+}
+
+
+def classes(card):
+    """A card's classes, those of a card with two from left to right."""
+    names = card.get("classes") or [card.get("cardClass") or "NEUTRAL"]
+    if len(names) != 2 or not set(names) <= set(LEFT_TO_RIGHT):
+        return names
+    pair = sorted(names, key=LEFT_TO_RIGHT.index)
+    return pair[::-1] if tuple(pair) in RIGHT_TO_LEFT else pair
 
 
 def runes(needed):
@@ -377,6 +427,22 @@ def add_art(index, art):
     return files
 
 
+def add_frames(index, frames):
+    """The file that says how to draw whole cards. The index gets a mark for it, like for the files with art. `frames`
+    is from game_frames.py."""
+    ids = {card["id"] for card in index["cards"]}
+    text = json.dumps(
+        frames
+        | {
+            "files": [stored_file(file) for file in frames["files"]],
+            "cards": {card: look for card, look in frames["cards"].items() if card in ids and look},
+        },
+        separators=(",", ":"),
+    )
+    index["frames"] = hashlib.sha1(text.encode()).hexdigest()[:12]
+    return text
+
+
 def game_files(game, names, used):
     """Where the game keeps the sounds in `used`, with a line for each: its name, the file's number, and its
     place in that file (see sound_places.py)."""
@@ -414,7 +480,7 @@ def build(cards, table, now, game, art):
             "id": c["id"],
             "name": c["name"],
             "set": known.get("into", code) if known else code,
-            "classes": c.get("classes") or [c.get("cardClass") or "NEUTRAL"],
+            "classes": classes(c),
             "type": c["type"],
             "rarity": c.get("rarity", "FREE"),
         }
@@ -517,11 +583,31 @@ def fetch(url):
     return json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
 
 
+TYPES = ["HERO", "LOCATION", "MINION", "SPELL", "WEAPON"]
+
+
+def check_frames(index, frames):
+    """The same for how to draw whole cards. A type that the game has only just got isn't a problem: until someone adds
+    its frame, the app shows ready-made pictures of those cards."""
+    cards = index["cards"]
+    problems = [
+        f"no {version} frame for a {kind.lower()}"
+        for kind in TYPES
+        for version in ("normal", "golden")
+        if version not in frames["frames"].get(kind, {})
+    ]
+    marked = sum(1 for c in cards if "mark" in frames["cards"].get(c["id"], {}))
+    if marked < len(cards) * 0.7:
+        problems.append(f"only {marked} cards with the icon of their set")
+    return problems
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--game-sounds", required=True, type=pathlib.Path, help="made by game_sounds.py")
     parser.add_argument("--game-art", required=True, type=pathlib.Path, help="made by game_art.py")
+    parser.add_argument("--game-frames", required=True, type=pathlib.Path, help="made by game_frames.py")
     args = parser.parse_args()
 
     cards = fetch(CARDS_URL)
@@ -531,8 +617,10 @@ def main():
     art = json.loads(args.game_art.read_text())
     index, unknown, emotes = build(cards, table, now, game, art)
     files = add_art(index, art)
+    frames = json.loads(args.game_frames.read_text())
+    files[FRAMES] = add_frames(index, frames)
 
-    problems = check(index)
+    problems = check(index) + check_frames(index, frames)
     if problems:
         sys.exit("Index not written: " + "; ".join(problems))
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -553,9 +641,14 @@ def main():
     versions = collections.Counter(version for c in index["cards"] for version in c.get("versions", ()))
     sizes = [file.stat().st_size for file in folder.iterdir()]
     print(f"{dict(versions)}, {len(sizes)} files with {sum(sizes) / 1e6:.1f} MB on how to draw them")
+    traits = collections.Counter(name for look in frames["cards"].values() for name in look.get("traits", ()))
+    pairs = sum(len(c["classes"]) == 2 for c in index["cards"])
+    print(
+        f"{sum('mark' in look for look in frames['cards'].values())} cards with their set's icon, {pairs} with two classes, {dict(traits)}"
+    )
     kinds = collections.Counter(kind for c in index["cards"] for kind in c.get("kinds", ()))
     print("Kinds: " + ", ".join(f"{kind} {n}" for kind, n in kinds.most_common()))
-    odd = [c["id"] for c in index["cards"] if re.search(r"[{}@|$#_\[\]]", c.get("text", ""))]
+    odd = [c["id"] for c in index["cards"] if re.search(r"[{}@|$#_\[\]]", c.get("text", "").removeprefix(FIXED))]
     if odd:
         print(f"Texts with something left in them: {len(odd)}, such as {', '.join(odd[:9])}")
     print(f"{len(index['game']['sounds'].splitlines())} sound files from Hearthstone {game['version']}")
@@ -566,6 +659,9 @@ def main():
         print(f"Left out because it has no name in build_index.py yet: {emote}, which {heroes} heroes have")
     if unknown:
         print("Not in tools/sets.json yet: " + ", ".join(unknown))
+    new = sorted({c["type"] for c in index["cards"]} - set(TYPES))
+    if new:
+        print("Without a frame in tools/game_frames.py yet: " + ", ".join(new))
 
 
 if __name__ == "__main__":

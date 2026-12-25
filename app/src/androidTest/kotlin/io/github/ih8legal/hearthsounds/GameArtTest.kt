@@ -1,7 +1,6 @@
 package io.github.ih8legal.hearthsounds
 
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.graphics.Picture
 import android.os.Build
 import androidx.compose.ui.geometry.Size
@@ -14,21 +13,20 @@ import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.ih8legal.hearthsounds.art.ArtList
 import io.github.ih8legal.hearthsounds.art.ArtStore
-import io.github.ih8legal.hearthsounds.art.ArtTrim
 import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.art.LoadedLook
 import io.github.ih8legal.hearthsounds.art.LookPainter
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
+import io.github.ih8legal.hearthsounds.data.DrawingLists
 import io.github.ih8legal.hearthsounds.data.GameServers
+import io.github.ih8legal.hearthsounds.data.PartStore
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.zip.GZIPOutputStream
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -82,7 +80,11 @@ class GameArtTest {
                     asked += chain.request().url.toString()
                     answer(chain)
                 }.build()
-        return ArtStore(app.assets::open, folder, client, GameServers(client), scope)
+        return ArtStore(
+            DrawingLists(app.assets::open, File(folder, "art"), client) { json.decodeFromString<ArtList>(it) },
+            PartStore(File(folder, "textures"), GameServers(client)),
+            scope,
+        )
     }
 
     @After
@@ -96,8 +98,7 @@ class GameArtTest {
         art: LoadedLook,
         seconds: Double,
     ): Bitmap {
-        val main = art.textures.getValue(art.look.main).source
-        val painter = LookPainter(LoadedLook(art.look, art.textures, ArtTrim.Bounds(0, 0, main.width, main.height)))
+        val painter = LookPainter(art, withBars = true)
         painter.seconds = seconds
         val picture = Picture()
         val canvas = Canvas(picture.beginRecording(SIDE, SIDE))
@@ -107,24 +108,6 @@ class GameArtTest {
         picture.endRecording()
         return Bitmap.createBitmap(picture, SIDE, SIDE, Bitmap.Config.ARGB_8888)
     }
-
-    /** How bright each of 8 by 8 squares is, from 0 to z. Red counts the most, so mixed up colors show too. */
-    private fun squares(picture: Bitmap): String {
-        val square = SIDE / 8
-        val pixels = IntArray(SIDE * SIDE)
-        picture.getPixels(pixels, 0, SIDE, 0, 0, SIDE, SIDE)
-        val sums = DoubleArray(64)
-        for ((i, pixel) in pixels.withIndex()) {
-            val light = 0.5 * Color.red(pixel) + 0.3 * Color.green(pixel) + 0.2 * Color.blue(pixel)
-            sums[i / SIDE / square * 8 + i % SIDE / square] += light / 255 / (square * square)
-        }
-        return sums.joinToString("") { (it * 35).roundToInt().toString(36) }
-    }
-
-    private fun fits(
-        found: String,
-        known: String,
-    ) = found.length == known.length && found.indices.all { abs(found[it].digitToInt(36) - known[it].digitToInt(36)) <= 1 }
 
     @Test
     fun everyWayOfDrawingLooksRight() =
