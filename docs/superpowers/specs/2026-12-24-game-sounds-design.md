@@ -10,7 +10,7 @@ Everything about sounds comes from the game's own files on Blizzard's download s
 
 1. **Links.** A GitHub job reads the current Hearthstone version from Blizzard's server. Like the game does, it goes from a card to the card's definition, from there to a small file for each moment the card makes a sound, and from there to the clips.
 2. **Places.** The same job notes where each clip sits: which file, which bytes, and how they are packed. It saves places, not sounds.
-3. **Card list.** The links become the rows on a card's page, with a name such as "Attack" or "Play against Anduin". The places go in the same list.
+3. **Card list.** The links become the rows on a card's page, with a name such as "Attack" or "Play against Anduin". The places go in the same list. Both are stored as text that the app only sorts out when someone opens a card, because reading it all at the start takes noticeably longer.
 4. **App.** To play a sound, the app asks the server for just those bytes, usually about 30 KB. It unwraps them, adds the Vorbis header that the game leaves out, and decodes the sound with Android's own decoder. The rest (waveform, playing, sharing) works as before.
 5. **Fresh list.** The "Card list" job runs twice a day. When something changed, it publishes the new list on the `card-list` branch. The app looks there each time it opens, and downloads the list only if it is new.
 
@@ -45,9 +45,9 @@ The list tells the app which servers to ask, which files are there, and where ea
 | | From Firestone's links | From the game's own |
 |---|---|---|
 | Cards with sounds, of 7,306 | 5,793 | 5,833 |
-| Rows | 46,566 | 55,226 |
-| Sounds in the list | 30,069, of which only Firestone had 749 | 31,587 |
-| The list, compressed | 1.1 MB | 0.95 MB |
+| Rows | 46,566 | 55,260 |
+| Sounds in the list | 30,069, of which only Firestone had 749 | 31,590 |
+| The list, compressed | 1.1 MB | 1.2 MB |
 
 - 41 cards have sounds now that had none, such as Jaina's first hero. One lost its own: Uldir Quarantine had four small effects that only their names gave away, in files that nothing else needs.
 - About 1,470 cards have no sounds in the list, mostly spells. What the game does play for them comes from inside an animation, which the job doesn't read.
