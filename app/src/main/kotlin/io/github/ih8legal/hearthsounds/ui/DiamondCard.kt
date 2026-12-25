@@ -1,0 +1,112 @@
+package io.github.ih8legal.hearthsounds.ui
+
+import android.view.Surface
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.compose.foundation.AndroidEmbeddedExternalSurface
+import androidx.compose.foundation.SurfaceCoroutineScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
+import io.github.ih8legal.hearthsounds.models.DiamondScene
+import io.github.ih8legal.hearthsounds.models.DiamondStage
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
+
+/** As good as nothing. Android doesn't get something ready that it doesn't have to show at all. */
+private const val HARDLY = 0.01f
+
+/**
+ * A diamond card that moves. It can't be seen before it is drawn for the first time.
+ *
+ * @param modifier has to give it the proportions of a card's picture
+ */
+@Composable
+fun DiamondCard(
+    card: MovingScene,
+    name: String,
+    modifier: Modifier,
+) = key(card) {
+    var isDrawn by remember { mutableStateOf(false) }
+    val alpha by animateFloatAsState(if (isDrawn) 1f else HARDLY)
+    val picture =
+        Modifier.testTag("moving art").semantics {
+            contentDescription = name
+            role = Role.Image
+        }
+    AndroidEmbeddedExternalSurface(
+        modifier.then(if (isDrawn) picture else Modifier).graphicsLayer { this.alpha = alpha },
+        isOpaque = false,
+    ) {
+        onSurface { surface, width, height ->
+            try {
+                play(card.scene, surface, IntSize(width, height)) {
+                    isDrawn = true
+                    card.isDrawn.complete(true)
+                }
+            } catch (_: IllegalStateException) {
+                currentCoroutineContext().ensureActive() // Without its part of the screen it is no wonder.
+                card.isDrawn.complete(false)
+            }
+        }
+    }
+}
+
+/** Draws the scene until it isn't on the screen any longer. */
+private suspend fun SurfaceCoroutineScope.play(
+    scene: DiamondScene,
+    surface: Surface,
+    start: IntSize,
+    onDrawn: () -> Unit,
+) {
+    var size by mutableStateOf(start)
+    surface.onChanged { width, height -> size = IntSize(width, height) }
+    // Everything that has to do with OpenGL happens on a thread of its own.
+    Executors.newSingleThreadExecutor { Thread(it, "diamond card") }.asCoroutineDispatcher().use { thread ->
+        var stage: DiamondStage? = null
+        try {
+            withContext(thread) { stage = DiamondStage(surface, scene) }
+            val phone = currentCoroutineContext()[MotionDurationScale]
+            // It stands still while the phone's animations are switched off.
+            val stands = snapshotFlow { phone?.scaleFactor == 0f }
+            combine(stands, snapshotFlow { size }) { still, now -> still to now }.collectLatest { (still, now) ->
+                while (checkNotNull(stage).draw(thread, scene, now)) {
+                    onDrawn()
+                    if (still) break
+                    withInfiniteAnimationFrameNanos(scene.clock::goTo)
+                }
+            }
+        } finally {
+            withContext(NonCancellable + thread) { stage?.close() }
+        }
+    }
+}
+
+private suspend fun DiamondStage.draw(
+    thread: CoroutineDispatcher,
+    scene: DiamondScene,
+    size: IntSize,
+): Boolean {
+    val (moment, seconds) = scene.clock.moment to scene.clock.seconds
+    return withContext(thread) { draw(size.width, size.height, moment, seconds) }
+}

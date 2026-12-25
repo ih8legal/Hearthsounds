@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -105,6 +106,20 @@ class DetailsTest : ScreenTest(details = true) {
         compose.onNodeWithTag("picture").performClick()
         button("Close")
         shot("37-card-full-screen")
+    }
+
+    @Test
+    fun aDiamondCard() {
+        openCard("Ranger General Sylvanas")
+        choose("Diamond card")
+        shot("42-diamond-card")
+        compose.onNodeWithTag("picture").performClick()
+        button("Close")
+        compose.waitUntilAtLeastOneExists(hasTestTag("moving art"), WAIT_MS)
+        shot("43-diamond-card-full-screen")
+        button("Close").performClick()
+        text("Diamond card").assertIsSelected()
+        choose("Card", moves = false)
     }
 
     @Test

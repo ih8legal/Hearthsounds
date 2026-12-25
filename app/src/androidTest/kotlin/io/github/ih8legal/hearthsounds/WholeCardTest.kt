@@ -246,13 +246,13 @@ class WholeCardTest {
         val list = json.decodeFromString<FrameList>(bundled("art/frames.json"))
         for (card in index.cards) {
             val face = card.face(list.look(card.id))
-            for (golden in listOf(false, true)) {
-                if (golden && !card.hasGoldenFrame) continue
-                for (layer in list.layers(face, golden)) {
+            for (version in listOf(ArtVersion.NORMAL, ArtVersion.GOLDEN, ArtVersion.DIAMOND)) {
+                if (version == ArtVersion.GOLDEN && !card.hasGoldenFrame || version == ArtVersion.DIAMOND && version !in ArtVersion.of(card)) continue
+                for (layer in list.layers(face, version)) {
                     layer.textures.forEach(list::texture)
                     if (layer.mesh >= 0) list.mesh(layer.mesh)
                 }
-                val texts = list.frame(face.kind, golden).texts
+                val texts = list.frame(face.kind, version).texts
                 val missing = (face.texts.keys - texts.keys).filter { it != "name" || face.kind != "SKIN" }
                 assertEquals("${card.id} has texts without a place", emptyList<String>(), missing)
             }
