@@ -39,7 +39,7 @@ def some_parts(files, starts=(), inner=(), game=None):
     parts = Parts.__new__(Parts)
     parts.game, parts._reader = game, None
     parts._files, parts._starts, parts._inner = dict(files), dict(starts), dict(inner)
-    parts._needs, parts._names, parts._where = {}, [], {}
+    parts._needs, parts._names, parts.where = {}, [], {}
     return parts
 
 
@@ -162,7 +162,7 @@ class Trees(unittest.TestCase):
             "others": Things(others),
         }
         parts = some_parts(files, inner={"others": "others"})
-        parts._where = {"a" * 32: "inner"}
+        parts.where = {"a" * 32: "inner"}
         parts._reader = type("Reader", (), {"names": files})
         self.gatherer = g.Gatherer(parts)
 

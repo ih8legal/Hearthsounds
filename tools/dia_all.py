@@ -13,5 +13,5 @@ def every(D):
     at = "/tmp/cache/diamonds.json"
     if os.path.exists(at): return json.load(open(at))
     collectible = read_tables(D.reader.one("dbf.unity3d")).collectible; cards = {n: c for c, n in D.parts.cards.items() if c in collectible}; found = {}
-    for _, defs in D.reader.many("Card definitions", set(cards), D.parts._where, diamond_in): found |= {cards[n]: {**d, "guid": number(d["m_DiamondModel"])} for n, d in defs.items()}
+    for _, defs in D.reader.many("Card definitions", set(cards), D.parts.where, diamond_in): found |= {cards[n]: {**d, "guid": number(d["m_DiamondModel"])} for n, d in defs.items()}
     json.dump(found, open(at, "w")); return found
