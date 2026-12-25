@@ -1,25 +1,33 @@
-"""Scratch: whole cards from the list alone."""
-import gzip, json, os, pathlib, subprocess, sys, time, traceback
-import numpy as np
-from PIL import Image
-from dia import shot
-from like import Like
-from model_like import Show
-if not os.path.exists("/tmp/cache/game-frames-d.json"): subprocess.run([sys.executable, "tools/game_frames.py", "--out", "/tmp/cache/game-frames-d.json"], check=True)
-t = time.time(); subprocess.run([sys.executable, "tools/diamond_models.py", "--out", "/tmp/cache/diamonds-list.json"], check=False); print("TOOK", round(time.time() - t))
-raw = pathlib.Path("/tmp/cache/diamonds-list.json").read_text(); print("SIZE", len(raw), len(gzip.compress(raw.encode())))
-L = Like(path="/tmp/cache/game-frames-d.json"); S = Show("/tmp/cache/diamonds-list.json", L.gl); by = {c["id"]: c for c in L.hsj.values()}; ims = []; weights = []; seen = set()
-for card, n in sorted(S.d["cards"].items()):
-    if n in seen: continue
-    seen.add(n); m = S.d["models"][n]; before = S.loaded
+"""Scratch: animations that move the thing they are on."""
+import json, traceback
+from dia import Dia
+from dia_all import every
+import diamond_models as d
+from model_motion import Animation, Clip, crc, PLACE, TURN, SIZE, DEGREES, TRANSFORM
+D = Dia(); found = every(D); r3 = lambda x: x and [round(float(v), 3) for v in x]
+for card in sorted(found):
+    if card.startswith("HERO"): continue
     try:
-        for at in (1., max(m.get("idle", [0, 0])[1] + 1.4, m["length"] * .74)):
-            a = L.about(by[card], L.white); a["has"].add("model"); a["model"] = S.draw(m, at, at); a["backdrop"] = (*m["backdrop"], 1.)
-            for k in ("plane", "wall"):
-                if k in m: a[k] = L.own(S.points(m[k]))
-            L.frame(a, "diamond"); L.texts(a, "diamond"); im = Image.new("RGBA", L.size, (246, 230, 196, 255)); im.alpha_composite(Image.fromarray(L.shot())); ims.append((card, im.convert("RGB")))
-        weights.append((round((S.loaded - before) / 1e6, 2), card))
-    except Exception: print("FAILED", card); traceback.print_exc(limit=4); ims += [(card, Image.new("RGB", L.size))] * (2 - len(ims) % 2 if len(ims) % 2 else 2)
-print("LOADED MB", sorted(weights)[::6], sorted(weights)[-4:], sum(w for w, _ in weights))
-for k in range(0, len(ims), 32):
-    r = ims[k:k + 32]; print("SHEET", k // 32, [c for c, _ in r][::2]); r = [i.resize((196, 270), Image.LANCZOS) for _, i in r] + [Image.new("RGB", (196, 270))] * 32; shot(f"list{k // 32}", Image.fromarray(np.vstack([np.hstack([np.asarray(i) for i in r[j:j + 8]]) for j in (0, 8, 16, 24)])), 80)
+        thing = D.parts.numbered(found[card]["guid"], "GameObject"); s = d.Scene(D.parts, thing)
+        for i, free in s.free.items():
+            if 0 in free.paths(): n = s.nodes[i]; print("FREE", card, n.name, "at", [r3(x) for x in n.at], "0:", [r3(free.at(0, TRANSFORM, k, free.begins)) for k in (PLACE, TURN, SIZE, DEGREES)], "mid:", [r3(free.at(0, TRANSFORM, k, (free.begins + free.ends) / 2)) for k in (PLACE, TURN, SIZE, DEGREES)], "root motion", free.ends)
+            else: print("FREE BELOW", card, s.nodes[i].name, len(free.paths()), free.ends)
+        for n in s.nodes:
+            if not n.director: continue
+            a = D.parts.follow(s.file, n.director["m_PlayableAsset"])
+            if not a: continue
+            bound = {D.parts.follow(s.file, b["key"]): s._by_place.get(b["value"]["m_PathID"]) for b in n.director["m_SceneBindings"]}
+            def read(ref):
+                x = D.parts.follow(a[0], ref); t = D.parts.tree(x) if x else None
+                if not t or t.get("m_Muted"): return
+                sc = D.parts.tree(D.parts.follow(x[0], t["m_Script"]))["m_ClassName"]; k = bound.get(x)
+                if sc == "AnimationTrack" and k is not None:
+                    q = s.nodes[k]; own = t.get("m_InfiniteClip") or t.get("m_AnimClip"); own = D.parts.follow(x[0], own) if own else None
+                    print("TRACK", card, t["m_Name"], "->", q.name, "at", [r3(v) for v in q.at], {k2: (v if not isinstance(v, dict) else r3(v.values()) if set(v) <= set("xyzw") else "...") for k2, v in t.items() if "ffset" in k2 or k2 in ("m_Position", "m_EulerAngles", "m_ApplyAvatarMask")}, "own", bool(own))
+                    for c in t.get("m_Clips", []):
+                        p = D.parts.follow(x[0], c["m_Asset"]); f = D.parts.tree(p); an = D.parts.follow(p[0], f["m_Clip"]) if f.get("m_Clip") else None
+                        if not an: continue
+                        an = Animation(D.parts.tree(an)); print("   CLIP", round(c["m_Start"], 2), round(c["m_Duration"], 2), "in", c["m_ClipIn"], "speed", c["m_TimeScale"], "ex", c["m_PreExtrapolationMode"], c["m_PostExtrapolationMode"], "pos", r3(f["m_Position"].values()), r3(f["m_EulerAngles"].values()), "remove", f["m_RemoveStartOffset"], "paths", len(an.paths()), "ROOT" if 0 in an.paths() else "", *([[r3(an.at(0, TRANSFORM, k, z)) for k in (PLACE, TURN, SIZE, DEGREES)] for z in (0, an.ends / 2)] if 0 in an.paths() else []))
+                for c in t.get("m_Children", []): read(c)
+            for ref in D.parts.tree(a)["m_Tracks"]: read(ref)
+    except Exception: print("FAILED", card); traceback.print_exc(limit=3)
