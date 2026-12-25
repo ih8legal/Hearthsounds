@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -68,8 +67,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -85,9 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 import io.github.ih8legal.hearthsounds.R
-import io.github.ih8legal.hearthsounds.art.artRequest
 import io.github.ih8legal.hearthsounds.data.ALL_CARDS
 import io.github.ih8legal.hearthsounds.data.ALL_CLASSES
 import io.github.ih8legal.hearthsounds.data.Card
@@ -105,6 +100,7 @@ private val SHORT = 480.dp
 @Composable
 fun LibraryScreen(
     model: LibraryViewModel,
+    details: Boolean,
     onCard: (Card) -> Unit,
     onAbout: () -> Unit,
 ) {
@@ -164,6 +160,7 @@ fun LibraryScreen(
                     found,
                     pages[it],
                     grid,
+                    details,
                     onCard,
                     onAllClasses = { turnTo(0) },
                     onAllCards = {
@@ -345,7 +342,7 @@ private fun Chips(
             leadingIcon = { Icon(painterResource(R.drawable.ic_sort), stringResource(R.string.sort), Modifier.size(18.dp)) },
         )
         VerticalDivider(Modifier.height(24.dp))
-        Chip(stringResource(R.string.filter_mana), filters.costs.sorted().map(::costLabel), onFilter)
+        Chip(stringResource(R.string.mana), filters.costs.sorted().map(::costLabel), onFilter)
         Chip(stringResource(R.string.filter_type), filters.types.map { Names.of(Names.types, it) }, onFilter)
         Chip(stringResource(R.string.filter_rarity), filters.rarities.map { Names.of(Names.rarities, it) }, onFilter)
     }
@@ -372,6 +369,7 @@ private fun Cards(
     results: Results,
     page: String,
     grid: Boolean,
+    details: Boolean,
     onCard: (Card) -> Unit,
     onAllClasses: () -> Unit,
     onAllCards: () -> Unit,
@@ -404,7 +402,8 @@ private fun Cards(
             ) { card ->
                 val art = index.artUrl(card.id)
                 val stat = results.choice.sort.stat ?: Stat.MANA
-                if (grid) CardTile(card, art, stat) { onCard(card) } else CardRow(card, art, stat) { onCard(card) }
+                val open = { onCard(card) }
+                if (grid) CardTile(card, art, stat, details, open) else CardRow(card, art, stat, details, open)
             }
         }
         item(key = "notice", span = wide, contentType = "notice") { Notice(Modifier.padding(top = 24.dp)) }
@@ -438,111 +437,6 @@ private fun NoCards(
             Button(onClick = onAllCards) { Text(stringResource(R.string.search_all)) }
         }
         Notice(Modifier.padding(top = 32.dp, bottom = 16.dp))
-    }
-}
-
-@Composable
-private fun CardTile(
-    card: Card,
-    art: String,
-    stat: Stat,
-    onClick: () -> Unit,
-) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = extraColors.card) {
-        Column {
-            Art(art, Modifier.fillMaxWidth().aspectRatio(1f))
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 12.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CardName(card.name, Modifier.weight(1f), lines = 2)
-                StatBadge(card, stat)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CardRow(
-    card: Card,
-    art: String,
-    stat: Stat,
-    onClick: () -> Unit,
-) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = extraColors.card) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 6.dp, end = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Art(art, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)), thumbnail = true)
-            CardName(card.name, Modifier.weight(1f), lines = 1)
-            StatBadge(card, stat)
-        }
-    }
-}
-
-@Composable
-private fun CardName(
-    name: String,
-    modifier: Modifier,
-    lines: Int,
-) {
-    Text(
-        name,
-        modifier,
-        fontSize = 16.sp,
-        lineHeight = 20.sp,
-        fontWeight = FontWeight.Medium,
-        maxLines = lines,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
-/** The art is decoration here: the card's name is always next to it. */
-@Composable
-fun Art(
-    url: String,
-    modifier: Modifier,
-    thumbnail: Boolean = false,
-) {
-    AsyncImage(
-        model = artRequest(LocalContext.current, url, thumbnail),
-        contentDescription = null,
-        modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
-        contentScale = ContentScale.Crop,
-    )
-}
-
-/** The number that the cards are sorted by. */
-@Composable
-private fun StatBadge(
-    card: Card,
-    stat: Stat,
-) {
-    val number = stat.of(card) ?: return
-    val (text, color, onColor) =
-        when (stat) {
-            Stat.MANA -> Triple(R.string.costs_mana, extraColors.mana, extraColors.onMana)
-            Stat.ATTACK -> Triple(R.string.attack, extraColors.gold, extraColors.onGold)
-            Stat.HEALTH -> Triple(R.string.health, extraColors.health, extraColors.onHealth)
-        }
-    val description = stringResource(text, number)
-    Box(
-        Modifier
-            .size(30.dp)
-            .background(color, CircleShape)
-            .clearAndSetSemantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            number.toString(),
-            color = onColor,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
     }
 }
 

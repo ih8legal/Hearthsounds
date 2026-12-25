@@ -1,10 +1,15 @@
 package io.github.ih8legal.hearthsounds.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -19,18 +24,28 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
@@ -42,6 +57,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
@@ -50,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.ih8legal.hearthsounds.App
 import io.github.ih8legal.hearthsounds.R
+import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.art.artRequest
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
@@ -60,14 +77,24 @@ import io.github.ih8legal.hearthsounds.share.SharedSound
 private const val FEW_SOUNDS = 6
 private val widest = 640.dp
 
+/** The art is cropped to a little wider than it is high. Signature art is a tall picture, so it gets more height. */
+private const val WIDE = 1.08f
+private const val TALL = 0.8f
+
+/** Faces are mostly in the upper half of the art. */
+private val upperHalf = BiasAlignment(0f, -0.4f)
+
 @Composable
 fun CardScreen(
     index: CardIndex,
     card: Card,
-    onArt: () -> Unit,
+    details: Boolean,
+    onArt: (ArtVersion) -> Unit,
     onBack: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as App
+    val versions = if (details) card.shownVersions() else listOf(ArtVersion.NORMAL)
+    var version by rememberSaveable(card.id) { mutableStateOf(ArtVersion.NORMAL) }
     var sharing by remember { mutableStateOf<SharedSound?>(null) }
     DisposableEffect(card.id) { onDispose { app.player.stop() } }
 
@@ -76,12 +103,17 @@ fun CardScreen(
         contentAlignment = Alignment.TopCenter,
     ) {
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val scroll = rememberLazyListState()
         LazyColumn(
             Modifier.widthIn(max = widest).fillMaxSize(),
+            state = scroll,
             contentPadding = PaddingValues(bottom = bottom + 24.dp),
         ) {
-            item(contentType = "art") { CardArt(index.artUrl(card.id), onArt) }
-            item(contentType = "title") { Title(card) }
+            item(contentType = "art") { CardArt(index, card, version, onClick = { onArt(version) }) }
+            if (versions.size > 1) {
+                item(contentType = "versions") { Versions(versions, version, onChoose = { version = it }) }
+            }
+            item(contentType = "title") { Title(card, details) }
             if (card.sounds.isEmpty()) {
                 item(contentType = "heading") { Heading(stringResource(R.string.sounds)) }
                 item(contentType = "note") {
@@ -115,9 +147,10 @@ fun CardScreen(
                 }
             }
             item(contentType = "heading") { Heading(stringResource(R.string.about_this_card)) }
-            item(contentType = "facts") { Facts(index, card) }
+            item(contentType = "facts") { Facts(index, card, details) }
             item(contentType = "notice") { Notice(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp)) }
         }
+        ClockShade(scroll)
         RoundButton(
             R.drawable.ic_back,
             stringResource(R.string.back),
@@ -132,6 +165,23 @@ fun CardScreen(
     sharing?.let { ShareSheet(it, onDismiss = { sharing = null }) }
 }
 
+/** Keeps the clock and battery readable, over light art and over the text when the art is out of view. */
+@Composable
+private fun ClockShade(scroll: LazyListState) {
+    val artIsGone by remember(scroll) { derivedStateOf { scroll.firstVisibleItemIndex > 0 } }
+    if (artIsGone) {
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(extraColors.bar))
+    } else {
+        Box(
+            Modifier
+                .widthIn(max = widest)
+                .fillMaxWidth()
+                .height(80.dp)
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))),
+        )
+    }
+}
+
 private fun rowShape(
     first: Boolean,
     last: Boolean,
@@ -143,35 +193,71 @@ private fun rowShape(
 
 @Composable
 private fun CardArt(
-    url: String,
+    index: CardIndex,
+    card: Card,
+    version: ArtVersion,
     onClick: () -> Unit,
 ) {
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))) {
+    val moving = movingArt(card, version, index)
+    val proportions by animateFloatAsState(if (version == ArtVersion.SIGNATURE && moving?.loading == false) TALL else WIDE)
+    Box(
+        Modifier
+            .testTag("art")
+            .fillMaxWidth()
+            .aspectRatio(proportions)
+            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClickLabel = stringResource(R.string.view_art), onClick = onClick),
+    ) {
+        // The normal art stays until the other version is there.
         AsyncImage(
-            model = artRequest(LocalContext.current, url),
+            model = artRequest(LocalContext.current, index.artUrl(card.id)),
             contentDescription = null,
-            modifier =
-                Modifier
-                    .testTag("art")
-                    .fillMaxWidth()
-                    .aspectRatio(1.08f)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable(onClickLabel = stringResource(R.string.view_art), onClick = onClick),
+            modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(0f, -0.4f),
+            alignment = upperHalf,
         )
-        // Keeps the clock and battery readable over light art.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(80.dp)
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))),
-        )
+        Crossfade(moving?.painter) { painter ->
+            if (painter != null) {
+                Image(
+                    painter,
+                    contentDescription = null,
+                    modifier = Modifier.testTag("moving art").fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    alignment = upperHalf,
+                )
+            }
+        }
+        if (moving != null) MovingArtStatus(moving, Modifier.align(Alignment.Center))
+    }
+}
+
+/** Switches between the versions of the art. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Versions(
+    versions: List<ArtVersion>,
+    chosen: ArtVersion,
+    onChoose: (ArtVersion) -> Unit,
+) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
+        versions.forEachIndexed { i, version ->
+            SegmentedButton(
+                selected = version == chosen,
+                onClick = { onChoose(version) },
+                shape = SegmentedButtonDefaults.itemShape(i, versions.size),
+            ) {
+                Text(stringResource(version.label), maxLines = 1)
+            }
+        }
     }
 }
 
 @Composable
-private fun Title(card: Card) {
+private fun Title(
+    card: Card,
+    details: Boolean,
+) {
     Column(
         Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -182,6 +268,12 @@ private fun Title(card: Card) {
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Medium,
         )
+        if (details) {
+            Numbers(listOfNotNull(card.mana(), card.strength(), card.endurance()))
+            if (card.text != null) {
+                Text(cardText(card.text), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
         if (!card.flavor.isNullOrBlank()) {
             Text(
                 card.flavor,
@@ -189,6 +281,30 @@ private fun Title(card: Card) {
                 fontStyle = FontStyle.Italic,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Numbers(numbers: List<Pair<NumberKind, Int>>) {
+    if (numbers.isEmpty()) return
+    FlowRow(
+        Modifier.padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (number in numbers) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                NumberBadge(number, size = 36.dp)
+                // The badge already says what it is to a screen reader.
+                Text(
+                    stringResource(number.first.label),
+                    Modifier.clearAndSetSemantics {},
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -208,12 +324,18 @@ private fun Heading(text: String) {
 private fun Facts(
     index: CardIndex,
     card: Card,
+    details: Boolean,
 ) {
     val type = Names.of(Names.types, card.type)
+    val kinds = card.kinds.joinToString { Names.of(Names.kinds, it) }
     val facts =
         listOf(
             R.string.card_class to card.classes.joinToString { Names.of(Names.classes, it) },
-            R.string.card_type to if (card.cost == null) type else stringResource(R.string.type_and_mana, type, card.cost),
+            // With all the details, the mana is already below the card's name.
+            R.string.card_type to
+                if (card.cost == null || details) type else stringResource(R.string.type_and_mana, type, card.cost),
+            (if (card.type == "SPELL") R.string.card_school else R.string.card_minion_type) to kinds.takeIf { details },
+            R.string.card_runes to card.runes.takeIf { details },
             R.string.card_rarity to card.rarity.takeIf(String::isNotBlank)?.let { Names.of(Names.rarities, it) },
             R.string.card_set to index.set(card.set)?.name,
             R.string.card_artist to card.artist,
@@ -224,7 +346,7 @@ private fun Facts(
             Row(Modifier.heightIn(min = 38.dp).semantics(mergeDescendants = true) {}) {
                 Text(
                     stringResource(name),
-                    Modifier.widthIn(min = 92.dp),
+                    Modifier.widthIn(min = if (details) 112.dp else 92.dp),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

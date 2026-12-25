@@ -82,6 +82,10 @@ class LibraryViewModel(
     private val gridState = MutableStateFlow(settings.getBoolean(KEY_GRID, true))
     val grid: StateFlow<Boolean> = gridState.asStateFlow()
 
+    /** If cards come with everything there is to know about them, or null if the person wasn't asked yet. */
+    private val detailsState = MutableStateFlow(if (settings.contains(KEY_DETAILS)) settings.getBoolean(KEY_DETAILS, false) else null)
+    val details: StateFlow<Boolean?> = detailsState.asStateFlow()
+
     val results: StateFlow<Results?> =
         combine(indexState, choiceState.filterNotNull()) { index, choice -> index to choice }
             .mapLatest { (state, choice) ->
@@ -156,9 +160,15 @@ class LibraryViewModel(
         gridState.value = grid
     }
 
+    fun showDetails(details: Boolean) {
+        settings.edit { putBoolean(KEY_DETAILS, details) }
+        detailsState.value = details
+    }
+
     private companion object {
         const val KEY_SET = "set"
         const val KEY_GRID = "grid"
+        const val KEY_DETAILS = "details"
         const val KEY_SORT = "sort"
         const val KEY_PAGE = "page"
         const val KEY_QUERY = "query"

@@ -15,9 +15,27 @@
     <string name="about">About</string>
     <string name="back">Back</string>
     <string name="close">Close</string>
+    <string name="couldnt_load">Couldn\'t load. Tap to try again.</string>
+
+    <string name="mana">Mana</string>
+    <string name="attack">Attack</string>
+    <string name="health">Health</string>
+    <string name="durability">Durability</string>
+    <string name="armor">Armor</string>
     <string name="costs_mana">Costs %1$d mana</string>
-    <string name="attack">%1$d attack</string>
-    <string name="health">%1$d health</string>
+    <string name="has_attack">%1$d attack</string>
+    <string name="has_health">%1$d health</string>
+    <string name="has_durability">%1$d durability</string>
+    <string name="has_armor">%1$d armor</string>
+
+    <string name="what_to_show">What do you want to see?</string>
+    <string name="art_only">Art only</string>
+    <string name="art_only_help">The card\'s picture and sounds, with a few facts.</string>
+    <string name="all_details">All the details</string>
+    <string name="all_details_help">Also what the card does, its mana, attack and health, and its golden and signature art.</string>
+    <string name="all_details_help_still">Also what the card does, and its mana, attack and health.</string>
+    <string name="change_later">You can change this later under About.</string>
+    <string name="shown_with_cards">Shown with each card</string>
 
     <string name="all_classes">All</string>
     <plurals name="cards">
@@ -47,7 +65,6 @@
 
     <string name="filters">Filters</string>
     <string name="clear_all">Clear all</string>
-    <string name="filter_mana">Mana</string>
     <string name="filter_mana_cost">Mana cost</string>
     <string name="filter_type">Type</string>
     <string name="filter_rarity">Rarity</string>
@@ -62,9 +79,15 @@
     <string name="load_failed_help">Install the app again. If that doesn\'t help, this build was made without its card list.</string>
 
     <string name="view_art">View art full screen</string>
+    <string name="normal">Normal</string>
+    <string name="golden">Golden</string>
+    <string name="signature">Signature</string>
     <string name="about_this_card">About this card</string>
     <string name="card_class">Class</string>
     <string name="card_type">Type</string>
+    <string name="card_minion_type">Minion type</string>
+    <string name="card_school">School</string>
+    <string name="card_runes">Runes</string>
     <string name="card_rarity">Rarity</string>
     <string name="card_set">Set</string>
     <string name="card_artist">Artist</string>
@@ -74,7 +97,6 @@
     <string name="play_sound">Play %1$s</string>
     <string name="pause_sound">Pause %1$s</string>
     <string name="share_sound">Share %1$s</string>
-    <string name="sound_failed">Couldn\'t load. Tap to try again.</string>
 
     <string name="share_card">Share %1$s</string>
     <string name="share_info">%1$s, %2$s seconds</string>
@@ -91,6 +113,6 @@
     <string name="about_unofficial">A free, unofficial fan app. It isn\'t affiliated with, sponsored by or endorsed by Blizzard Entertainment®.</string>
     <string name="about_content">All card art, sounds, names and texts from Hearthstone® are © Blizzard Entertainment, Inc.</string>
     <string name="about_trademarks">Hearthstone and Blizzard Entertainment are trademarks or registered trademarks of Blizzard Entertainment, Inc. in the U.S. and/or other countries.</string>
-    <string name="about_sources">Card details and art come from HearthstoneJSON. Sounds come from the game\'s own files on Blizzard\'s server.</string>
+    <string name="about_sources">Card details and normal art come from HearthstoneJSON. Sounds, golden and signature art come from the game\'s own files on Blizzard\'s server.</string>
     <string name="about_version">Version %1$s, cards from %2$s</string>
 </resources>
