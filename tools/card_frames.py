@@ -150,16 +150,16 @@ def _refers(reference, node):
     return bool(reference) and not reference["m_FileID"] and reference["m_PathID"] in node["ids"]
 
 
-def walk(node, conditions, at=NOWHERE, only=(), drawn=False):
+def walk(node, conditions, at=NOWHERE, only=()):
     """(thing, matrix, conditions, is it drawn) for everything that a card can have."""
     own = [conditions[i] for i in node["ids"] if i in conditions]
     if not node["active"] and not own:
         return
     only = (*only, *(name for name in dict.fromkeys(own) if name not in only))
-    drawn = drawn or bool(own)  # What not every card has can be switched off at first.
-    yield node, at, only, drawn or node["drawn"]
+    # What not every card has can be switched off at first. That doesn't go for what is below it.
+    yield node, at, only, node["drawn"] or bool(own)
     for below in node["below"]:
-        yield from walk(below, conditions, times(at, below["at"]), only, drawn)
+        yield from walk(below, conditions, times(at, below["at"]), only)
 
 
 def frame(tree, actor, materials, classes, marks):
