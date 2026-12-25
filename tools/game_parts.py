@@ -181,25 +181,25 @@ class Lists:
         return row
 
     def model(self, thing, fields):
-        """The number of a mesh of a diamond card's model. `fields` says what the app needs to know of its points: a
-        name for each of Unity's numbers for that. They are in the row as [start, size of a number, bytes until the
-        same thing of the next point], and "points" is [piece, start, size, how many]."""
+        """The number of a mesh of a diamond card's model. `fields` has what the app needs to know of its points, with
+        Unity's number for each. They are in the row as [start, size of a number, bytes until the same thing of the next
+        point], and "points" is [piece, start, size, how many]."""
 
-        def make(key):
+        def make(_):
             tree = self._parts.tree(thing)
             layout, data = self.layout(tree), tree["m_VertexData"]
             size = max(c.start - c.start % c.each + c.each * data["m_VertexCount"] for c in layout.values())
-            if any(layout[c].kind > 2 for c in key[2:] if c in layout):
+            if any(layout[c].kind > 2 for c in fields.values() if c in layout):
                 raise ValueError(f"the mesh {tree['m_Name']} is stored in an unknown way")
             place = self._listing.piece(thing[0], self._points_at(thing, tree), size)
             row = {"points": [*place, size, data["m_VertexCount"]]} | self._triangles(thing, tree)
-            for channel, field in fields.items():
+            for field, channel in fields.items():
                 if channel in layout:
                     start, kind, each = layout[channel]
                     row[field] = [start, NUMBERS[kind], each]
             return row
 
-        return self._numbered((*thing, *sorted(fields)), self.meshes, make)
+        return self._numbered((*thing, *sorted(fields.items())), self.meshes, make)
 
     @staticmethod
     def layout(tree):

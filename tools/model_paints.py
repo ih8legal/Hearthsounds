@@ -112,6 +112,10 @@ def times(color, strength):
     return [c * strength for c in color]
 
 
+def is_known(shader):
+    return shader in SHADERS or shader in GOLDEN or shader == CUTS
+
+
 def paint(material, now):
     """A material's paint at one moment, or None if it can't be seen at all."""
     stuff = Stuff(material, now)

@@ -73,7 +73,7 @@ from model_motion import (
     moments,
     read_recording,
 )
-from model_paints import paint
+from model_paints import is_known, paint
 from unity_file import UnityFile
 
 MODEL = "m_DiamondModel"
@@ -88,7 +88,7 @@ VIEW = [-0.005, 0.11, 2.575]
 QUEUES = {"Background": 1000, "Geometry": 2000, "AlphaTest": 2450, "Transparent": 3000, "Overlay": 4000}
 OPAQUE = [1, 0, 1, 0]
 FRONT_ONLY = 2
-POINTS = {0: "at", 4: "uv"}  # what the app needs to know of every mesh, by Unity's number for it
+POINTS = {"at": 0, "uv": 4}  # what the app needs to know of every mesh, with Unity's numbers for that
 COLORS, SECOND = 3, 5
 MIDDLE = 128 / 255  # what the second number is where the first one says which point of the recording it is
 TOLERANCES = {"part": 0.0004, "fade": 0.002, "size": 0.002, "move": 0.0005, "turn": 0.002, "push": 0.002, "by": 0.0002}
@@ -118,6 +118,39 @@ def turned(degrees):
         cy * cx * sz - sy * sx * cz,
         cy * cx * cz + sy * sx * sz,
     ]
+
+
+def unit(turn):
+    length = math.hypot(*turn) or 1
+    return [q / length for q in turn]
+
+
+def conjugate(turn):
+    x, y, z, w = unit(turn)
+    return [-x, -y, -z, w]
+
+
+def multiplied(a, b):
+    """Two turns as quaternions, the second one first."""
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return [
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    ]
+
+
+def rotated(turn, place):
+    return multiplied(multiplied(turn, [*place, 0]), conjugate(turn))[:3]
+
+
+def posed(animation, path, time):
+    """The place, turn and size that an animation gives a thing now. Each is None if it doesn't change it."""
+    degrees = animation.at(path, TRANSFORM, DEGREES, time)
+    turn = animation.at(path, TRANSFORM, TURN, time) or (turned(degrees) if degrees else None)
+    return animation.at(path, TRANSFORM, PLACE, time), turn, animation.at(path, TRANSFORM, SIZE, time)
 
 
 class Node:
@@ -264,12 +297,14 @@ class Scene:
             return NOWHERE
         place, turn, size = node.at
         for animation, now, path in self.playing(i, time):
-            place = animation.at(path, TRANSFORM, PLACE, now) or place
-            size = animation.at(path, TRANSFORM, SIZE, now) or size
-            degrees = animation.at(path, TRANSFORM, DEGREES, now)
-            turn = animation.at(path, TRANSFORM, TURN, now) or (turned(degrees) if degrees else turn)
-        length = math.hypot(*turn) or 1
-        return put_in(self.at(node.above, time), matrix(place, [q / length for q in turn], size))
+            place, turn, size = (x or y for x, y in zip(posed(animation, path, now), (place, turn, size)))
+            if path == crc("") and i in self.timeline.animations:
+                # A timeline has these begin where the thing is without them.
+                first_place, first_turn, _ = posed(animation, path, animation.begins)
+                back = conjugate(first_turn) if first_turn else [0, 0, 0, 1]
+                place = rotated(back, [a - b for a, b in zip(place, first_place)]) if first_place else place
+                turn = multiplied(back, turn) if first_turn else turn
+        return put_in(self.at(node.above, time), matrix(place, unit(turn), size))
 
     def shows(self, i, time):
         while i is not None:
@@ -380,6 +415,8 @@ def moving(made, times):
     changes. If there is only one, nothing does."""
 
     def merged(value, path):
+        if path[-1:] == ("look",):  # Two cards change something in there. That hardly shows.
+            return value
         if isinstance(value, dict):
             return {key: merged(inner, (*path, key)) for key, inner in value.items()}
         if not (isinstance(value, list) and all(isinstance(x, (int, float)) for x in value)):
@@ -446,6 +483,7 @@ class Models:
     def __init__(self, parts, unity):
         self.parts, self.lists, self.materials = parts, Lists(parts, unity), Materials(parts)
         self._bounds = {}
+        self.unknown = set()  # paint programs that aren't in model_paints.py
 
     def model(self, thing, about):
         scene = Scene(self.parts, thing)
@@ -512,16 +550,18 @@ class Models:
         made = [paint(material, now) for now in numbers]
         if made[0] is None:
             return None
+        if not is_known(material["shader"]):
+            self.unknown.add(material["shader"])
         made = self._listed(tidy(moving(made, times)))
         if "color" in made and is_always(made["color"], 0):
             return None
         fields = dict(POINTS)
         if '"second":' in json.dumps(made):
-            fields[SECOND] = "uv2"
+            fields["uv2"] = SECOND
         if made.get("points"):
-            fields[COLORS] = "tint"
+            fields["tint"] = COLORS
         if scene.nodes[i].recording:
-            fields = {self._numbers(scene.nodes[i].mesh): "number"} | fields
+            fields["number"] = self._numbers(scene.nodes[i].mesh)
         out = {"mesh": self.lists.model(scene.nodes[i].mesh, fields), "paint": made}
         if not made.get("cuts"):
             blend = [setting(material, state) for state in material["blend"]]
@@ -607,6 +647,8 @@ def read_models(game):
             listed[card] = numbers[key]
     for why, count in odd.items():
         print(f"Left out {count} {why}", file=sys.stderr)
+    if makes.unknown:
+        print("Only drawn plainly, because these are unknown: " + ", ".join(sorted(makes.unknown)), file=sys.stderr)
     lists = makes.lists
     return {
         "cards": listed,
