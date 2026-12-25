@@ -17,7 +17,6 @@ import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.art.LookPainter
@@ -132,7 +131,10 @@ class WholeCardTest {
             val drawn = NORMAL.map { async { pictures.draw(card(it), index, WIDTH) } }.awaitAll()
             Phone.report("${drawn.size} whole cards in ${(System.nanoTime() - start) / 1_000_000} ms with ${asked.size} downloads")
             sheet(drawn, "40-whole-cards-large")
-            Phone.report(NORMAL.zip(drawn).joinToString { (id, picture) -> "$id ${squares(picture)}" })
+            for ((id, known) in KNOWN) {
+                val found = squares(drawn[NORMAL.indexOf(id)])
+                assertTrue("$id looks like\n$found instead of\n$known", fits(found, known))
+            }
             for ((id, picture) in NORMAL zip drawn) {
                 assertEquals(id, listOf(WIDTH, Math.round(WIDTH / CardBox.RATIO)), listOf(picture.width, picture.height))
                 assertEquals("$id has something in the corner", 0, picture.getPixel(0, 0))
@@ -152,13 +154,12 @@ class WholeCardTest {
                         add(WholeCardFetcher.Factory { broken })
                     }.build()
 
-            suspend fun load(id: String) = loader.execute(ImageRequest.Builder(app).data(WholeCard(card(id), index)).size(WIDTH).build())
-            val image = checkNotNull(load("EX1_562").image)
-            assertTrue("${image.width}", image.width > 100)
-            assertTrue(asked.isNotEmpty())
-            // If there is none either, it says why the card couldn't be drawn.
-            val nothing = load("HERO_01a") as? ErrorResult
-            Phone.report("Without a connection to Blizzard, a hero skin gives ${nothing?.throwable}")
+            for (id in listOf("EX1_562", "HERO_01a")) {
+                val request = ImageRequest.Builder(app).data(WholeCard(card(id), index)).size(WIDTH)
+                val image = checkNotNull(loader.execute(request.build()).image) { "There is no picture of $id" }
+                assertTrue("$id is only ${image.width} wide", image.width > 100)
+            }
+            assertTrue("It didn't try to draw them", asked.isNotEmpty())
             loader.shutdown()
         }
 
@@ -266,6 +267,19 @@ class WholeCardTest {
                 "CATA_190h",
                 "HERO_01a",
                 "END_028",
+            )
+
+        /** How some of them looked when they had been compared with Blizzard's own pictures, see [squares]. */
+        val KNOWN =
+            mapOf(
+                "EX1_562" to "000463007habcce33b9dfic23a8dedb13dfghje13gghhig15ihhiih14heeeeg3",
+                "BE_781" to "000463006hcefee32aefdfa229edbb912dfhigd12fhihhe15hiiiif14hhiihg3",
+                "DEEP_027" to "000210007h9gha715adjffb13acdecb12dgjihd12gggghf15gghhgf14hddedg3",
+                "WORK_007" to "000000006iaba9915cfllkh13gfgeb913gghgfd13eiijhd13ihghhg12cddddc1",
+                "CFM_621" to "000463007hcggde35bhhgfd239dgecd23dgghie13gghhhg15iiiiih14gddddg3",
+                "FIR_907" to "013786716icefc942bcbfkc22dfcgeb33cefgec43dfhgfc13gfffff32aaaaad2",
+                "BE_227" to "011454104jacc8e32aijfb922bfegcc32eeeeed32aaaaaa33acdcaa52f8788d3",
+                "HERO_01a" to "000000000157982018dggdc369gdhmab79egb95a7586497a7777688900000000",
             )
         val GOLDEN = listOf("EX1_562", "CS2_029", "BE_227", "FIR_907", "SC_754", "BE_012", "DEEP_027", "BE_283")
     }
