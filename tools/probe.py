@@ -1,37 +1,23 @@
-"""Scratch: how the art lies on each kind of card, and what each kind has to load."""
-from like import *
-L = Like.__new__(Like); Painter.__init__(L)
-def points(n):
-    m = L.d["meshes"][n]; piece, start, count, each = m["points"]; raw = np.frombuffer(L.piece(piece), np.uint8)[start:start + count * each].reshape(count, each)
-    out = {"at": raw[:, :12].copy().view("<f4").astype(float)}
-    for k in ("uv", "uv2"):
-        if k in m: at, size = m[k]; out[k] = raw[:, at:at + 2 * size].copy().view("<f4" if size == 4 else "<f2").astype(float)
-    p, s, z = m["corners"]; total = max(a + c for a, c in m["pieces"]); out["corners"] = np.frombuffer(L.piece(p), "<u4" if z == 4 else "<u2", total, s); return out, m
+"""Scratch: how much room each kind of card takes."""
+import json, numpy as np
+from app_like import Painter
+L = Painter.__new__(Painter)
+import app_like
+class P(Painter):
+    def __init__(self): self.d = json.load(open("/tmp/cache/game-frames.json")); self.blobs = {}; self.loaded = 0
+L = P()
+def pts(n):
+    if n < 0: return np.array([[-.5, -.5, 0], [.5, -.5, 0], [-.5, .5, 0], [.5, .5, 0]])
+    m = L.d["meshes"][n]; piece, start, count, each = m["points"]; return np.frombuffer(L.piece(piece), np.uint8)[start:start + count * each].reshape(count, each)[:, :12].copy().view("<f4").astype(float)
 for kind, versions in L.d["frames"].items():
     for version, f in versions.items():
+        by = {}
         for p in f["parts"]:
-            if "art" not in p.get("use", ()): continue
-            v, m = points(p["mesh"]); a, c = m["pieces"][p["piece"]]; k = np.unique(v["corners"][a:a + c]); at = np.c_[v["at"][k], np.ones(len(k))] @ np.array(p["at"]).reshape(3, 4).T
-            uv = v["uv"][k] * p["textures"][0][1:3] + p["textures"][0][3:5]; A = np.c_[uv, np.ones(len(uv))]; fx, *_ = np.linalg.lstsq(A, at[:, 0], rcond=None); fz, *_ = np.linalg.lstsq(A, at[:, 2], rcond=None)
-            print("ART", kind, version, p["paint"], p.get("only"), "tex", p["textures"], "col", p["colors"], "| x =", fx.round(4), "z =", fz.round(4), "off by", round(float(np.abs(A @ fx - at[:, 0]).max()), 4), round(float(np.abs(A @ fz - at[:, 2]).max()), 4), "uv", uv.min(0).round(3), uv.max(0).round(3), "y", at[:, 1].min().round(3), at[:, 1].max().round(3))
-def size(place): return place[1]
-for kind, versions in L.d["frames"].items():
-    for version, f in versions.items():
-        t, m = set(), set()
-        for p in f["parts"]:
-            only = set(p.get("only", ()))
-            if only & {"runes", "tradeable", "forge", "prepare", "faction", "classes"}: continue
-            for x in p["textures"]:
-                if x and x[0] >= 0: t.add(x[0])
-            if p["mesh"] >= 0: q = L.d["meshes"][p["mesh"]]; m |= {q["points"][0], q["corners"][0]}
-        for x in f["texts"].values():
-            if "mesh" in x: q = L.d["meshes"][x["mesh"]]; m |= {q["points"][0], q["corners"][0]}
-            m.add(L.d["fonts"][x["font"]][0])
-        own = L.d["classes"].get(kind, {}).get("MAGE", [None])[0]
-        print("LOAD", kind, version, len(t), "textures", sum(size(L.d["textures"][x][6:]) for x in t) // 1000, "KB", sum(L.d["textures"][x][1] * L.d["textures"][x][2] * 4 for x in t) // 1000, "KB unpacked |", len(m), "pieces", sum(size(L.d["pieces"][x][1:]) for x in m) // 1000, "KB", sum(L.d["pieces"][x][4] if len(L.d["pieces"][x]) > 3 else L.d["pieces"][x][2] for x in m) // 1000, "KB unpacked | class", L.d["textures"][own][1:4] if own is not None else None, size(L.d["textures"][own][6:]) // 1000 if own is not None else 0, "KB")
-print("FONTS", L.d["fonts"], [size(L.d["pieces"][f[0]][1:]) // 1000 for f in L.d["fonts"]])
-big = sorted(((size(p[1:]) // 1000, i) for i, p in enumerate(L.d["pieces"])), reverse=True)[:12]; print("PIECES", len(L.d["pieces"]), big)
-used = collections.Counter()
-for i, m in enumerate(L.d["meshes"]):
-    for n, at, *r in (m["points"], m["corners"]): pass
-print("MESHES", [(i, m["points"][2], m["points"][3], sum(c for _, c in m["pieces"]) // 3) for i, m in enumerate(L.d["meshes"])])
+            m = L.d["meshes"][p["mesh"]] if p["mesh"] >= 0 else None; v = pts(p["mesh"])
+            if m: a, c = m["pieces"][min(p["piece"], len(m["pieces"]) - 1)]; q, s, z = m["corners"]; idx = np.frombuffer(L.piece(q), "<u4" if z == 4 else "<u2", a + c, s)[a:]; v = v[np.unique(idx)]
+            w = np.c_[v, np.ones(len(v))] @ np.array(p["at"]).reshape(3, 4).T; key = "/".join(p.get("only", [])) or "-"
+            if p["paint"] in ("shadow", "stain"): key += " (shadow)"
+            lo, hi = w.min(0), w.max(0); o = by.get(key); by[key] = (np.minimum(lo, o[0]), np.maximum(hi, o[1])) if o else (lo, hi)
+        lo = np.min([b[0] for b in by.values()], 0); hi = np.max([b[1] for b in by.values()], 0); print("BOX", kind, version, "x", lo[0].round(3), hi[0].round(3), "z", lo[2].round(3), hi[2].round(3), "|", " ".join(f"{k}:{a[0]:.2f}..{b[0]:.2f},{a[2]:.2f}..{b[2]:.2f}" for k, (a, b) in by.items() if a[0] < -1.02 or b[0] > 1.05 or a[2] < -1.35 or b[2] > 1.4))
+        for n, t in f["texts"].items():
+            if "mesh" not in t: print("  TEXT", n, "at", [round(t["at"][i], 2) for i in (3, 7, 11)], "w", t["width"], "h", t["height"], "size", t["size"], {k: t[k] for k in ("smallest", "share", "fills", "cut", "cutAtTop") if k in t}, "scale", [round(t["at"][i], 2) for i in (0, 9)])
