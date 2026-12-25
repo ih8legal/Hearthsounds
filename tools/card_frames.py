@@ -32,6 +32,7 @@ A text has:
 - at: like a part's. The text is in the middle of its place.
 - width, height: how much room it has.
 - size, smallest: how high its letters are, and how small they may become so that it fits.
+- share: how much of the width its lines may take, if that isn't all of it.
 - fills: its letters are as large as they can be in this room, but not larger than "size".
 - lines: the distance between lines, compared with the usual one.
 - font, color
@@ -288,10 +289,12 @@ def _text(fields, at, places):
         text["cut"] = [fields["m_UnderwearWidth"], fields["m_UnderwearHeight"], bool(fields["m_UnderwearFlip"])]
     for own in fields["m_LocalizedSettings"]["m_LocaleAdjustments"]:
         if own["m_Locale"] == ENGLISH:
-            text["width"] = (own["m_Width"] or text["width"]) * own["m_ResizeToFitWidthModifier"]
+            text["width"] = own["m_Width"] or text["width"]
             text["height"] = own["m_Height"] or text["height"]
             text["size"] *= own["m_FontSizeModifier"]
             text["lines"] *= own["m_LineSpaceModifier"]
+            if own["m_ResizeToFitWidthModifier"] != 1:
+                text["share"] = own["m_ResizeToFitWidthModifier"]
             x, y, z = own["m_PositionOffset"].values()
             text["at"] = times(text["at"], [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z])
 

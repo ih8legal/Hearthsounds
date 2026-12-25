@@ -1,33 +1,28 @@
-"""Scratch: the list as it is now, against Blizzard's pictures."""
+"""Scratch: how a hero skin's art is shaded."""
 from like import *
 from match import align
-L = Like(); random.seed(8)
-print("CLASSPARTS", [(k, v, i, p["mesh"], p["piece"]) for k, f in L.d["frames"].items() for v, fr in f.items() for i, p in enumerate(fr["parts"]) if "class" in p.get("use", ())])
-for p in L.d["frames"]["SKIN"]["normal"]["parts"]: print("PART", json.dumps(p))
-rows = []
-def one(num, golden=False, kind=None):
-    c = L.hsj[num]
-    try: o, t = L.theirs(num, golden), L.art(c["id"])
-    except Exception as e: print("MISSING", num, c["name"], repr(e)[:40]); return
-    if kind: c = {**c, "type": kind}
-    im = L.draw(c, t, golden); s = STARTS.get((*o.shape[:2], golden))
-    if c["type"] in ("HERO", "LOCATION", "SKIN") or not s:
-        try: cc, m = max((align(over(Image.fromarray(im)), o, q) for q in ((1.72, 60, 94), (1.739, 58, 94), (1.9, 34, 99), (1.7, 53, 113), (1.4, 80, 150), (2.2, 10, 60))), key=lambda r: r[0])
-        except cv2.error: print("NOFIT", num, c["name"], o.shape); t.release(); return
-        s = (m[0, 0], m[0, 2], m[1, 2])
-    back, diff = L.compare(o, im, golden, start=s); rows.append((float((diff > 60).mean()), num, c["name"], c["type"], golden, o, back, diff)); t.release()
-nums = [n for n in L.lib if n in L.hsj and L.hsj[n]["set"] != "HERO_SKINS"]
-for k, many in (("LOCATION", 40), ("HERO", 40), ("MINION", 50), ("SPELL", 50), ("WEAPON", 30)):
-    start = len(rows)
-    for n in random.sample(some := [n for n in nums if L.hsj[n]["type"] == k], min(many, len(some))): one(n)
-    e = [r[0] for r in rows[start:]]; print("ERROR", k, len(e), "median", round(np.median(e), 4), "90%", round(np.quantile(e, .9), 4), "max", round(max(e), 4))
-    for r in sorted(rows[start:], key=lambda r: -r[0])[:5]: print("WORST", round(r[0], 4), *r[1:5])
-one(103471, kind="SKIN"); one(104637, kind="SKIN")
-for r in rows[-2:]:
-    o, b = r[-3], r[-2]; x = slice(120, 284)
-    for y in (100, 130, 160, 200, 250, 300, 350, 380, 400, 420, 440, 460): p, q = (v[y:y + 6, x].reshape(-1, 3).astype(float).mean(0) for v in (o, b)); print("SKIN", r[1], y, "theirs", p.round(), "ours", q.round(), "ratio", (p / q).round(2))
-def sheet(rs):
-    out = [np.hstack([cv2.resize(x, (300, 414)) for x in (r[-3], r[-2], np.repeat(r[-1][..., None], 3, 2).astype(np.uint8))]) for r in rs]
-    return Image.fromarray(np.vstack([np.hstack(out[i:i + 3]) for i in range(0, len(out) // 3 * 3, 3)]))
-pick = [r for k in ("LOCATION", "HERO", "SPELL") for r in sorted([r for r in rows if r[3] == k], key=lambda r: -r[0])[:3]]
-shot("worst", sheet(pick + rows[-2:] + rows[:1]), 80)
+from app_like import dxt
+L = Like(); parts = L.d["frames"]["SKIN"]["normal"]["parts"]
+def points(n):
+    m = L.d["meshes"][n]; piece, start, count, each = m["points"]; raw = np.frombuffer(L.piece(piece), np.uint8)[start:start + count * each].reshape(count, each)
+    out = {"at": raw[:, :12].copy().view("<f4")}
+    for k in ("uv", "uv2"):
+        if k in m: at, size = m[k]; out[k] = raw[:, at:at + 2 * size].copy().view("<f4" if size == 4 else "<f2").astype(float)
+    p, s, z = m["corners"]; total = max(a + c for a, c in m["pieces"]); out["corners"] = np.frombuffer(L.piece(p), "<u4" if z == 4 else "<u2", total, s); return out, m
+def tex(n):
+    file, w, h, kind, across, up, *place = L.d["textures"][n]; raw = L.fetch(file, place); im = dxt(raw, w, h, kind == 12) if kind in (10, 12) else np.frombuffer(raw, np.uint8).reshape(h, w, -1); print("TEXTURE", n, w, h, kind, across, up); return np.dstack([im, np.full((h, w), 255, np.uint8)]) if im.shape[2] == 3 else im
+v, m = points(parts[1]["mesh"]); print("MESH", m)
+for i, (a, c) in enumerate(m["pieces"]):
+    k = np.unique(v["corners"][a:a + c]); print("PIECE", i, c // 3, "triangles", {n: (v[n][k].min(0).round(3).tolist(), v[n][k].max(0).round(3).tolist()) for n in ("at", "uv", "uv2") if n in v})
+for p in parts:
+    if p["mesh"] >= 0: q, mm = points(p["mesh"]); print("AT", p["mesh"], p["piece"], q["at"].min(0).round(2), q["at"].max(0).round(2))
+t = tex(parts[1]["textures"][1][0]); im = t[::-1]; shot("frame", Image.fromarray(np.hstack([im[..., :3], np.repeat(im[..., 3:], 3, 2)])), 90)
+n = 103471; c = {**L.hsj[n], "type": "SKIN"}; o = L.theirs(n); art = L.art(c["id"]); im = L.draw(c, art); cc, mt = align(over(Image.fromarray(im)), o, (1.4, 80, 150)); s = (mt[0, 0], mt[0, 2], mt[1, 2]); print("FIT", cc, s)
+def bare(second):  # the art, or the second texture, with nothing else
+    keep = copy.deepcopy(parts); keep[1]["paint"] = "bare"
+    if second: keep[1]["use"] = []; keep[1]["textures"][0] = [parts[1]["textures"][1][0], 1, 1, 0, 0]
+    L.d["frames"]["SKIN"]["normal"]["parts"] = keep[1:2]; r, _ = L.compare(o, L.draw(c, art), start=s); L.d["frames"]["SKIN"]["normal"]["parts"] = parts; return r
+import copy
+a = bare(False).astype(float); ratio = o.astype(float) / np.maximum(a, 1); ok = (a > 40).all(2) & (a < 250).all(2)
+r = np.where(ok, ratio.mean(2), 0); shot("ratio", Image.fromarray(np.hstack([o, a.astype(np.uint8), np.repeat(np.clip(r * 200, 0, 255)[..., None], 3, 2).astype(np.uint8)])), 90)
+for y in range(40, 500, 20): print("ROW", y, [round(float(np.median(r[y:y + 8, x:x + 20][ok[y:y + 8, x:x + 20]])) if ok[y:y + 8, x:x + 20].any() else -1, 2) for x in range(20, 400, 30)])

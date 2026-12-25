@@ -48,7 +48,7 @@ def layout(T, face, lines, fixed):
             out.append(now)
         return out
     while True:
-        w, h = T["width"] / em, T["height"] / em; out = []; fits = True
+        w, h = T["width"] * T.get("share", 1) / em, T["height"] / em; out = []; fits = True
         if fixed or not T.get("wraps"):
             out = lines
             if low: fits = 0.992 * max(sum(map(wide, l)) + space * (len(l) - 1) for l in lines if l) <= w
