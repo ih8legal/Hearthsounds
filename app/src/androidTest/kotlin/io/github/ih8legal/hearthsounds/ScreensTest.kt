@@ -101,9 +101,10 @@ class ScreensTest {
         compose.waitForIdle()
     }
 
-    /** The next pages are made ahead of time, so their cards are there as well, just not to be seen. */
-    private val hasAttack =
-        hasContentDescription("attack", substring = true) and SemanticsMatcher("is on the screen") { !it.boundsInRoot.isEmpty }
+    /** The pages next to this one are made ahead of time, so what is on them can be found as well. */
+    private val isOnScreen = SemanticsMatcher("is on the screen") { !it.boundsInRoot.isEmpty }
+
+    private val hasAttack = hasContentDescription("attack", substring = true) and isOnScreen
 
     /** The attack of each card on the screen, in reading order. */
     private fun attacks(): List<Int> =
@@ -193,6 +194,21 @@ class ScreensTest {
         button("Back").performClick()
         waitForPage("Paladin")
         assertEquals(attacks, attacks())
+    }
+
+    @Test
+    fun aCardThatIsInAnotherClass() {
+        button("change set").performClick()
+        text("All cards").performClick()
+        waitForPage("All")
+        compose.onNode(hasText("Druid") and isTab).performScrollTo().performClick()
+        waitForPage("Druid")
+        compose.onNode(hasSetTextAction()).performTextReplacement("Fireball")
+        text("No Druid cards match")
+        shot("23-another-class")
+        compose.onNode(hasText("Look in all classes") and isOnScreen).performClick()
+        waitForPage("All")
+        compose.onNode(hasText("Fireball") and !hasSetTextAction() and isOnScreen).assertExists()
     }
 
     @Test

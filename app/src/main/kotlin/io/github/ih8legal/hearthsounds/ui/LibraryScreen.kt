@@ -38,6 +38,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -417,22 +418,26 @@ private fun NoCards(
     onAllClasses: () -> Unit,
     onAllCards: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Message(
-                if (page == ALL_CLASSES) {
-                    stringResource(R.string.no_matches)
-                } else {
-                    stringResource(R.string.no_class_matches, className(page))
-                },
-                stringResource(R.string.no_matches_help),
-            )
-            if (results.count(ALL_CLASSES) > 0) {
-                Button(onClick = onAllClasses) { Text(stringResource(R.string.look_in_all_classes)) }
-            } else if (results.choice.setId != ALL_CARDS) {
-                Button(onClick = onAllCards) { Text(stringResource(R.string.search_all)) }
-            }
+    // It can scroll, because the keyboard may leave little room.
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Message(
+            if (page == ALL_CLASSES) {
+                stringResource(R.string.no_matches)
+            } else {
+                stringResource(R.string.no_class_matches, className(page))
+            },
+            stringResource(R.string.no_matches_help),
+        )
+        if (results.count(ALL_CLASSES) > 0) {
+            Button(onClick = onAllClasses) { Text(stringResource(R.string.look_in_all_classes)) }
+        } else if (results.choice.setId != ALL_CARDS) {
+            Button(onClick = onAllCards) { Text(stringResource(R.string.search_all)) }
         }
+        Notice(Modifier.padding(top = 32.dp, bottom = 16.dp))
     }
 }
 
