@@ -8,9 +8,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.github.ih8legal.hearthsounds.App
 import io.github.ih8legal.hearthsounds.data.ALL_CARDS
+import io.github.ih8legal.hearthsounds.data.ALL_CLASSES
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.ClassSection
 import io.github.ih8legal.hearthsounds.data.Filters
+import io.github.ih8legal.hearthsounds.data.Sort
+import io.github.ih8legal.hearthsounds.data.classes
 import io.github.ih8legal.hearthsounds.data.matching
 import io.github.ih8legal.hearthsounds.data.sections
 import kotlinx.coroutines.Dispatchers
@@ -42,14 +45,23 @@ data class Choice(
     val setId: String,
     val query: String = "",
     val filters: Filters = Filters(),
+    val sort: Sort = Sort.MANA_UP,
 )
 
 /** The cards for a [choice], which stays with them so the screen knows when they changed. */
 data class Results(
     val choice: Choice,
-    val sections: List<ClassSection>,
-    val count: Int,
-)
+    /** All classes together, then each class that the set has cards for. The search and the filters don't change them. */
+    val pages: List<String>,
+    private val sections: List<ClassSection>,
+    private val total: Int,
+) {
+    fun sections(page: String): List<ClassSection> =
+        if (page == ALL_CLASSES) sections else sections.filter { it.classId == page }
+
+    /** A card with several classes counts once. */
+    fun count(page: String): Int = if (page == ALL_CLASSES) total else sections(page).sumOf { it.cards.size }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(
@@ -64,6 +76,9 @@ class LibraryViewModel(
     private val choiceState = MutableStateFlow<Choice?>(null)
     val choice: StateFlow<Choice?> = choiceState.asStateFlow()
 
+    /** The page that was looked at last. The chosen set may not have it. */
+    val page: StateFlow<String> = saved.getStateFlow(KEY_PAGE, ALL_CLASSES)
+
     private val gridState = MutableStateFlow(settings.getBoolean(KEY_GRID, true))
     val grid: StateFlow<Boolean> = gridState.asStateFlow()
 
@@ -71,9 +86,12 @@ class LibraryViewModel(
         combine(indexState, choiceState.filterNotNull()) { index, choice -> index to choice }
             .mapLatest { (state, choice) ->
                 val index = (state as? IndexState.Ready)?.index ?: return@mapLatest null
+                val classes = index.classes(choice.setId)
                 Results(
                     choice,
-                    index.sections(choice.setId, choice.query, choice.filters),
+                    // A set with one class has nothing to separate.
+                    listOf(ALL_CLASSES) + if (classes.size > 1) classes else emptyList(),
+                    index.sections(choice.setId, choice.query, choice.filters, choice.sort),
                     index.matching(choice.setId, choice.query, choice.filters).size,
                 )
             }.flowOn(Dispatchers.Default)
@@ -89,7 +107,8 @@ class LibraryViewModel(
                         Choice(
                             index.setOrFirst(settings.getString(KEY_SET, null)),
                             saved.get<String>(KEY_QUERY).orEmpty(),
-                            saved.get<String>(KEY_FILTERS)?.let { Json.decodeFromString<Filters>(it) } ?: Filters(),
+                            saved.get<String>(KEY_FILTERS)?.let { json.decodeFromString<Filters>(it) } ?: Filters(),
+                            Sort.entries.find { it.name == settings.getString(KEY_SORT, null) } ?: Sort.MANA_UP,
                         )
                     indexState.value = IndexState.Ready(index)
                     repository.refresh(index)?.let(::replace)
@@ -113,14 +132,23 @@ class LibraryViewModel(
         choiceState.value = choiceState.value?.copy(setId = id)
     }
 
+    fun choosePage(page: String) {
+        saved[KEY_PAGE] = page
+    }
+
     fun search(text: String) {
         saved[KEY_QUERY] = text
         choiceState.value = choiceState.value?.copy(query = text)
     }
 
     fun filter(filters: Filters) {
-        saved[KEY_FILTERS] = Json.encodeToString(filters)
+        saved[KEY_FILTERS] = json.encodeToString(filters)
         choiceState.value = choiceState.value?.copy(filters = filters)
+    }
+
+    fun sort(sort: Sort) {
+        settings.edit { putString(KEY_SORT, sort.name) }
+        choiceState.value = choiceState.value?.copy(sort = sort)
     }
 
     fun showGrid(grid: Boolean) {
@@ -131,7 +159,12 @@ class LibraryViewModel(
     private companion object {
         const val KEY_SET = "set"
         const val KEY_GRID = "grid"
+        const val KEY_SORT = "sort"
+        const val KEY_PAGE = "page"
         const val KEY_QUERY = "query"
         const val KEY_FILTERS = "filters"
+
+        /** Filters can come from the version of the app before an update, which may have had others. */
+        val json = Json { ignoreUnknownKeys = true }
     }
 }

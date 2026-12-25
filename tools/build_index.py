@@ -24,8 +24,9 @@ ART = "https://art.hearthstonejson.com/v1/512x/{id}.webp"
 
 SETS_FILE = pathlib.Path(__file__).with_name("sets.json")
 
-# The number of the index's layout. It goes up when apps made for the old layout can't read the new one.
-SCHEMA = 2
+# The number of the index's layout. It goes up when apps made for the old layout can't read the new one, or
+# when apps need something that older lists don't have.
+SCHEMA = 3
 
 GROUPS = [
     "Sounds",
@@ -346,6 +347,11 @@ def build(cards, table, now, game):
         }
         if "cost" in c and c.get("set") != "HERO_SKINS":
             entry["cost"] = c["cost"]
+        if c["type"] in ("MINION", "WEAPON", "LOCATION"):
+            # Weapons and locations have durability where a minion has health.
+            for key, value in (("attack", c.get("attack")), ("health", c.get("durability", c.get("health")))):
+                if value is not None:
+                    entry[key] = value
         for key, value in (("flavor", clean(c.get("flavor"))), ("artist", c.get("artist"))):
             if value:
                 entry[key] = value
@@ -357,6 +363,9 @@ def build(cards, table, now, game):
             used.update(name for _, _, files in rows for name in files)
         out.append(entry)
         counts[entry["set"]] = counts.get(entry["set"], 0) + 1
+    # Newest first: the game numbers its cards as they are added. The app shows them in this order when asked.
+    added = {c["id"]: c.get("dbfId", 0) for c in cards}
+    out.sort(key=lambda entry: added[entry["id"]], reverse=True)
 
     sets = []
     for code, n in counts.items():
@@ -401,6 +410,9 @@ def check(index):
         problems.append("the same card twice")
     if any(not c["name"] for c in index["cards"]):
         problems.append("a card with no name")
+    minions = [c for c in index["cards"] if c["type"] == "MINION"]
+    if sum("attack" in c and "health" in c for c in minions) < len(minions) * 0.9:
+        problems.append("minions without attack or health")
     with_sounds = sum(1 for c in index["cards"] if c.get("sounds"))
     if with_sounds < len(index["cards"]) * 0.7:
         problems.append(f"only {with_sounds} cards with sounds")
@@ -435,6 +447,9 @@ def main():
     with_sounds = sum(1 for c in index["cards"] if c.get("sounds"))
     rows = sum(len(c["sounds"].splitlines()) for c in index["cards"] if "sounds" in c)
     print(f"{len(index['cards'])} cards in {len(index['sets'])} sets, {with_sounds} with sounds, {rows} rows")
+    for stat in ("cost", "attack", "health"):
+        types = collections.Counter(c["type"] for c in index["cards"] if stat in c)
+        print(f"  with {stat}: " + ", ".join(f"{n} {name.lower()}s" for name, n in types.most_common()))
     print(f"{args.out.stat().st_size / 1e6:.1f} MB")
     print(f"{len(index['game']['sounds'].splitlines())} sound files from Hearthstone {game['version']}")
     for s in index["sets"][:8]:

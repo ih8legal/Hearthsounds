@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -21,6 +23,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -44,6 +48,7 @@ import io.github.ih8legal.hearthsounds.data.CardSet
 import io.github.ih8legal.hearthsounds.data.Filters
 import io.github.ih8legal.hearthsounds.data.Names
 import io.github.ih8legal.hearthsounds.data.SetGroup
+import io.github.ih8legal.hearthsounds.data.Sort
 import io.github.ih8legal.hearthsounds.data.TOP_COST
 
 fun costLabel(cost: Int): String = if (cost == TOP_COST) "$cost+" else cost.toString()
@@ -155,6 +160,52 @@ private fun SetRow(
     }
 }
 
+val Sort.label: Int
+    get() =
+        when (this) {
+            Sort.MANA_UP -> R.string.mana_up
+            Sort.MANA_DOWN -> R.string.mana_down
+            Sort.NAME_UP -> R.string.name_up
+            Sort.NAME_DOWN -> R.string.name_down
+            Sort.ATTACK_UP -> R.string.attack_up
+            Sort.ATTACK_DOWN -> R.string.attack_down
+            Sort.HEALTH_UP -> R.string.health_up
+            Sort.HEALTH_DOWN -> R.string.health_down
+            Sort.NEWEST -> R.string.newest
+        }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SortSheet(
+    chosen: Sort,
+    onDismiss: () -> Unit,
+    onChoose: (Sort) -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(true)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp).selectableGroup()) {
+            Text(
+                stringResource(R.string.sort_by),
+                Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Medium,
+            )
+            for (sort in Sort.entries) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .selectable(sort == chosen, role = Role.RadioButton) { onChoose(sort) }
+                        .heightIn(min = 52.dp)
+                        .padding(horizontal = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(sort.label), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    RadioButton(selected = sort == chosen, onClick = null)
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FilterSheet(
@@ -180,9 +231,6 @@ fun FilterSheet(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Options(R.string.filter_class, Names.classes.keys, filters.classes, { Names.of(Names.classes, it) }) {
-                    onChange(filters.copy(classes = it))
-                }
                 Options(R.string.filter_mana_cost, (0..TOP_COST).toList(), filters.costs, ::costLabel) {
                     onChange(filters.copy(costs = it))
                 }

@@ -11,6 +11,7 @@ data class CardIndex(
     val art: String,
     val groups: List<String>,
     val sets: List<CardSet>,
+    /** The newest first. */
     val cards: List<Card>,
     val game: GameFiles,
 ) {
@@ -53,6 +54,9 @@ data class Card(
     val type: String,
     val rarity: String,
     val cost: Int? = null,
+    val attack: Int? = null,
+    /** Of a weapon or location, this is its durability. */
+    val health: Int? = null,
     val flavor: String? = null,
     val artist: String? = null,
     /** A reprint of a card that is also in the index under its first set. */
@@ -60,6 +64,9 @@ data class Card(
     /** A line for each row on the card's page, with tabs in it. */
     @SerialName("sounds") private val rows: String = "",
 ) {
+    /** The name without marks, for searching and for the alphabet. */
+    val searchName: String by lazy { searchKey(name) }
+
     /** Sorting out all 55,000 rows takes a moment, so each card's wait until someone opens it. */
     val sounds: List<CardSound> by lazy {
         rows.lines().mapNotNull { row ->

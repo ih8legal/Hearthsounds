@@ -22,6 +22,10 @@ object Phone {
         shell("cp ${file.path} $SHOTS/report.txt")
     }
 
+    fun turn(rotation: Int) {
+        InstrumentationRegistry.getInstrumentation().uiAutomation.setRotation(rotation)
+    }
+
     fun screenshot(name: String) {
         shell("mkdir -p $SHOTS")
         shell("screencap -p $SHOTS/$name.png")

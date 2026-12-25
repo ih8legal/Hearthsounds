@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
@@ -24,9 +25,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +38,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -45,27 +51,33 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -77,13 +89,18 @@ import coil3.compose.AsyncImage
 import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.art.artRequest
 import io.github.ih8legal.hearthsounds.data.ALL_CARDS
+import io.github.ih8legal.hearthsounds.data.ALL_CLASSES
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
-import io.github.ih8legal.hearthsounds.data.Filters
 import io.github.ih8legal.hearthsounds.data.Names
-import io.github.ih8legal.hearthsounds.data.matching
+import io.github.ih8legal.hearthsounds.data.Stat
+import io.github.ih8legal.hearthsounds.data.count
+import kotlinx.coroutines.launch
 
-private enum class Sheet { SETS, FILTERS }
+private enum class Sheet { SETS, SORT, FILTERS }
+
+/** On a phone lying on its side, less height than this is left for the whole app. */
+private val SHORT = 480.dp
 
 @Composable
 fun LibraryScreen(
@@ -94,12 +111,14 @@ fun LibraryScreen(
     val state by model.index.collectAsStateWithLifecycle()
     val choice by model.choice.collectAsStateWithLifecycle()
     val results by model.results.collectAsStateWithLifecycle()
+    val lastPage by model.page.collectAsStateWithLifecycle()
     val grid by model.grid.collectAsStateWithLifecycle()
     var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
 
     val index = (state as? IndexState.Ready)?.index
     val chosen = choice
-    if (index == null || chosen == null) {
+    val found = results
+    if (index == null || chosen == null || found == null) {
         Box(Modifier.fillMaxSize().background(extraColors.bar), contentAlignment = Alignment.Center) {
             CompositionLocalProvider(LocalContentColor provides extraColors.onBar) {
                 if (state is IndexState.Failed) {
@@ -120,10 +139,40 @@ fun LibraryScreen(
         sheet = which
     }
 
+    val short = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < SHORT
+    val page = lastPage.takeIf(found.pages::contains) ?: ALL_CLASSES
     Column(Modifier.fillMaxSize().imePadding()) {
-        Header(index, chosen, grid, model, onSets = { open(Sheet.SETS) }, onAbout = onAbout)
-        FilterChips(chosen.filters) { open(Sheet.FILTERS) }
-        results?.let { Cards(index, it, grid, onCard, onAllCards = { model.chooseSet(ALL_CARDS) }, Modifier.weight(1f)) }
+        Header(index, found, page, grid, short, model, onSets = { open(Sheet.SETS) }, onAbout = onAbout)
+        // Another set has other pages, so it starts with a new pager.
+        val pages = found.pages
+        key(found.choice.setId, pages) {
+            val pager = rememberPagerState(pages.indexOf(page)) { pages.size }
+            val scope = rememberCoroutineScope()
+            val turnTo = { to: Int ->
+                scope.launch { pager.animateScrollToPage(to) }
+                Unit
+            }
+            val known by rememberUpdatedState(page)
+            LaunchedEffect(pager) {
+                snapshotFlow { pages[pager.settledPage] }.collect { if (it != known) model.choosePage(it) }
+            }
+            if (pages.size > 1) ClassTabs(index, pages, pager.targetPage, short, turnTo)
+            Chips(chosen, onSort = { open(Sheet.SORT) }, onFilter = { open(Sheet.FILTERS) })
+            HorizontalPager(pager, Modifier.weight(1f)) {
+                Cards(
+                    index,
+                    found,
+                    pages[it],
+                    grid,
+                    onCard,
+                    onAllClasses = { turnTo(0) },
+                    onAllCards = {
+                        model.choosePage(ALL_CLASSES)
+                        model.chooseSet(ALL_CARDS)
+                    },
+                )
+            }
+        }
     }
 
     when (sheet) {
@@ -132,10 +181,15 @@ fun LibraryScreen(
                 model.chooseSet(it)
                 sheet = null
             }
+        Sheet.SORT ->
+            SortSheet(chosen.sort, onDismiss = { sheet = null }) {
+                model.sort(it)
+                sheet = null
+            }
         Sheet.FILTERS ->
             FilterSheet(
                 chosen.filters,
-                count = results?.count ?: 0,
+                count = found.count(page),
                 onChange = model::filter,
                 onDismiss = { sheet = null },
             )
@@ -146,67 +200,84 @@ fun LibraryScreen(
 @Composable
 private fun Header(
     index: CardIndex,
-    choice: Choice,
+    results: Results,
+    page: String,
     grid: Boolean,
+    short: Boolean,
     model: LibraryViewModel,
     onSets: () -> Unit,
     onAbout: () -> Unit,
 ) {
-    val setName = index.set(choice.setId)?.name ?: stringResource(R.string.all_cards)
+    val setId = results.choice.setId
     // Counted once, not again for every letter typed.
-    val all = remember(index) { index.matching(ALL_CARDS, "", Filters()).size }
-    val total = index.set(choice.setId)?.count ?: all
+    val total = remember(index, setId, page) { index.count(setId, page) }
+    val hint =
+        if (page == ALL_CLASSES) {
+            stringResource(R.string.search_cards, total)
+        } else {
+            pluralStringResource(R.plurals.search_class, total, total, className(page))
+        }
     Surface(color = extraColors.bar, contentColor = extraColors.onBar) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(bottom = 16.dp),
+                .padding(bottom = if (results.pages.size > 1) 4.dp else 16.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val description = stringResource(R.string.change_set, setName)
-                Box(Modifier.weight(1f)) {
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onSets)
-                            .heightIn(min = 48.dp)
-                            .padding(horizontal = 12.dp)
-                            .clearAndSetSemantics { contentDescription = description },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // Long set names shrink before they are cut off.
-                        BasicText(
-                            setName,
-                            Modifier.weight(1f, fill = false),
-                            style =
-                                MaterialTheme.typography.headlineSmall.copy(
-                                    color = extraColors.onBar,
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            autoSize = TextAutoSize.StepBased(minFontSize = 17.sp, maxFontSize = 24.sp, stepSize = 0.5.sp),
-                        )
-                        Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(28.dp))
-                    }
+                SetName(index.set(setId)?.name ?: stringResource(R.string.all_cards), onSets, Modifier.weight(1f))
+                if (short) SearchField(results.choice.query, hint, Modifier.weight(1f), model::search)
+                IconButton(onClick = { model.showGrid(!grid) }) {
+                    Icon(
+                        painterResource(if (grid) R.drawable.ic_list else R.drawable.ic_grid),
+                        stringResource(if (grid) R.string.show_list else R.string.show_grid),
+                    )
                 }
-                Row {
-                    IconButton(onClick = { model.showGrid(!grid) }) {
-                        Icon(
-                            painterResource(if (grid) R.drawable.ic_list else R.drawable.ic_grid),
-                            stringResource(if (grid) R.string.show_list else R.string.show_grid),
-                        )
-                    }
-                    IconButton(onClick = onAbout) {
-                        Icon(painterResource(R.drawable.ic_info), stringResource(R.string.about))
-                    }
+                IconButton(onClick = onAbout) {
+                    Icon(painterResource(R.drawable.ic_info), stringResource(R.string.about))
                 }
             }
-            SearchField(choice.query, stringResource(R.string.search_cards, total), model::search)
+            if (!short) {
+                SearchField(results.choice.query, hint, Modifier.fillMaxWidth().padding(horizontal = 16.dp), model::search)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetName(
+    name: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    val description = stringResource(R.string.change_set, name)
+    Box(modifier) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onClick)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 12.dp)
+                .clearAndSetSemantics { contentDescription = description },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Long set names shrink before they are cut off.
+            BasicText(
+                name,
+                Modifier.weight(1f, fill = false),
+                style =
+                    MaterialTheme.typography.headlineSmall.copy(
+                        color = extraColors.onBar,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 17.sp, maxFontSize = 24.sp, stepSize = 0.5.sp),
+            )
+            Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(28.dp))
         }
     }
 }
@@ -215,6 +286,7 @@ private fun Header(
 private fun SearchField(
     query: String,
     hint: String,
+    modifier: Modifier,
     onChange: (String) -> Unit,
 ) {
     val focus = LocalFocusManager.current
@@ -228,8 +300,8 @@ private fun SearchField(
     TextField(
         value = text,
         onValueChange = change,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        placeholder = { Text(hint) },
+        modifier = modifier,
+        placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
         trailingIcon = {
             if (text.isNotEmpty()) {
@@ -253,21 +325,29 @@ private fun SearchField(
 }
 
 @Composable
-private fun FilterChips(
-    filters: Filters,
-    onClick: () -> Unit,
+private fun Chips(
+    choice: Choice,
+    onSort: () -> Unit,
+    onFilter: () -> Unit,
 ) {
+    val filters = choice.filters
     Row(
         Modifier
             .horizontalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Chip(stringResource(R.string.filter_class), filters.classes.map { Names.of(Names.classes, it) }, onClick)
-        Chip(stringResource(R.string.filter_mana), filters.costs.sorted().map(::costLabel), onClick)
-        Chip(stringResource(R.string.filter_type), filters.types.map { Names.of(Names.types, it) }, onClick)
-        Chip(stringResource(R.string.filter_rarity), filters.rarities.map { Names.of(Names.rarities, it) }, onClick)
+        AssistChip(
+            onClick = onSort,
+            label = { Text(stringResource(choice.sort.label), maxLines = 1) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_sort), stringResource(R.string.sort), Modifier.size(18.dp)) },
+        )
+        VerticalDivider(Modifier.height(24.dp))
+        Chip(stringResource(R.string.filter_mana), filters.costs.sorted().map(::costLabel), onFilter)
+        Chip(stringResource(R.string.filter_type), filters.types.map { Names.of(Names.types, it) }, onFilter)
+        Chip(stringResource(R.string.filter_rarity), filters.rarities.map { Names.of(Names.rarities, it) }, onFilter)
     }
 }
 
@@ -285,57 +365,37 @@ private fun Chip(
     )
 }
 
+/** One page of cards: those of a class, or of all classes with a heading for each. */
 @Composable
 private fun Cards(
     index: CardIndex,
     results: Results,
+    page: String,
     grid: Boolean,
     onCard: (Card) -> Unit,
+    onAllClasses: () -> Unit,
     onAllCards: () -> Unit,
-    modifier: Modifier,
 ) {
-    if (results.sections.isEmpty()) {
-        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Message(stringResource(R.string.no_matches), stringResource(R.string.no_matches_help))
-                if (results.choice.setId != ALL_CARDS) {
-                    Button(onClick = onAllCards) { Text(stringResource(R.string.search_all)) }
-                }
-            }
-        }
+    val sections = results.sections(page)
+    if (sections.isEmpty()) {
+        NoCards(results, page, onAllClasses, onAllCards)
         return
     }
-    val scroll = rememberLazyGridState()
-    // Start at the top for new results, but keep the place when coming back from a card.
-    var shown by rememberSaveable { mutableStateOf(results.choice.toString()) }
-    LaunchedEffect(results.choice) {
-        if (shown != results.choice.toString()) {
-            shown = results.choice.toString()
-            scroll.scrollToItem(0)
-        }
-    }
+    // Other results start at the top, but the place is kept when coming back from a card or another page.
+    val scroll = key(results.choice.toString()) { rememberLazyGridState() }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val wide: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(if (grid) 156.dp else 320.dp),
-        modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         state = scroll,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom + 24.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(if (grid) 12.dp else 3.dp),
     ) {
-        for (section in results.sections) {
-            item(
-                key = "class ${section.classId}",
-                span = { GridItemSpan(maxLineSpan) },
-                contentType = "class",
-            ) {
-                Text(
-                    Names.of(Names.classes, section.classId),
-                    Modifier.padding(top = 12.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = extraColors.heading,
-                )
+        for (section in sections) {
+            if (page == ALL_CLASSES) {
+                stickyHeader(key = "class ${section.classId}", contentType = "class") { ClassHeading(index, section) }
             }
             items(
                 section.cards,
@@ -343,9 +403,41 @@ private fun Cards(
                 contentType = { grid },
             ) { card ->
                 val art = index.artUrl(card.id)
-                if (grid) CardTile(card, art) { onCard(card) } else CardRow(card, art) { onCard(card) }
+                val stat = results.choice.sort.stat ?: Stat.MANA
+                if (grid) CardTile(card, art, stat) { onCard(card) } else CardRow(card, art, stat) { onCard(card) }
             }
         }
+        item(key = "notice", span = wide, contentType = "notice") { Notice(Modifier.padding(top = 24.dp)) }
+    }
+}
+
+@Composable
+private fun NoCards(
+    results: Results,
+    page: String,
+    onAllClasses: () -> Unit,
+    onAllCards: () -> Unit,
+) {
+    // It can scroll, because the keyboard may leave little room.
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Message(
+            if (page == ALL_CLASSES) {
+                stringResource(R.string.no_matches)
+            } else {
+                stringResource(R.string.no_class_matches, className(page))
+            },
+            stringResource(R.string.no_matches_help),
+        )
+        if (results.count(ALL_CLASSES) > 0) {
+            Button(onClick = onAllClasses) { Text(stringResource(R.string.look_in_all_classes)) }
+        } else if (results.choice.setId != ALL_CARDS) {
+            Button(onClick = onAllCards) { Text(stringResource(R.string.search_all)) }
+        }
+        Notice(Modifier.padding(top = 32.dp, bottom = 16.dp))
     }
 }
 
@@ -353,6 +445,7 @@ private fun Cards(
 private fun CardTile(
     card: Card,
     art: String,
+    stat: Stat,
     onClick: () -> Unit,
 ) {
     Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = extraColors.card) {
@@ -364,7 +457,7 @@ private fun CardTile(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CardName(card.name, Modifier.weight(1f), lines = 2)
-                ManaBadge(card.cost)
+                StatBadge(card, stat)
             }
         }
     }
@@ -374,6 +467,7 @@ private fun CardTile(
 private fun CardRow(
     card: Card,
     art: String,
+    stat: Stat,
     onClick: () -> Unit,
 ) {
     Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = extraColors.card) {
@@ -384,7 +478,7 @@ private fun CardRow(
         ) {
             Art(art, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)), thumbnail = true)
             CardName(card.name, Modifier.weight(1f), lines = 1)
-            ManaBadge(card.cost)
+            StatBadge(card, stat)
         }
     }
 }
@@ -421,20 +515,30 @@ fun Art(
     )
 }
 
+/** The number that the cards are sorted by. */
 @Composable
-fun ManaBadge(cost: Int?) {
-    if (cost == null) return
-    val description = stringResource(R.string.costs_mana, cost)
+private fun StatBadge(
+    card: Card,
+    stat: Stat,
+) {
+    val number = stat.of(card) ?: return
+    val (text, color, onColor) =
+        when (stat) {
+            Stat.MANA -> Triple(R.string.costs_mana, extraColors.mana, extraColors.onMana)
+            Stat.ATTACK -> Triple(R.string.attack, extraColors.gold, extraColors.onGold)
+            Stat.HEALTH -> Triple(R.string.health, extraColors.health, extraColors.onHealth)
+        }
+    val description = stringResource(text, number)
     Box(
         Modifier
             .size(30.dp)
-            .background(extraColors.mana, CircleShape)
+            .background(color, CircleShape)
             .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            cost.toString(),
-            color = extraColors.onMana,
+            number.toString(),
+            color = onColor,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

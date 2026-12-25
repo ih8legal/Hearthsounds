@@ -241,7 +241,7 @@ class CardSounds(unittest.TestCase):
 class Build(unittest.TestCase):
     def card(self, id, set="BE", **more):
         card = {"id": id, "name": id, "set": set, "cardClass": "MAGE", "type": "MINION", "rarity": "RARE", "cost": 2}
-        return card | more
+        return card | {"attack": 3, "health": 4} | more
 
     def test_sets_are_merged_skipped_and_ordered(self):
         cards = [
@@ -271,6 +271,31 @@ class Build(unittest.TestCase):
         index, _, _ = b.build([self.card("M", classes=["DRUID", "MAGE"])], TABLE, "2026-12-24", SILENT)
         self.assertEqual(index["cards"][0]["classes"], ["DRUID", "MAGE"])
 
+    def test_attack_and_health_are_what_is_printed_on_the_card(self):
+        cards = [
+            self.card("Doomsayer", attack=0, health=7),
+            {"id": "Axe", "name": "Axe", "set": "BE", "type": "WEAPON", "attack": 3, "durability": 2},
+            {"id": "Tavern", "name": "Tavern", "set": "BE", "type": "LOCATION", "health": 3},
+            {"id": "Deathwing", "name": "Deathwing", "set": "BE", "type": "HERO", "health": 30, "armor": 5},
+            {"id": "Fireball", "name": "Fireball", "set": "BE", "type": "SPELL"},
+        ]
+        index, _, _ = b.build(cards, TABLE, "2026-12-24", SILENT)
+        self.assertEqual(
+            {c["id"]: (c.get("attack"), c.get("health")) for c in index["cards"]},
+            {
+                "Doomsayer": (0, 7),
+                "Axe": (3, 2),
+                "Tavern": (None, 3),
+                "Deathwing": (None, None),
+                "Fireball": (None, None),
+            },
+        )
+
+    def test_the_newest_cards_come_first(self):
+        cards = [self.card("Old", dbfId=9), self.card("New", dbfId=120_000), self.card("Skin", "HERO_SKINS", dbfId=700)]
+        index, _, _ = b.build(cards, TABLE, "2026-12-24", SILENT)
+        self.assertEqual([c["id"] for c in index["cards"]], ["New", "Skin", "Old"])
+
     def test_flavor_text_is_cleaned(self):
         self.assertEqual(b.clean("[x]One\n<i>two</i>\u00a0three "), "One two three")
         self.assertIsNone(b.clean("  "))
@@ -278,6 +303,8 @@ class Build(unittest.TestCase):
     def test_a_thin_index_is_refused(self):
         index, _, _ = b.build([self.card("A")], TABLE, "2026-12-24", SILENT)
         self.assertEqual(b.check(index), ["only 1 cards", "only 0 cards with sounds"])
+        index, _, _ = b.build([self.card("A", health=None)], TABLE, "2026-12-24", SILENT)
+        self.assertIn("minions without attack or health", b.check(index))
 
 
 class SetTable(unittest.TestCase):

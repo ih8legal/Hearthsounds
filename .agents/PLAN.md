@@ -14,11 +14,11 @@ Battlegrounds, tokens, other languages, favorites, accounts, in-app messages, iP
 
 Newest first, with the reason, so nobody reopens them by accident.
 
-- Everything about sounds comes from the game's own files on Blizzard's download server: which card they belong to when the list is made, and each sound when someone opens a card. The owner wanted nothing of Firestone's left in the project, so there is no backup. If this becomes a problem, we host the sounds ourselves on GitHub (T04). Blizzard hasn't given permission, and the owner knows it.
+- Everything about sounds comes from the game's own files on Blizzard's download server: which card they belong to when the list is made, and each sound when someone opens a card. The owner wanted nothing of Firestone's left in the project, so there is no backup. If this becomes a problem, we host the sounds ourselves on GitHub (T04). Blizzard hasn't given permission. The owner knows it and won't ask for now. Instead the app says in plain sight that it is a fan app and that the content is Blizzard's.
 - The sounds aren't kept in a private repo. The app couldn't read one without a password that anyone could take out of it, and CI can unpack the sounds again in about two minutes.
 - Don't use the Hearthstone Wiki (wiki.gg) for anything until its host answers the owner's message.
 - No Blizzard art, sounds or logos in this repo. They load at run time.
-- The app reads one index file made by `tools/build_index.py`, so changing a data source never touches app code. One is inside the app. The "Card list" job publishes newer ones on the `card-list` branch, and the app picks them up when it opens. An app only asks for the layout that it can read, which is the number in `index-2.json.gz`. If the layout has to change in a way that installed apps can't read, raise `SCHEMA` in that script. Once the app is released, also keep publishing the old layout for a while.
+- The app reads one index file made by `tools/build_index.py`, so changing a data source never touches app code. One is inside the app. The "Card list" job publishes newer ones on the `card-list` branch, and the app picks them up when it opens. An app only asks for the layout that it can read, which is the number in `index-3.json.gz`. Raise `SCHEMA` in that script if the layout changes in a way that installed apps can't read, or if the app starts to need something that older lists don't have. Once the app is released, also keep publishing the old layout for a while.
 - Android's standard font and stock Material 3. The owner tried a decorated look and turned it down.
 - The name "Hearthsounds" is a placeholder. It lives only in `strings.xml`.
 
@@ -41,7 +41,7 @@ Newest first, with the reason, so nobody reopens them by accident.
 ## Build and check
 
 - `python3 -m unittest discover -s tools` checks the tools. It needs only Python.
-- The app needs a card list in `app/src/main/assets/index.json`. CI makes it on every build: `tools/game_sounds.py` reads the game, and `tools/build_index.py` makes the list. To get one without reading 2 GB, take the published one: `mkdir -p app/src/main/assets && curl -s https://raw.githubusercontent.com/ih8legal/Hearthsounds/card-list/index-2.json.gz | gunzip > app/src/main/assets/index.json`.
+- The app needs a card list in `app/src/main/assets/index.json`. CI makes it on every build: `tools/game_sounds.py` reads the game, and `tools/build_index.py` makes the list. To get one without reading 2 GB, take the published one: `mkdir -p app/src/main/assets && curl -s https://raw.githubusercontent.com/ih8legal/Hearthsounds/card-list/index-3.json.gz | gunzip > app/src/main/assets/index.json`.
 - `./gradlew :app:testDebugUnitTest :app:assembleDebug` needs the Android SDK, so in most cloud sandboxes only CI can run it.
 - CI also runs the app on an emulator and prints small screenshots into that step's log as base64 JPEGs, between SHOT-BEGIN and SHOT-END lines. After REPORT come measurements from the tests, such as how long the card list takes to load.
 
@@ -60,5 +60,6 @@ Live status comes from `python3 .agents/relay.py status`, not this table.
 | T01 | First build. Merged as #1 | |
 | T02 | Get sounds from Blizzard's server, publish the index twice a day and let the app fetch it. Merged as #3 | |
 | T04 | Only if Blizzard's server becomes a problem: unpack the sounds and host them on GitHub. Suggested: a public repo with nothing else in it | The owner's word |
-| T05 | Read which sound belongs to which card from the game too, so nothing depends on Firestone. In #4 | T02 |
+| T05 | Read which sound belongs to which card from the game too, so nothing depends on Firestone. Merged as #4 | T02 |
+| T06 | Give each class its own page, add Blizzard's sort orders, and show the unofficial notice. In #5 | |
 | T03 | Release build and signing | T01, the owner's signing secrets |

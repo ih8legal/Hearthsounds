@@ -4,6 +4,10 @@
 
     <string name="all_cards">All cards</string>
     <string name="search_cards">Search %1$,d cards</string>
+    <plurals name="search_class">
+        <item quantity="one">Search %1$,d %2$s card</item>
+        <item quantity="other">Search %1$,d %2$s cards</item>
+    </plurals>
     <string name="clear_search">Clear search</string>
     <string name="change_set">%1$s, change set</string>
     <string name="show_list">Switch to list view</string>
@@ -12,6 +16,26 @@
     <string name="back">Back</string>
     <string name="close">Close</string>
     <string name="costs_mana">Costs %1$d mana</string>
+    <string name="attack">%1$d attack</string>
+    <string name="health">%1$d health</string>
+
+    <string name="all_classes">All</string>
+    <plurals name="cards">
+        <item quantity="one">%1$,d card</item>
+        <item quantity="other">%1$,d cards</item>
+    </plurals>
+
+    <string name="sort">Sort</string>
+    <string name="sort_by">Sort by</string>
+    <string name="mana_up">Mana: low to high</string>
+    <string name="mana_down">Mana: high to low</string>
+    <string name="name_up">Name: A to Z</string>
+    <string name="name_down">Name: Z to A</string>
+    <string name="attack_up">Attack: low to high</string>
+    <string name="attack_down">Attack: high to low</string>
+    <string name="health_up">Health: low to high</string>
+    <string name="health_down">Health: high to low</string>
+    <string name="newest">Newest first</string>
 
     <string name="choose_a_set">Choose a set</string>
     <string name="standard">Standard</string>
@@ -23,7 +47,6 @@
 
     <string name="filters">Filters</string>
     <string name="clear_all">Clear all</string>
-    <string name="filter_class">Class</string>
     <string name="filter_mana">Mana</string>
     <string name="filter_mana_cost">Mana cost</string>
     <string name="filter_type">Type</string>
@@ -31,7 +54,9 @@
     <string name="show_cards">Show %1$,d cards</string>
     <string name="show_one_card">Show 1 card</string>
     <string name="no_matches">No cards match</string>
+    <string name="no_class_matches">No %1$s cards match</string>
     <string name="no_matches_help">Try another word, or clear the filters.</string>
+    <string name="look_in_all_classes">Look in all classes</string>
     <string name="search_all">Search all cards</string>
     <string name="load_failed">The card list couldn\'t be opened</string>
     <string name="load_failed_help">Install the app again. If that doesn\'t help, this build was made without its card list.</string>
@@ -62,7 +87,10 @@
     <string name="share_failed">That didn\'t work. Check your connection and try again.</string>
     <string name="saved_to_phone">Saved in Music/%1$s</string>
 
-    <string name="about_unofficial">A free fan app. It isn\'t affiliated with or endorsed by Blizzard Entertainment. Hearthstone, its card art and its sounds belong to Blizzard Entertainment, Inc.</string>
+    <string name="notice">Unofficial fan app, not affiliated with or endorsed by Blizzard Entertainment®. Hearthstone® and its card art and sounds belong to Blizzard Entertainment, Inc.</string>
+    <string name="about_unofficial">A free, unofficial fan app. It isn\'t affiliated with, sponsored by or endorsed by Blizzard Entertainment®.</string>
+    <string name="about_content">All card art, sounds, names and texts from Hearthstone® are © Blizzard Entertainment, Inc.</string>
+    <string name="about_trademarks">Hearthstone and Blizzard Entertainment are trademarks or registered trademarks of Blizzard Entertainment, Inc. in the U.S. and/or other countries.</string>
     <string name="about_sources">Card details and art come from HearthstoneJSON. Sounds come from the game\'s own files on Blizzard\'s server.</string>
     <string name="about_version">Version %1$s, cards from %2$s</string>
 </resources>

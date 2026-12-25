@@ -3,6 +3,7 @@ package io.github.ih8legal.hearthsounds.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.ih8legal.hearthsounds.BuildConfig
 import io.github.ih8legal.hearthsounds.R
@@ -56,6 +58,8 @@ fun AboutScreen(
         ) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
             Text(stringResource(R.string.about_unofficial), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.about_content), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.about_trademarks), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.about_sources), style = MaterialTheme.typography.bodyLarge)
             Text(
                 stringResource(R.string.about_version, BuildConfig.VERSION_NAME, cardsFrom.orEmpty()),
@@ -64,4 +68,16 @@ fun AboutScreen(
             )
         }
     }
+}
+
+/** Goes below every list of cards and every card, so nobody takes the app for Blizzard's. */
+@Composable
+fun Notice(modifier: Modifier) {
+    Text(
+        stringResource(R.string.notice),
+        modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
 }

@@ -14,4 +14,6 @@ Card details and art: [HearthstoneJSON](https://hearthstonejson.com). Sounds, an
 
 ## Unofficial
 
-Hearthsounds isn't affiliated with or endorsed by Blizzard Entertainment. Hearthstone, its card art and its sounds belong to Blizzard Entertainment, Inc.
+Hearthsounds is a fan project. It isn't affiliated with, sponsored by or endorsed by Blizzard Entertainment®. All card art, sounds, names and texts from Hearthstone® are © Blizzard Entertainment, Inc.
+
+Hearthstone and Blizzard Entertainment are trademarks or registered trademarks of Blizzard Entertainment, Inc. in the U.S. and/or other countries.

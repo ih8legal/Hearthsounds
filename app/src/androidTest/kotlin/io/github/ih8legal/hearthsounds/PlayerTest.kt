@@ -103,13 +103,24 @@ class PlayerTest {
             val saved = SavedStateHandle()
             val before = LibraryViewModel(app, saved)
             before.choice.filterNotNull().first()
+            val filters = Filters(types = setOf("MINION"), costs = setOf(7))
             before.search("giant")
-            before.filter(Filters(classes = setOf("MAGE"), costs = setOf(7)))
+            before.filter(filters)
+            before.choosePage("MAGE")
 
             val after = LibraryViewModel(app, saved)
             val choice = after.choice.filterNotNull().first()
             assertEquals("giant", choice.query)
-            assertEquals(Filters(classes = setOf("MAGE"), costs = setOf(7)), choice.filters)
+            assertEquals(filters, choice.filters)
+            assertEquals("MAGE", after.page.value)
             assertEquals(choice, after.results.filterNotNull().first().choice)
+        }
+
+    @Test
+    fun filtersThatAnOlderVersionSavedStillWork() =
+        onMain {
+            val saved = SavedStateHandle(mapOf("filters" to """{"classes":["MAGE"],"costs":[7]}"""))
+            val choice = LibraryViewModel(app, saved).choice.filterNotNull().first()
+            assertEquals(Filters(costs = setOf(7)), choice.filters)
         }
 }

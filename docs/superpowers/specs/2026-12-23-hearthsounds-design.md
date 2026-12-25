@@ -9,12 +9,14 @@ A free, unofficial Android app for Hearthstone players. Art comes first: browse 
 ## Rules
 
 - Native Material 3, Android's standard font, light and dark. Colors come from Blizzard's card library: deep red, parchment, gold, mana blue. Don't copy Blizzard's own buttons, frames, lettering or logo.
-- Library: one set at a time, grouped by class, lowest mana first. Large art or compact list. Filters: class, mana, type, rarity. "All cards" searches everything.
+- Library: one set at a time. Large art or compact list. Filters: mana, type, rarity. "All cards" searches everything.
+- Classes: a row of tabs with the face of each class's first hero. The first page has all classes, each under a heading that stays on screen, and every class has a page of its own. A tap or a swipe sideways turns the page. Search and filters work within the page. (Since December 24. Before, there were only small headings and a class filter.)
+- Order: the nine that Blizzard's own card library has, always within a class. Lowest mana comes first unless the person picks another, and the app remembers it. Cards without the number come last. When the order is by attack or health, the cards show that number instead of their mana.
 - Sounds appear only on a card's own page, never in the library.
 - Each sound has a waveform drawn from the real audio, a play button and a share button. Starting one sound stops the last.
 - Sharing hands a file to Android's share menu: a square MP4 clip with the art, or an M4A sound file. "Save to phone" puts the M4A in Music.
 - Tapping a card's art opens it full screen with zoom.
-- Free, no ads, no accounts. The app says it is unofficial and credits Blizzard and its data sources.
+- Free, no ads, no accounts. A short notice below every list of cards and every card says that the app is unofficial and that the content belongs to Blizzard. The About page says it in full, with Blizzard's own trademark wording and the data sources.
 
 ## Data
 
