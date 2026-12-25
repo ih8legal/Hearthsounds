@@ -59,7 +59,7 @@ class DiamondCards(
         card: Card,
         index: CardIndex,
         width: Int,
-    ): DiamondScene = scenes.get("${card.id} ${index.built}") { make(card, index, width) }
+    ): DiamondScene = scenes.get("${card.id} ${index.built} $width") { make(card, index, width) }
 
     private suspend fun make(
         card: Card,
