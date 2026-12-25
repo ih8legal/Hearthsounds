@@ -558,15 +558,19 @@ class Models:
         fields = dict(POINTS)
         if '"second":' in json.dumps(made):
             fields["uv2"] = SECOND
-        if made.get("points"):
+        mesh = scene.nodes[i].mesh
+        if made.pop("points", False) and COLORS in Lists.layout(self.parts.tree(mesh)):
+            made["points"] = True
             fields["tint"] = COLORS
         if scene.nodes[i].recording:
-            fields["number"] = self._numbers(scene.nodes[i].mesh)
-        out = {"mesh": self.lists.model(scene.nodes[i].mesh, fields), "paint": made}
+            fields["number"] = self._numbers(mesh)
+        out = {"mesh": self.lists.model(mesh, fields), "paint": made}
         if not made.get("cuts"):
             blend = [setting(material, state) for state in material["blend"]]
             if blend != OPAQUE:
                 out["blend"] = blend
+            else:
+                made["solid"] = True
             if blend[0] == SRC_ALPHA and "mask" in made and "effect" not in made:
                 made["mask"]["fades"] = True  # Taking the color away too would leave something dark behind.
         cull = setting(material, material["cull"])

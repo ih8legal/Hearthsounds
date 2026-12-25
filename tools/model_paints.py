@@ -282,7 +282,7 @@ def _effect(stuff, **more):
 
 def _with_effect(stuff):
     out = {"main": _main(stuff), "color": _strong(stuff)}
-    if not stuff.on("_UseAlpha"):
+    if stuff.number("_UseAlpha", 1) < 0.5:  # An older version of this program doesn't ask.
         out["solid"] = True
     return _with(out, effect=_effect(stuff, share="alpha"))
 
