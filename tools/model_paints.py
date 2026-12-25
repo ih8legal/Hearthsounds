@@ -81,8 +81,12 @@ class Stuff:
             if name in vectors and isinstance(vectors[name], list):
                 default = vectors[name]
                 break
-        now = self._now.get(name, default)
-        return [now.get(i, x) for i, x in enumerate(default)] if isinstance(now, dict) else [*now]
+        return self._changed(name, default)
+
+    def _changed(self, name, usual):
+        """Numbers that belong together. Sometimes only a few of them are different now."""
+        now = self._now.get(name, usual)
+        return [now.get(i, x) for i, x in enumerate(usual)] if isinstance(now, dict) else [*now]
 
     def on(self, name):
         return self.number(name) > 0.5
@@ -96,7 +100,7 @@ class Stuff:
         if not found:
             return None
         which, size, offset = found
-        width, height, right, up = self._now.get(slot + "_ST", [*size, *offset])
+        width, height, right, up = self._changed(slot + "_ST", [*size, *offset])
         part = [width * scale[0], height * scale[1], right * scale[0], up * scale[1]]
         return {"texture": which, "part": part, "roll": [r * PACE for r in roll]} | more
 
@@ -126,13 +130,14 @@ def _golden(material, now):
     """A paint with a look. The colors and numbers in there can change with the timeline too."""
     tree = material["tree"]
     saved = tree["m_SavedProperties"]
-    floats = [(k, now.get(k, v)) for k, v in saved["m_Floats"]]
-    colors = [(k, dict(zip(v, now[k])) if isinstance(now.get(k), list) else v) for k, v in saved["m_Colors"]]
+    stuff = Stuff(material, now)
+    floats = [(name, now.get(name, value)) for name, value in saved["m_Floats"]]
+    colors = [(name, dict(zip("rgba", stuff.vector(name)))) for name, _ in saved["m_Colors"]]
     changed = tree | {"m_SavedProperties": saved | {"m_Floats": floats, "m_Colors": colors}}
     found = look(Material(changed, None, EFFECTS), lambda reference: reference and material["follow"](reference), None)
     if not found:
         return None
-    main = Stuff(material, now).texture("_MainTex")
+    main = stuff.texture("_MainTex")
     out = {"look": found, "part": main["part"]}
     if material["shader"] == EFFECTS:
         out["solid"] = True

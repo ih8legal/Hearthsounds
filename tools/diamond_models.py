@@ -297,7 +297,7 @@ class Scene:
 
     def material(self, i, piece, material, time):
         """The numbers of a material that are different now."""
-        names = {crc(name) & 0x0FFFFFFF: name for name in material["names"]}
+        names = {crc(name) & 0x0FFFFFFF: (name, parts) for name, parts in material["names"].items()}
         now = {}
         for animation, inside, path in self.playing(i, time):
             now |= animation.material(path, names, inside)
@@ -333,7 +333,8 @@ class Materials:
                 "floats": floats,
                 "colors": colors,
                 "textures": slots,
-                "names": {*floats, *colors, *(f"{slot}_ST" for slot in slots)},
+                # Whether each has one number or several that belong together
+                "names": dict.fromkeys(floats, False) | dict.fromkeys([*colors, *(f"{s}_ST" for s in slots)], True),
                 "follow": follow,
             }
         return self._known[thing]

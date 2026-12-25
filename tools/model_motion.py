@@ -103,13 +103,14 @@ class Animation:
         return found and [found[part](time) for part in sorted(found)]
 
     def material(self, path, names, time):
-        """{name: number or {part: number}} for what this changes of a material. `names` are the ones it could be."""
+        """{name: number, or {part: number}} for what this changes of a material. `names` has the ones it could be, each
+        with whether it has several numbers."""
         out = {}
         for (where, kind, what), curves in self._curves.items():
-            name = names.get(what & 0x0FFFFFFF) if where == path and kind in RENDERERS else None
-            if name:
+            name, has_parts = names.get(what & 0x0FFFFFFF, (None, False))
+            if name and where == path and kind in RENDERERS:
                 value = curves[0](time)
-                if what >> 28:  # one part of a color or vector
+                if has_parts:
                     out.setdefault(name, {})[what >> 28 & 3] = value
                 else:
                     out[name] = value
