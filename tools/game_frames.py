@@ -34,7 +34,7 @@ from game_sounds import Reader
 
 # The game's code names these with their numbers.
 PREFABS = {
-    "MINION": {"normal": "d00eb0f79080e0749993fe4619e9143d", "golden": "b0f0a4abee3293540830967b829f2bec"},
+    "MINION": {"normal": "d00eb0f79080e0749993fe4619e9143d", "golden": "b0f0a4abee3293540830967b829f2bec", "diamond": "5fdbef3fa7e0c05419050d01202a85d3"},
     "SPELL": {"normal": "3c3f5189f0d0b3745a1c1ca21d41efe0", "golden": "5105f461bc4a48e4c8bf452b93cfd772"},
     "WEAPON": {"normal": "30888a1fdca5c6c43abcc5d9dca55783", "golden": "c7736007f7a350942bbe40e466ac357c"},
     "HERO": {"normal": "a977c49edb5fb5d4c8dee4d2344d1395", "golden": "aca669662daf766449cd351fe4691f8f"},

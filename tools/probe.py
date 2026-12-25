@@ -1,18 +1,17 @@
-"""Scratch: first pictures of diamond models."""
-import json, traceback, collections
+"""Scratch: the diamond frame."""
+import json, subprocess, sys
 import numpy as np
-from PIL import Image
 from dia import Dia, shot
-from dia_draw import Painter
-from dia_all import every
-D = Dia(); P = Painter(D); found = every(D); print("FOUND", len(found), json.dumps(found["TIME_609"]), json.dumps(found["AV_100"])); print("IDS", " ".join(sorted(found)))
-for card in ("AV_100", "BE_557", "TIME_609"):
-    try:
-        T = P.things(D.nodes(found[card]["guid"])); print("ORDER", card, [(t["queue"], t["node"]["name"][:18], t["sub"], t["mat"]["shader"]["name"], t["mat"]["shader"]["passes"][0]["blend"][:2], t["mat"]["shader"]["passes"][0]["zwrite"], t["mat"]["shader"]["passes"][0]["cull"]) for t in T])
-        va = next(t["node"]["va"] for t in T if t["node"].get("va")); print("VA", {k: va[k] for k in ("AnimationSpeed", "VertexCount", "RecordedFrameCount", "OriginalFrameCount", "OriginalFPS", "AnimationData")})
-        ims = []
-        for mask in ("0.", "c.a", "1."):
-            P.fxmask = mask; ims.append(P.draw(T, 0.5, clear=(.2, .2, .2, 1)))
-        ims += [P.draw(T, s, clear=(.2, .2, .2, 1)) for s in (2., 4.)]; ims.append(P.draw(T, .5, clear=(.2, .2, .2, 1), keep=lambda t: t["mat"]["shader"]["name"] != "VAT/Depth_Mask"))
-        shot(card, Image.fromarray(np.vstack([np.hstack(ims[:3]), np.hstack(ims[3:])])).convert("RGB"), 80)
-    except Exception: traceback.print_exc()
+D = Dia(); r = lambda a: np.round(np.asarray(a, float), 4).tolist()
+name, root = D.parts.numbered("5fdbef3fa7e0c05419050d01202a85d3")
+for n in D.walk(name, root):
+    if n["name"] in ("PortraitFrame_RTT_mesh", "PortraitFrame_RTT_background"):
+        m = D.mesh(n["mesh"]); w = (n["m"] @ np.c_[m["pos"], np.ones(m["n"])].T).T[:, :3]; print("MESHDUMP", n["name"], json.dumps({"at": r(w), "uv": r(m["uv"]), "tri": m["subs"][0].tolist()}))
+    if "RTT" in n["name"] or "Prismatic" in n["name"] or n["name"] in ("Mesh", "ClassColor_Mesh", "Unique_Ally_Dragon"): print("AT", n["name"], n["on"], n.get("draw"), [D.mat(x)["name"] for x in n.get("mats", []) if x])
+    if n.get("Animator"):
+        print("ANIMATOR", n["name"], json.dumps(n["Animator"])[:600]); c = D.parts.follow(name, n["Animator"]["m_Controller"])
+        if c: t = D.parts.tree(c); print("CONTROLLER", t["m_Name"], [D.parts.tree(D.parts.follow(c[0], x))["m_Name"] for x in t["m_AnimationClips"]])
+subprocess.run([sys.executable, "tools/game_frames.py", "--out", "/tmp/cache/game-frames.json"], check=True)
+d = json.load(open("/tmp/cache/game-frames.json")); f = d["frames"]["MINION"]["diamond"]
+for p in f["parts"]: print("PART", json.dumps(p))
+print("TEXTS", json.dumps({k: {a: b for a, b in v.items() if a in ("at", "size", "width", "height", "color", "outline")} for k, v in f["texts"].items()}))
