@@ -27,6 +27,7 @@ FLOW = """vec4 w = texture(FlowMapTex, uv); vec2 p = (w.xy - FlowMapScale.zw) * 
  vec4 c = texture(MainTex, mainAt() + (e.xy - .5) * EffectDistort.xy * w.z) * Color; c.rgb = blend(c.rgb, e, EffectBlend, w.z);"""
 FRAG = {
  "VAT/Unlit_Diffuse": "void main(){ o = vec4(texture(MainTex, st(uv, MainTex_ST)).rgb * Color.rgb, 1.); }",
+ "VAT/Unlit_Diffuse_FadeTexture": "uniform float VAT_UVStart, MainTex_Blend; void main(){ float h = VAT_UVStart / 2.; vec2 p = uv * vec2(1., h); o = vec4(mix(texture(MainTex, p), texture(MainTex, p + vec2(0., h)), MainTex_Blend).rgb * Color.rgb, 1.); }",
  "VAT/Unlit_Transparent": "void main(){ o = texture(MainTex, st(uv, MainTex_ST)) * Color * Intensity; }",
  "VAT/Simple_Scroll": MAIN + "void main(){ o = texture(MainTex, mainAt()) * Color * Intensity; }",
  "VAT/Simple_Scroll_Masked": MAIN + "void main(){ o = texture(MainTex, mainAt()) * Color * Intensity; " + MASK + " o *= m.r; }",
@@ -127,7 +128,7 @@ class Painter:
                 def put(name, value):
                     if name in p: p[name].value = tuple(map(float, value))[:p[name].dimension] if np.ndim(value) else float(value)
                 for k in ("Color", "FXTint", "EffectColor", "EffectBlend", "EffectTranslate", "EffectRotate", "EffectScale", "EffectDistort", "FlowMapTranslate", "FlowMapScale", "WhiteColor", "MidColor", "LastColor", "ScrollingSpeed", "Color2", "SecondTexSpeed_NoiseForce", "VertexMaskUVScaleOffset", "VertexMaskLinearGradient"): put(k, ve("_" + k))
-                for k in ("Intensity", "FXIntensity", "FXRotate", "DistortionIntensity", "MaskIntensity", "FXUVSource", "MaskUVSource", "UseAlpha", *"TextureType ColorMul ColorAdd AlphaMul Coloring MiddlePointPos Scrolling SwapUV SecondTexture SecondTextureType ColorMul2 SecondTexRotation SecondTexRotSpeed SecondTexInitRot SecondTexSwapUV Dissolve DissolveFactor DissolveSmoothness MinAlpha VertexMask VertexMaskAlphaMul".split()): put(k, fl("_" + k, 1. if "ntensity" in k else 0.))
+                for k in ("Intensity", "FXIntensity", "FXRotate", "DistortionIntensity", "MaskIntensity", "FXUVSource", "MaskUVSource", "UseAlpha", "VAT_UVStart", "MainTex_Blend", *"TextureType ColorMul ColorAdd AlphaMul Coloring MiddlePointPos Scrolling SwapUV SecondTexture SecondTextureType ColorMul2 SecondTexRotation SecondTexRotSpeed SecondTexInitRot SecondTexSwapUV Dissolve DissolveFactor DissolveSmoothness MinAlpha VertexMask VertexMaskAlphaMul".split()): put(k, fl("_" + k, 1. if "ntensity" in k else 0.))
                 for k in ("MainTex", "FX", "Distortion", "Mask"): put(k + "Scroll", (fl(f"_{k}ScrollX"), fl(f"_{k}ScrollY"))); put(k + "Scale", (fl(f"_{k}ScaleX", 1.), fl(f"_{k}ScaleY", 1.)))
                 alias = {}
                 if s["name"].endswith("Simple_Scroll"): put("MainTexScroll", (fl("_ScrollX"), fl("_ScrollY"))); put("MainTexScale", (1, 1))

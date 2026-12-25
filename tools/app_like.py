@@ -90,6 +90,9 @@ class Painter:
             piece, start, size = m["corners"]; total = max(a + c for a, c in m["pieces"]); idx = np.frombuffer(self.piece(piece), "<u4" if size == 4 else "<u2", total, start).astype("u4")
             self.vao[n] = self.gl.vertex_array(self.prog, [(self.gl.buffer(out.tobytes()), "3f 2f 2f", "at", "uv", "uv2")], self.gl.buffer(idx.tobytes()))
         return self.vao[n]
+    def own(self, m):
+        """a mesh that isn't in the lists"""
+        out = np.hstack([m["pos"], m["uv"], m["uv2"]]).astype("f4"); return self.gl.vertex_array(self.prog, [(self.gl.buffer(out.tobytes()), "3f 2f 2f", "at", "uv", "uv2")], self.gl.buffer(np.concatenate(m["subs"]).astype("u4").tobytes()))
     def set(self, **v):
         for k, x in v.items(): self.prog[k].value = x
     def frame(self, card, golden=False):
@@ -98,7 +101,7 @@ class Painter:
         model = None
         for part in [*f["parts"], None]:
             if part is None:
-                if model: self.model(model, card["model"])
+                if model: self.model(model, card["model"], card.get("plane"))
                 break
             if not card["has"].issuperset(part.get("only", ())): continue
             use = part.get("use", ()); tex = [t and (self.white if t[0] < 0 else self.texture(t[0]), t[1:]) for t in part["textures"]]
@@ -124,10 +127,10 @@ class Painter:
             if k == "add": g.enable(moderngl.BLEND); g.blend_func = (moderngl.ONE, moderngl.ONE, moderngl.ONE, moderngl.ONE)
             elif see: g.enable(moderngl.BLEND); g.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA, moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA) if k == "clear" else (moderngl.DST_COLOR, moderngl.ZERO, moderngl.ZERO, moderngl.ONE)
             else: g.disable(moderngl.BLEND)
-            self.fbo.depth_mask = not see; v = self.mesh(part["mesh"]); a, n = self.d["meshes"][part["mesh"]]["pieces"][min(part["piece"], len(self.d["meshes"][part["mesh"]]["pieces"]) - 1)] if part["mesh"] >= 0 else (0, 6); v.render(moderngl.TRIANGLES, n, first=a); self.fbo.depth_mask = True
-    def model(self, part, texture):
+            self.fbo.depth_mask = not see; v = card.get("wall") if "backdrop" in use and card.get("wall") else self.mesh(part["mesh"]); a, n = (0, v.vertices) if v is card.get("wall") else self.d["meshes"][part["mesh"]]["pieces"][min(part["piece"], len(self.d["meshes"][part["mesh"]]["pieces"]) - 1)] if part["mesh"] >= 0 else (0, 6); v.render(moderngl.TRIANGLES, n, first=a); self.fbo.depth_mask = True
+    def model(self, part, texture, plane=None):
         g = self.gl; at = part["at"]; self.set(place=[tuple(at[i:i + 4]) for i in (0, 4, 8)], part1=(1., 1., 0., 0.), part2=(1., 1., 0., 0.), color=(1., 1., 1., 1.), color2=(1., 1., 1., 1.), paint=7, split=0., two=False); texture.use(0); self.prog["first"].value = 0
-        g.enable(moderngl.BLEND); g.blend_func = (moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA); self.fbo.depth_mask = False; self.mesh(part["mesh"]).render(moderngl.TRIANGLES); self.fbo.depth_mask = True
+        g.enable(moderngl.BLEND); g.blend_func = (moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA); self.fbo.depth_mask = False; (plane or self.mesh(part["mesh"])).render(moderngl.TRIANGLES); self.fbo.depth_mask = True
     def texts(self, card, golden=False):
         g = self.gl; f = self.d["frames"][card["kind"]][golden if isinstance(golden, str) else "golden" if golden else "normal"]
         for name, T in f["texts"].items():
