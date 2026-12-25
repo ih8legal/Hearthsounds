@@ -1,5 +1,6 @@
 package io.github.ih8legal.hearthsounds
 
+import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.cards.CardLayer
 import io.github.ih8legal.hearthsounds.cards.CardLook
 import io.github.ih8legal.hearthsounds.cards.FrameList
@@ -91,7 +92,13 @@ class CardFaceTest {
                 {"mesh": -1, "piece": 0, "at": [1], "paint": "clear", "textures": [[-1, 1, 1, 0, 0]], "colors": [[1, 1, 1, 1]], "only": ["runes", "2 runes"], "use": ["rune 2"]},
                 {"mesh": -1, "piece": 0, "at": [1], "paint": "shadow", "textures": [null], "colors": [[0, 0, 0, 1]], "only": ["faction"], "use": ["faction icon"]}
               ], "texts": {"name": {"at": [1], "width": 2, "height": 0.5, "size": 0.1, "lines": 1, "font": 0, "color": [1, 1, 1, 1], "mesh": 3, "outline": 0.04, "outlineColor": [0, 0, 0, 1], "smallest": 0.05}}},
-              "golden": {"parts": [{"mesh": 0, "piece": 2, "at": [1], "paint": "tint", "textures": [[8, 1, 1, 0, 0]], "colors": [[1, 1, 1, 1]], "use": ["class color"]}], "texts": {}}}},
+              "golden": {"parts": [{"mesh": 0, "piece": 2, "at": [1], "paint": "tint", "textures": [[8, 1, 1, 0, 0]], "colors": [[1, 1, 1, 1]], "use": ["class color"]}], "texts": {}},
+              "diamond": {"parts": [
+                {"mesh": 0, "piece": 0, "at": [1], "paint": "two", "textures": [[7, 1, 1, 0, 0], [8, 1, 1, 0, 0]], "colors": [[1, 1, 1, 1], [1, 1, 1, 1]], "use": ["backdrop"], "only": ["model"]},
+                {"mesh": 0, "piece": 1, "at": [1], "paint": "plain", "textures": [[-1, 1, 1, 0, 0]], "colors": [[1, 1, 1, 1]], "use": ["art"]},
+                {"mesh": 0, "piece": 2, "at": [1], "paint": "plain", "textures": [[-1, 1, 1, 0, 0]], "colors": [[1, 1, 1, 1]], "use": ["model"], "only": ["model"]},
+                {"mesh": 0, "piece": 0, "at": [1], "paint": "add", "textures": [[9, 1, 1, 0, 0]], "colors": [[1, 1, 1, 0.5]]}
+              ], "texts": {}}}},
             "classes": {"MINION": {"MAGE": [20, 21], "DRUID": [22, 23]}},
             "factions": {"ZERG": [[30, 1, 1, 0, 0], [31, 0.5, 1, 0, 0]]},
             "runes": {"Blood": [40, 0.25, 1, 0, 0], "Frost": [41, 0.25, 1, 0.5, 0]},
@@ -103,7 +110,7 @@ class CardFaceTest {
     @Test
     fun `a card's own things go into its frame`() {
         val face = card(runes = "1 Blood, 1 Frost").face(list.look("ID"))
-        val layers = list.layers(face, golden = false)
+        val layers = list.layers(face, ArtVersion.NORMAL)
         assertEquals(listOf(20, CardLayer.ART, 5, 6, 41, 31), layers.map { it.first })
         assertEquals(listOf(CardLayer.NOTHING, 4, 9), layers.take(3).map { it.second })
         assertEquals(listOf(1f, 1f, 0.5f, 0f), layers[3].firstPart)
@@ -115,18 +122,28 @@ class CardFaceTest {
 
     @Test
     fun `without an icon of its set the second texture has no effect`() {
-        val layer = list.layers(card(rarity = "FREE").face(CardLook()), golden = false).last()
+        val layer = list.layers(card(rarity = "FREE").face(CardLook()), ArtVersion.NORMAL).last()
         assertEquals(listOf(CardLayer.NOTHING, 0f), listOf(layer.second, layer.secondColor[3]))
     }
 
     @Test
     fun `two classes share a card`() {
         val face = card(classes = listOf("DRUID", "MAGE")).face(CardLook())
-        val body = list.layers(face, golden = false).first()
+        val body = list.layers(face, ArtVersion.NORMAL).first()
         assertEquals(listOf(23, 21, 0.5f), listOf(body.first, body.right, body.split))
-        val ribbon = list.layers(face, golden = true).single()
+        val ribbon = list.layers(face, ArtVersion.GOLDEN).single()
         assertEquals(PartPaint.TINT, ribbon.paint)
         assertEquals(listOf(listOf(0.4f, 0.3f, 0.1f, 1f), listOf(0.4f, 0.5f, 0.7f, 1f)), listOf(ribbon.color, ribbon.secondColor))
+    }
+
+    @Test
+    fun `a diamond card has a scene instead of its art`() {
+        val layers = list.layers(card().face(CardLook()), ArtVersion.DIAMOND, backdrop = listOf(0.1f, 0.2f, 0.3f))
+        assertEquals(listOf(7, CardLayer.MODEL, 9), layers.map { it.first })
+        assertEquals(listOf(true, false, false), layers.map { it.isBackdrop })
+        assertEquals(listOf(0.1f, 0.2f, 0.3f, 1f), layers.first().color)
+        assertEquals(listOf(7, 8, 9), layers.flatMap { it.textures })
+        assertEquals(PartPaint.ADD, layers.last().paint)
     }
 
     @Test
@@ -138,7 +155,7 @@ class CardFaceTest {
         assertEquals(16L..35L, list.piece(0).range)
         assertEquals(64, list.texture(0).width)
         assertEquals(listOf(3, 500), with(list.font(0)) { listOf(start, size) })
-        assertEquals(3, list.frame("MINION", golden = false).texts.getValue("name").mesh)
-        assertThrows(IOException::class.java) { list.frame("SPELL", golden = false) }
+        assertEquals(3, list.frame("MINION", ArtVersion.NORMAL).texts.getValue("name").mesh)
+        assertThrows(IOException::class.java) { list.frame("SPELL", ArtVersion.NORMAL) }
     }
 }

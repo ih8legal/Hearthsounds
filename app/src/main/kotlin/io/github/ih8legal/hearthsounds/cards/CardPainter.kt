@@ -22,6 +22,8 @@ class GlTexture(
 /** A mesh on the graphics chip. */
 class GlMesh(
     val name: Int,
+    /** What its points and corners are in. */
+    val buffers: List<Int>,
     val cornerKind: Int,
     val cornerSize: Int,
     /** The first corner of a piece, and how many it has. */
@@ -61,6 +63,7 @@ enum class Brush {
     SHADOW,
     STAIN,
     CLEAR,
+    ADD,
 
     /** Writing. It is on top of everything. */
     TEXT,
@@ -70,9 +73,12 @@ enum class Brush {
 
     /** Only the shape, in white. */
     SHAPE,
+
+    /** Can't be seen itself, and nor can what is behind it. */
+    WINDOW,
     ;
 
-    val isSeeThrough get() = this == SHADOW || this == STAIN || this == CLEAR || this == TEXT
+    val isSeeThrough get() = this == SHADOW || this == STAIN || this == CLEAR || this == ADD || this == TEXT
 }
 
 /** The part of the game's space that a picture of a card shows. */
@@ -99,7 +105,7 @@ class CardBox private constructor(
 
 /** Paints cards with OpenGL. */
 internal class CardPainter(
-    private val gl: HiddenGl,
+    private val gl: GlContext,
 ) {
     private val program: Int
     private val places = HashMap<String, Int>()
@@ -194,8 +200,7 @@ internal class CardPainter(
     ): GlMesh {
         val name = glName(GLES30::glGenVertexArrays)
         GLES30.glBindVertexArray(name)
-        fill(GLES30.GL_ARRAY_BUFFER, points)
-        fill(GLES30.GL_ELEMENT_ARRAY_BUFFER, corners)
+        val buffers = listOf(fill(GLES30.GL_ARRAY_BUFFER, points), fill(GLES30.GL_ELEMENT_ARRAY_BUFFER, corners))
         numbers(AT, 3, 4, source.pointSize, 0)
         for ((place, about) in listOf(UV to source.uv, UV2 to source.uv2)) {
             if (about != null) numbers(place, 2, about[1], source.pointSize, about[0])
@@ -203,15 +208,31 @@ internal class CardPainter(
         GLES30.glBindVertexArray(0)
         checkGl()
         val kind = if (source.cornerSize == 4) GLES30.GL_UNSIGNED_INT else GLES30.GL_UNSIGNED_SHORT
-        return GlMesh(name, kind, source.cornerSize, source::piece)
+        return GlMesh(name, buffers, kind, source.cornerSize, source::piece)
+    }
+
+    fun mesh(loaded: LoadedMesh): GlMesh =
+        with(loaded.mesh) {
+            mesh(
+                source = this,
+                points = directBuffer(loaded.points, pointsStart, pointCount * pointSize),
+                corners = directBuffer(loaded.corners, cornersStart, cornerCount * cornerSize),
+            )
+        }
+
+    fun delete(mesh: GlMesh) {
+        GLES30.glDeleteVertexArrays(1, intArrayOf(mesh.name), 0)
+        GLES30.glDeleteBuffers(mesh.buffers.size, mesh.buffers.toIntArray(), 0)
     }
 
     private fun fill(
         kind: Int,
         bytes: ByteBuffer,
-    ) {
-        GLES30.glBindBuffer(kind, glName(GLES30::glGenBuffers))
+    ): Int {
+        val name = glName(GLES30::glGenBuffers)
+        GLES30.glBindBuffer(kind, name)
         GLES30.glBufferData(kind, bytes.remaining(), bytes, GLES30.GL_STATIC_DRAW)
+        return name
     }
 
     private fun numbers(
@@ -253,6 +274,7 @@ internal class CardPainter(
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, sheet.smooth)
         GLES30.glViewport(0, 0, width, height)
         GLES30.glDepthMask(true)
+        GLES30.glColorMask(true, true, true, true)
         GLES30.glClearColor(0f, 0f, 0f, 0f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         GLES30.glUseProgram(program)
@@ -262,6 +284,7 @@ internal class CardPainter(
         val up = -2 / box.height
         set("view", listOf(across, -across * (box.left + box.width / 2), up, -up * (box.bottom + box.height / 2)))
         layers.forEach(::paint)
+        GLES30.glColorMask(true, true, true, true)
         GLES30.glBindVertexArray(0)
         val picture = sheet.read()
         checkGl()
@@ -286,6 +309,8 @@ internal class CardPainter(
         enable(GLES30.GL_DEPTH_TEST, layer.brush != Brush.TEXT)
         enable(GLES30.GL_BLEND, layer.brush.isSeeThrough)
         GLES30.glDepthMask(!layer.brush.isSeeThrough)
+        val shows = layer.brush != Brush.WINDOW
+        GLES30.glColorMask(shows, shows, shows, shows)
         when (layer.brush) {
             Brush.SHADOW, Brush.STAIN ->
                 GLES30.glBlendFuncSeparate(GLES30.GL_DST_COLOR, GLES30.GL_ZERO, GLES30.GL_ZERO, GLES30.GL_ONE)
@@ -417,8 +442,9 @@ void main() {
     else if (brush == 4) o = vec4(t.rgb + t.a * 0.8 * color.rgb, 1.0);
     else if (brush == 5) o = vec4(mix(vec3(1.0), min(t.rgb + color.rgb, 1.0), t.a), 1.0);
     else if (brush == 6) o = vec4(mix(vec3(1.0), t.rgb * color.rgb, t.a), 1.0);
-    else if (brush == 9) o = vec4(0.0, 0.0, 0.0, 1.0 - min(dot(shade, vec3(1.0 / 3.0)), 1.0));
-    else if (brush == 10) o = vec4(1.0);
+    else if (brush == 8) o = vec4(t.rgb * color.rgb * color.a, 0.0);
+    else if (brush == 10) o = vec4(0.0, 0.0, 0.0, 1.0 - min(dot(shade, vec3(1.0 / 3.0)), 1.0));
+    else if (brush >= 11) o = vec4(1.0);
     else o = t * color;
 }
 """

@@ -3,6 +3,7 @@ package io.github.ih8legal.hearthsounds.cards
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.util.Half
+import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.DrawingList
@@ -39,6 +40,42 @@ class GoldenFrame(
     val art: RectF,
 )
 
+/** A diamond card without its scene, which goes between two pictures. */
+class DiamondFrame(
+    val behind: Bitmap,
+    /** Clear where the scene can be seen. */
+    val front: Bitmap,
+    /**
+     * The triangles that the scene's picture is painted on. For each corner, its place on the card and then on the
+     * picture. Both go from 0 to 1, to the right and up.
+     */
+    val window: FloatArray,
+)
+
+/** A mesh with the bytes of its points and corners, just like they are in the game's files. */
+class LoadedMesh(
+    val mesh: Mesh,
+    val points: ByteArray,
+    val corners: ByteArray,
+) {
+    /** For each corner of a piece's triangles, the three numbers of its place and the two of its place on the first texture. */
+    fun corners(piece: Int): List<FloatArray> {
+        val points = ByteBuffer.wrap(points).order(ByteOrder.LITTLE_ENDIAN)
+        val corners = ByteBuffer.wrap(corners).order(ByteOrder.LITTLE_ENDIAN)
+        val (uvStart, uvSize) = checkNotNull(mesh.uv)
+        val (from, count) = mesh.piece(piece)
+        return (from until from + count).map { corner ->
+            val at = mesh.cornersStart + corner * mesh.cornerSize
+            val number = if (mesh.cornerSize == 4) corners.getInt(at) else corners.getShort(at).toInt() and 0xffff
+            val point = mesh.pointsStart + number * mesh.pointSize
+            FloatArray(5) { i ->
+                val here = if (i < 3) point + i * 4 else point + uvStart + (i - 3) * uvSize
+                if (i < 3 || uvSize == 4) points.getFloat(here) else Half.toFloat(points.getShort(here))
+            }
+        }
+    }
+}
+
 /**
  * Draws whole cards like the game does. The frames, letters and icons come out of the game's files, and stay on the
  * phone.
@@ -73,7 +110,7 @@ class CardPictures(
     ): Bitmap =
         withKit(index) { kit ->
             val art = artOf(index.artUrl(card.id)) ?: throw IOException("The art of ${card.id} can't be loaded")
-            kit.draw(card.face(kit.list.look(card.id)), golden = false, width, art)
+            kit.draw(card.face(kit.list.look(card.id)), ArtVersion.NORMAL, width, art)
         }
 
     /** @throws IOException if something for it can't be loaded */
@@ -85,15 +122,30 @@ class CardPictures(
         goldenFrames.get("${card.id} ${index.built} $width") {
             withKit(index) { kit ->
                 val face = card.face(kit.list.look(card.id))
-                val layer = kit.list.layers(face, golden = true).first { it.first == CardLayer.ART }
+                val layer = kit.list.layers(face, ArtVersion.GOLDEN).first { it.first == CardLayer.ART }
                 val box = CardBox.of(face.kind)
                 GoldenFrame(
-                    picture = kit.draw(face, golden = true, width, art = null),
+                    picture = kit.draw(face, ArtVersion.GOLDEN, width, art = null),
                     opening = kit.shape(layer, box, width / 2),
                     art = kit.window(layer, box),
                 )
             }
         }
+
+    /**
+     * @param backdrop the color behind the scene
+     * @param window the mesh that the scene's picture is painted on, if it isn't the one of the frame
+     * @param wall the same for what is behind the scene
+     * @throws IOException if something for it can't be loaded
+     */
+    suspend fun diamondFrame(
+        card: Card,
+        index: CardIndex,
+        width: Int,
+        backdrop: List<Float>,
+        window: LoadedMesh?,
+        wall: LoadedMesh?,
+    ): DiamondFrame = withKit(index) { kit -> kit.diamondFrame(card.face(kit.list.look(card.id)), width, backdrop, window, wall) }
 
     private suspend fun <T> withKit(
         index: CardIndex,
@@ -138,7 +190,7 @@ class CardPictures(
     }
 
     private fun newPainter(): CardPainter {
-        val gl = HiddenGl()
+        val gl = GlContext()
         return runCatching { CardPainter(gl) }.onFailure { gl.close() }.getOrThrow()
     }
 
@@ -194,14 +246,12 @@ class CardPictures(
         private suspend fun letters(number: Int): LetterPainter =
             letters.get(number) { list.font(number).let { LetterPainter(it, piece(it.piece)) } }
 
+        private suspend fun loaded(number: Int): LoadedMesh =
+            list.mesh(number).let { LoadedMesh(it, piece(it.pointsPiece), piece(it.cornersPiece)) }
+
         private suspend fun mesh(number: Int): GlMesh {
             if (number == CardLayer.SQUARE) return paint { square }
-            return meshes.get(number) {
-                val mesh = list.mesh(number)
-                val points = directBuffer(piece(mesh.pointsPiece), mesh.pointsStart, mesh.pointCount * mesh.pointSize)
-                val corners = directBuffer(piece(mesh.cornersPiece), mesh.cornersStart, mesh.cornerCount * mesh.cornerSize)
-                paint { mesh(mesh, points, corners) }
-            }
+            return meshes.get(number) { loaded(number).let { paint { mesh(it) } } }
         }
 
         private suspend fun texture(number: Int): GlTexture =
@@ -214,20 +264,59 @@ class CardPictures(
         /** @param art the card's art, or null to leave a hole in its place */
         suspend fun draw(
             face: CardFace,
-            golden: Boolean,
+            version: ArtVersion,
             width: Int,
             art: Bitmap?,
-        ): Bitmap {
-            val layers = list.layers(face, golden)
-            val texts = list.frame(face.kind, golden).texts.mapNotNull { (name, room) -> face.texts[name]?.let { room to it } }
-            val meshes = loadAll((layers.map { it.mesh } + texts.map { (room) -> room.mesh ?: CardLayer.SQUARE }).distinct(), ::mesh)
+        ): Bitmap = draw(list.layers(face, version), texts(face, version), CardBox.of(face.kind), width, art)
+
+        private fun texts(
+            face: CardFace,
+            version: ArtVersion,
+        ) = list.frame(face.kind, version).texts.mapNotNull { (name, room) -> face.texts[name]?.let { room to it } }
+
+        suspend fun diamondFrame(
+            face: CardFace,
+            width: Int,
+            backdrop: List<Float>,
+            window: LoadedMesh?,
+            wall: LoadedMesh?,
+        ): DiamondFrame {
             val box = CardBox.of(face.kind)
+            val (scene, others) = list.layers(face, ArtVersion.DIAMOND, backdrop).partition { it.first == CardLayer.MODEL }
+            val opening = scene.single().let { if (window == null) it else it.copy(mesh = OWN_WINDOW, piece = 0) }
+            val layers = others.map { if (it.isBackdrop && wall != null) it.copy(mesh = OWN_WALL, piece = 0) else it }
+            val own = mapOf(OWN_WINDOW to window, OWN_WALL to wall)
+            return DiamondFrame(
+                behind = draw(layers, emptyList(), box, width, own = own),
+                // What the scene can hide isn't there once more, because the opening comes first.
+                front = draw(listOf(opening) + layers, texts(face, ArtVersion.DIAMOND), box, width, own = own),
+                window =
+                    places(window ?: loaded(opening.mesh), opening)
+                        .flatMap { (right, up, u, v) ->
+                            listOf((right - box.left) / box.width, (up - box.bottom) / box.height, u, v)
+                        }.toFloatArray(),
+            )
+        }
+
+        /** @param own meshes that aren't in the list, by the numbers that the layers have for them */
+        private suspend fun draw(
+            layers: List<CardLayer>,
+            texts: List<Pair<FrameText, String>>,
+            box: CardBox,
+            width: Int,
+            art: Bitmap? = null,
+            own: Map<Int, LoadedMesh?> = emptyMap(),
+        ): Bitmap {
+            val numbers = layers.map { it.mesh } + texts.map { (room) -> room.mesh ?: CardLayer.SQUARE }
+            val listed = loadAll(numbers.distinct() - own.keys, ::mesh)
             val density = width / box.width * SHARPER
             val written = coroutineScope { texts.map { async { it.first to write(it.second, it.first, density) } }.awaitAll() }
             while (true) {
                 val textures = loadAll(layers.flatMap { it.textures }.distinct(), ::texture)
                 paint {
                     val pictures = mutableListOf<GlTexture>()
+                    val ownMeshes = own.filterKeys(numbers::contains).mapValues { (_, loaded) -> mesh(checkNotNull(loaded)) }
+                    val meshes = listed + ownMeshes
                     try {
                         val ownArt = art?.let(::texture)?.also { pictures += it }
                         val painted = layers.map { it.on(meshes.getValue(it.mesh), textures, ownArt) }
@@ -239,6 +328,7 @@ class CardPictures(
                         paint(painted + writing, box, width)
                     } finally {
                         pictures.forEach(::delete)
+                        ownMeshes.values.forEach(::delete)
                     }
                 }?.let { return it }
                 // Another card's textures needed the room before this one was painted.
@@ -259,7 +349,12 @@ class CardPictures(
                 mesh = mesh,
                 piece = piece,
                 at = at,
-                brush = if (first == CardLayer.ART && art == null) Brush.HOLE else Brush.entries[paint.ordinal],
+                brush =
+                    when {
+                        first == CardLayer.MODEL -> Brush.WINDOW
+                        first == CardLayer.ART && art == null -> Brush.HOLE
+                        else -> Brush.entries[paint.ordinal]
+                    },
                 first = if (first == CardLayer.ART) art else textures[first],
                 firstPart = firstPart,
                 second = textures[second],
@@ -287,31 +382,27 @@ class CardPictures(
             return paint { checkNotNull(paint(listOf(shape), box, width)) }
         }
 
+        /**
+         * For each corner of a layer's triangles, where it is on the card, to the right and up, and where on the first
+         * texture. The layer is seen from the front.
+         */
+        private fun places(
+            mesh: LoadedMesh,
+            layer: CardLayer,
+        ): List<FloatArray> =
+            mesh.corners(layer.piece).map { corner ->
+                fun moved(row: Int) = (0..2).map { layer.at[row * 4 + it] * corner[it] }.sum() + layer.at[row * 4 + 3]
+
+                fun uv(i: Int) = corner[3 + i] * layer.firstPart[i] + layer.firstPart[i + 2]
+                floatArrayOf(moved(0), moved(2), uv(0), uv(1))
+            }
+
         /** Where the corners of the art would be. It lies flat and isn't turned, so the outermost points are enough. */
         suspend fun window(
             layer: CardLayer,
             box: CardBox,
         ): RectF {
-            val mesh = list.mesh(layer.mesh)
-            val points = ByteBuffer.wrap(piece(mesh.pointsPiece)).order(ByteOrder.LITTLE_ENDIAN)
-            val corners = ByteBuffer.wrap(piece(mesh.cornersPiece)).order(ByteOrder.LITTLE_ENDIAN)
-            val (uvStart, uvSize) = checkNotNull(mesh.uv)
-            val (from, count) = mesh.piece(layer.piece)
-            val places =
-                (from until from + count).map { corner ->
-                    val at = mesh.cornersStart + corner * mesh.cornerSize
-                    val number = if (mesh.cornerSize == 4) corners.getInt(at) else corners.getShort(at).toInt() and 0xffff
-                    val point = mesh.pointsStart + number * mesh.pointSize
-
-                    fun moved(row: Int) = (0..2).map { layer.at[row * 4 + it] * points.getFloat(point + it * 4) }.sum() + layer.at[row * 4 + 3]
-
-                    fun uv(i: Int): Float {
-                        val here = point + uvStart + i * uvSize
-                        val number = if (uvSize == 4) points.getFloat(here) else Half.toFloat(points.getShort(here))
-                        return number * layer.firstPart[i] + layer.firstPart[i + 2]
-                    }
-                    listOf(uv(0), moved(0), uv(1), moved(2))
-                }
+            val places = places(loaded(layer.mesh), layer)
 
             /** Where 0 and 1 of the texture's direction are on the card. */
             fun ends(
@@ -323,8 +414,8 @@ class CardPictures(
                 val whole = (last[card] - first[card]) / (last[texture] - first[texture])
                 return (first[card] - first[texture] * whole).let { it to it + whole }
             }
-            val (left, right) = ends(0, 1)
-            val (bottom, top) = ends(2, 3)
+            val (left, right) = ends(2, 0)
+            val (bottom, top) = ends(3, 1)
             return RectF(
                 (left - box.left) / box.width,
                 1 - (top - box.bottom) / box.height,
@@ -335,6 +426,10 @@ class CardPictures(
     }
 
     private companion object {
+        /** The meshes that a scene has instead of the frame's. */
+        const val OWN_WINDOW = -2
+        const val OWN_WALL = -3
+
         const val FRAMES = "frames"
         const val MOST_AT_ONCE = 3
 

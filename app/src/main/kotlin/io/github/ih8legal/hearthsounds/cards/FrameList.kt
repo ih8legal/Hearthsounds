@@ -1,5 +1,6 @@
 package io.github.ih8legal.hearthsounds.cards
 
+import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.art.TextureSource
 import io.github.ih8legal.hearthsounds.data.GameFile
 import io.github.ih8legal.hearthsounds.data.GamePlace
@@ -27,7 +28,7 @@ class FrameList(
     private val runes: Map<String, TexturePart>,
     /** By rarity: the part of the texture with the gems, and the color of its light. */
     private val gems: Map<String, List<List<Float>>>,
-    /** The color of each class's ribbon on golden cards. */
+    /** The color of each class's ribbon on golden and diamond cards. */
     private val ribbons: Map<String, List<Float>>,
     private val cards: Map<String, CardLook>,
 ) {
@@ -44,20 +45,33 @@ class FrameList(
 
     fun frame(
         kind: String,
-        golden: Boolean,
-    ): Frame =
-        frames[kind]?.get(if (golden) "golden" else "normal")
-            ?: throw IOException("The list doesn't say how to draw a ${if (golden) "golden " else ""}$kind")
+        version: ArtVersion,
+    ): Frame {
+        val name = version.code.ifEmpty { "normal" }
+        return frames[kind]?.get(name) ?: throw IOException("The list doesn't say how to draw a $name $kind")
+    }
 
-    /** What to paint for a card. The first things come first. */
+    /**
+     * What to paint for a card. The first things come first.
+     *
+     * @param backdrop the color behind the scene of a diamond card
+     */
     fun layers(
         face: CardFace,
-        golden: Boolean,
-    ): List<CardLayer> = frame(face.kind, golden).parts.filter { face.has.containsAll(it.only) }.map { layer(it, face) }
+        version: ArtVersion,
+        backdrop: List<Float> = WHITE,
+    ): List<CardLayer> {
+        val isDiamond = version == ArtVersion.DIAMOND
+        val has = if (isDiamond) face.has + CardFace.MODEL else face.has
+        val parts = frame(face.kind, version).parts.filter { has.containsAll(it.only) }
+        // A diamond card has a scene in the place of its art.
+        return parts.filterNot { isDiamond && PartUse.ART in it.use }.map { layer(it, face, backdrop) }
+    }
 
     private fun layer(
         part: FramePart,
         face: CardFace,
+        backdrop: List<Float>,
     ): CardLayer {
         val (first, second) = part.textures + null
         val layer =
@@ -74,16 +88,19 @@ class FrameList(
                 secondColor = part.colors.getOrElse(1) { WHITE },
                 split = part.split,
             )
-        return part.use.fold(layer) { made, use -> made.with(use, face) }
+        return part.use.fold(layer) { made, use -> made.with(use, face, backdrop) }
     }
 
     /** Puts in what the card itself has in this place. */
     private fun CardLayer.with(
         use: PartUse,
         face: CardFace,
+        backdrop: List<Float>,
     ): CardLayer =
         when (use) {
             PartUse.ART -> copy(first = CardLayer.ART)
+            PartUse.MODEL -> copy(first = CardLayer.MODEL)
+            PartUse.BACKDROP -> copy(color = backdrop.take(3) + 1f, isBackdrop = true)
             PartUse.CLASS -> {
                 val own = classes.getValue(face.kind)
                 val two = face.classes.size == 2
@@ -218,6 +235,9 @@ enum class PartPaint {
 
     @SerialName("clear")
     CLEAR,
+
+    @SerialName("add")
+    ADD,
 }
 
 /** What the card itself puts in place of a part's texture or color. */
@@ -225,6 +245,12 @@ enum class PartPaint {
 enum class PartUse {
     @SerialName("art")
     ART,
+
+    @SerialName("model")
+    MODEL,
+
+    @SerialName("backdrop")
+    BACKDROP,
 
     @SerialName("class")
     CLASS,
@@ -280,7 +306,7 @@ data class CardLayer(
     val piece: Int,
     val at: List<Float>,
     val paint: PartPaint,
-    /** The number of its texture, or [ART] or [NOTHING]. */
+    /** The number of its texture, or [ART], [MODEL] or [NOTHING]. */
     val first: Int,
     val firstPart: List<Float>,
     val second: Int,
@@ -290,6 +316,8 @@ data class CardLayer(
     /** What a card with two classes has in place of [first] from [split] to the right. */
     val right: Int? = null,
     val split: Float = 0f,
+    /** Whether it is what can be seen behind the scene of a diamond card. */
+    val isBackdrop: Boolean = false,
 ) {
     /** The numbers of all its textures. */
     val textures: List<Int> get() = listOfNotNull(first, second, right).filter { it >= 0 }
@@ -297,6 +325,9 @@ data class CardLayer(
     companion object {
         const val ART = -1
         const val NOTHING = -2
+
+        /** The picture of a diamond card's scene. */
+        const val MODEL = -3
 
         /** The mesh of a flat square. */
         const val SQUARE = -1
