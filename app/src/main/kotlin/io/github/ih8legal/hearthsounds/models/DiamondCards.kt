@@ -48,7 +48,7 @@ class DiamondCards(
     private val pictures: CardPictures,
     scope: CoroutineScope,
 ) {
-    /** The full screen shows the same one as the card's page. Each takes some 20 MB of memory. */
+    /** The full screen shows the same one as the card's page. Each takes up to 20 MB of memory. */
     private val scenes = Loads<String, DiamondScene>(scope, most = 1)
 
     /**
@@ -59,7 +59,7 @@ class DiamondCards(
         card: Card,
         index: CardIndex,
         width: Int,
-    ): DiamondScene = scenes.get("${card.id} ${index.built}") { make(card, index, width) }
+    ): DiamondScene = scenes.get("${card.id} ${index.built} $width") { make(card, index, width) }
 
     private suspend fun make(
         card: Card,

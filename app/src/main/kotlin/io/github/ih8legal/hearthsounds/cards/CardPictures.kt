@@ -281,7 +281,7 @@ class CardPictures(
             window: LoadedMesh?,
             wall: LoadedMesh?,
         ): DiamondFrame {
-            val box = CardBox.of(face.kind)
+            val box = CardBox.DIAMOND
             val (scene, others) = list.layers(face, ArtVersion.DIAMOND, backdrop).partition { it.first == CardLayer.MODEL }
             val opening = scene.single().let { if (window == null) it else it.copy(mesh = OWN_WINDOW, piece = 0) }
             val layers = others.map { if (it.isBackdrop && wall != null) it.copy(mesh = OWN_WALL, piece = 0) else it }
