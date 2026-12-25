@@ -1,19 +1,31 @@
-"""Scratch: what the shadows' textures look like."""
+"""Scratch: which parts get the class's own texture, and how bright a hero skin's art is."""
 from like import *
-L = Like(); out = []
-def tex(n):
-    file, w, h, kind, across, up, *place = L.d["textures"][n]; raw = L.fetch(file, place)
-    from app_like import dxt
-    im = dxt(raw, w, h, kind == 12) if kind in (10, 12) else np.frombuffer(raw, np.uint8).reshape(h, w, -1)
-    return np.dstack([im, np.full((h, w), 255, np.uint8)]) if im.shape[2] == 3 else im
-for kind, cond in (("LOCATION", "cost"), ("MINION", "runes"), ("MINION", "tradeable"), ("MINION", "classes"), ("MINION", "faction"), ("SPELL", "elite"), ("WEAPON", "elite")):
-    for p in L.d["frames"][kind]["golden" if kind == "SPELL" else "normal"]["parts"]:
-        if p["paint"] in ("shadow", "stain") and cond in p.get("only", ()):
-            t = p["textures"][0]; n = t[0] if t[0] >= 0 else L.d["classes"][kind]["MAGE"][0]; im = tex(n)
-            if p["mesh"] >= 0:
-                m = L.d["meshes"][p["mesh"]]; piece, start, count, each = m["points"]; raw = np.frombuffer(L.piece(piece), np.uint8)[start:start + count * each].reshape(count, each); at, size = m["uv"]; uv = raw[:, at:at + 2 * size].copy().view("<f4" if size == 4 else "<f2").astype(float)
-            else: uv = np.array([[0, 0], [1, 1]], float)
-            uv = uv * t[1:3] + t[3:5]; h, w = im.shape[:2]; lo, hi = uv.min(0), uv.max(0); print("SHADOW", kind, cond, "texture", n, L.d["textures"][n][1:6], "uv", lo.round(3), hi.round(3), "color", p["colors"])
-            x0, x1 = (np.array([lo[0], hi[0]]) % 1.0001 * w).astype(int); y0, y1 = (np.array([lo[1], hi[1]]) % 1.0001 * h).astype(int); x0, x1 = min(x0, x1), max(x0, x1); y0, y1 = min(y0, y1), max(y0, y1)
-            c = im[y0:max(y1, y0 + 2), x0:max(x1, x0 + 2)][::-1]; c = np.hstack([c[..., :3], np.full((c.shape[0], 4, 3), (255, 0, 0), np.uint8), np.repeat(c[..., 3:], 3, 2)]); print("VALUES", c[0, 0], c[c.shape[0] // 2, c.shape[1] // 4]); out.append(cv2.resize(c, (420, 200), interpolation=cv2.INTER_AREA))
-shot("shadows", Image.fromarray(np.vstack([np.hstack(out[i:i + 3] + [np.zeros((200, 420, 3), np.uint8)] * (3 - len(out[i:i + 3]))) for i in range(0, len(out), 3)])))
+import copy
+L = Like(); base = {"MINION": "WARLOCK", "SPELL": "WARLOCK", "WEAPON": "WARLOCK", "HERO": "DRUID", "LOCATION": "MAGE"}
+nums = [n for n in L.lib if n in L.hsj and L.hsj[n]["set"] != "HERO_SKINS"]; random.seed(4)
+def place(kind, o, im):
+    if (*o.shape[:2], False) in STARTS and kind in ("MINION", "SPELL", "WEAPON"): return STARTS[(*o.shape[:2], False)]
+    cc, m = max((align(over(Image.fromarray(im)), o, q) for q in ((1.72, 60, 94), (1.739, 58, 94), (1.7, 53, 113), (1.9, 60, 100))), key=lambda r: r[0]); return m[0, 0], m[0, 2], m[1, 2]
+from match import align
+tally = collections.defaultdict(list)
+for kind in base:
+    parts = L.d["frames"][kind]["normal"]["parts"]; own = copy.deepcopy(parts)
+    for cl in CL:
+        some = [n for n in nums if L.hsj[n]["type"] == kind and L.hsj[n].get("cardClass") == cl and not L.hsj[n].get("classes")]
+        for n in random.sample(some, min(2, len(some))):
+            try: o = L.theirs(n); art = L.art(L.hsj[n]["id"])
+            except Exception as e: continue
+            c = L.hsj[n]; L.d["frames"][kind]["normal"]["parts"] = own; im = L.draw(c, art); s = place(kind, o, im); back, diff = L.compare(o, im, start=s)
+            for i, p in enumerate(own):
+                if "class" not in p.get("use", ()) or not L.about(c, art)["has"].issuperset(p.get("only", ())): continue
+                other = copy.deepcopy(own); other[i]["use"] = [u for u in p["use"] if u != "class"]; other[i]["textures"][0][0] = L.d["classes"][kind][base[kind]][0]
+                L.d["frames"][kind]["normal"]["parts"] = other; back2, diff2 = L.compare(o, L.draw(c, art), start=s)
+                where = np.abs(back.astype(int) - back2).max(2) > 24
+                if where.sum() > 30: tally[kind, i, p["mesh"], p["piece"], p["paint"], "/".join(p.get("only", ()))].append((cl, int(where.sum()), round(float(diff[where].mean())), round(float(diff2[where].mean()))))
+            art.release()
+    L.d["frames"][kind]["normal"]["parts"] = own
+for k, v in sorted(tally.items()): print("PART", *k, "| own better", sum(a < b for *_, a, b in v), "game's better", sum(a > b for *_, a, b in v), "|", " ".join(f"{c[:4]}:{w}:{a}/{b}" for c, w, a, b in v if a > b))
+for n in (103471, 104637):
+    c = {**L.hsj[n], "type": "SKIN"}; o = L.theirs(n); art = L.art(c["id"]); im = L.draw(c, art); back, _ = L.compare(o, im, start=(1.384, 120, 156))
+    x = slice(100, 300)
+    for y in (100, 150, 200, 250, 300, 350, 400, 420, 440, 460, 480): r = o[y:y + 10, x].reshape(-1, 3).astype(float); b = back[y:y + 10, x].reshape(-1, 3).astype(float); print("SKIN", n, y, "theirs", r.mean(0).round(), "ours", b.mean(0).round(), "ratio", (r.mean(0) / b.mean(0)).round(2))
