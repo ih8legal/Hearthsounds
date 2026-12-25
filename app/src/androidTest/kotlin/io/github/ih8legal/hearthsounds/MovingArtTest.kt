@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.edit
 import androidx.test.core.app.ActivityScenario
@@ -26,12 +27,15 @@ import kotlin.math.abs
 @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
 class MovingArtTest {
     private val phone = InstrumentationRegistry.getInstrumentation().uiAutomation
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private fun animations(on: Boolean) = Phone.shell("settings put global animator_duration_scale ${if (on) 1 else 0}")
+    /** How fast the phone's animations are. 0 means that they are switched off. */
+    private val speedBefore = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
 
-    /** CI's emulator has them off. */
+    private fun animations(speed: Float) = Phone.shell("settings put global animator_duration_scale $speed")
+
     @After
-    fun tidy() = animations(false)
+    fun tidy() = animations(speedBefore)
 
     private fun find(
         node: AccessibilityNodeInfo?,
@@ -80,9 +84,7 @@ class MovingArtTest {
 
     @Test
     fun goldenArtMovesUnlessThePhonesAnimationsAreOff() {
-        InstrumentationRegistry
-            .getInstrumentation()
-            .targetContext
+        context
             .getSharedPreferences("library", Context.MODE_PRIVATE)
             .edit(commit = true) {
                 clear()
@@ -99,7 +101,7 @@ class MovingArtTest {
             // It should notice a change of this setting while it is open.
             val changes =
                 listOf(true, false, true).map { moving ->
-                    animations(moving)
+                    animations(if (moving) 1f else 0f)
                     Thread.sleep(1_000)
                     change()
                 }
