@@ -1,5 +1,5 @@
 """Scratch: cards with a mesh of their own for the picture, and the strengths of common effects."""
-import json, traceback, sys
+import json, os, subprocess, traceback, sys
 import numpy as np
 from PIL import Image
 from dia import Dia, shot
@@ -8,6 +8,7 @@ from dia_all import every
 from dia_line import Line
 from card_links import number
 from like import Like
+if not os.path.exists("/tmp/cache/game-frames-d.json"): subprocess.run([sys.executable, "tools/game_frames.py", "--out", "/tmp/cache/game-frames-d.json"], check=True)
 D = Dia(); found = every(D); L = Like(path="/tmp/cache/game-frames-d.json"); M = Models(D, 768, L.gl); by = {c["id"]: c for c in L.hsj.values()}; ims = []
 def mesh_of(ref):
     name, place = D.parts.numbered(number(ref)); f = D.parts.file(name); kind = f.kind(place)
