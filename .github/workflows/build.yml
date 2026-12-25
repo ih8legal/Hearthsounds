@@ -18,4 +18,3 @@ jobs:
           python-version: "3.12"
       - run: pip install -q UnityPy==1.25.4 numpy pillow
       - run: python tools/probe.py
-      - run: python tools/probe2.py
