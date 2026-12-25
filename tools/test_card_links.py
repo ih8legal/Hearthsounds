@@ -70,6 +70,45 @@ class Maps(unittest.TestCase):
         self.assertEqual(tables.names["EX1_1"], "EX1_1's name")
         self.assertEqual(tables.runes, {"EX1_1": {"Unholy": 2, "Blood": 1}})
 
+    def test_what_changes_how_a_whole_card_looks(self):
+        def tag(card, tag, value=1, reference=0):
+            return {"m_cardId": card, "m_tagId": tag, "m_tagValue": value, "m_isReferenceTag": reference}
+
+        def card(row, name, own=""):
+            return {"m_ID": row, "m_noteMiniGuid": name, "m_watermarkTextureOverride": own}
+
+        cards = [card(1, "A"), card(2, "B", "own.png"), card(3, "C"), card(4, "D"), card(5, "E"), card(6, "TOKEN")]
+        tags = [tag(n, 321) for n in range(1, 6)] + [tag(1, 114), tag(1, 1720, 0), tag(3, 482), tag(3, 1720)]
+        tags += [tag(2, 114, reference=1), tag(3, c.MARK_OF_SET, 8), tag(4, c.HIDE_MARK)]
+        file = File(
+            scripts=[
+                {"m_Name": "CARD", "Records": cards},
+                {"m_Name": "CARD_TAG", "Records": tags},
+                {
+                    "m_Name": "CARD_SET",
+                    "Records": [
+                        {"m_ID": 7, "m_cardWatermarkTexture": "seven.png"},
+                        {"m_ID": 8, "m_cardWatermarkTexture": "eight.png"},
+                        {"m_ID": 9, "m_cardWatermarkTexture": ""},
+                    ],
+                },
+                {
+                    "m_Name": "CARD_SET_TIMING",
+                    "Records": [{"m_cardId": n, "m_cardSetId": s} for n, s in [(1, 9), (1, 7), (2, 7), (3, 7), (4, 7)]],
+                },
+            ]
+        )
+        self.assertEqual(
+            c.read_looks(file),
+            {
+                "A": {"traits": ["elite"], "mark": "seven.png"},
+                "B": {"traits": [], "mark": "own.png"},
+                "C": {"traits": ["tradeable", "GRIMY_GOONS"], "mark": "eight.png"},
+                "D": {"traits": []},
+                "E": {"traits": []},
+            },
+        )
+
 
 class Definitions(unittest.TestCase):
     def test_every_moment_with_a_sound(self):

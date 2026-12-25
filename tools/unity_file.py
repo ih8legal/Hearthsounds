@@ -28,6 +28,11 @@ class UnityFile:
         """A thing's fields."""
         return self._things[place].read_typetree()
 
+    def raw(self, place):
+        """A thing's bytes, and where they start in the file."""
+        thing = self._things[place]
+        return thing.get_raw_data(), thing.byte_start
+
     def places(self, kind):
         return [place for place, thing in self._things.items() if thing.type.name == kind]
 
