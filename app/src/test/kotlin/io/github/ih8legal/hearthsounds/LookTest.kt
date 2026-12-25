@@ -133,7 +133,7 @@ class LookTest {
     fun `a set's list knows each card's looks and where the textures are`() {
         val list =
             Json.decodeFromString<ArtList>(
-                """{"version": "37.2", "servers": ["https://one/"], "files": [{"key": "abcdef", "start": 100}],
+                """{"servers": ["https://one/"], "files": [{"key": "abcdef", "start": 100}],
                 "textures": [[0, 512, 256, 10, 0, 1, 70000, 8]],
                 "cards": {"EX1_298": {"golden": {"main": 0}}}}""",
             )

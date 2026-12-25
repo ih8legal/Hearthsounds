@@ -31,6 +31,8 @@ data class CardSet(
     val year: Int,
     val group: SetGroup,
     val count: Int,
+    /** The start of the SHA-1 of the file that says how to draw the set's golden and signature art. */
+    val art: String? = null,
 )
 
 @Serializable

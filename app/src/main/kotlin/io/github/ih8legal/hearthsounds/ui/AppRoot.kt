@@ -92,7 +92,7 @@ fun AppRoot() {
             }
             composable(FULL_SCREEN) { entry ->
                 ForCard(entry.arguments?.getString("id")) { index, card ->
-                    val version = ArtVersion.entries.find { it.name == entry.arguments?.getString("version") }
+                    val version = card.shownVersions().find { it.name == entry.arguments?.getString("version") }
                     ArtScreen(index, card, version ?: ArtVersion.NORMAL, onBack = { nav.popBackStack() })
                 }
             }

@@ -17,6 +17,7 @@ import argparse
 import collections
 import datetime
 import gzip
+import hashlib
 import json
 import pathlib
 import re
@@ -337,16 +338,6 @@ def stored_file(entry):
     return dict(zip(("key", "start"), entry))
 
 
-def art_files(art, cards):
-    """{set: how to draw the golden and signature art of its cards}, from the list of game_art.py."""
-    sets = {}
-    for card in cards:
-        looks = art["cards"].get(card["id"])
-        if looks:
-            sets.setdefault(card["set"], {})[card["id"]] = looks
-    return {code: _art_file(art, looks) for code, looks in sets.items()}
-
-
 def _art_file(art, cards):
     textures, files = {}, {}
 
@@ -370,6 +361,20 @@ def _art_file(art, cards):
         "files": [stored_file(art["files"][n]) for n in files],
         "cards": looks,
     }
+
+
+def add_art(index, art):
+    """Files that say how to draw each set's golden and signature art, as {set: text}. The index gets a mark for each
+    of them, so the app knows if the file it has is the right one. `art` is from game_art.py."""
+    looks = collections.defaultdict(dict)
+    for card in index["cards"]:
+        if card["id"] in art["cards"]:
+            looks[card["set"]][card["id"]] = art["cards"][card["id"]]
+    files = {code: json.dumps(_art_file(art, cards), separators=(",", ":")) for code, cards in looks.items()}
+    for entry in index["sets"]:
+        if entry["id"] in files:
+            entry["art"] = hashlib.sha1(files[entry["id"]].encode()).hexdigest()[:12]
+    return files
 
 
 def game_files(game, names, used):
@@ -494,8 +499,12 @@ def check(index):
         cards = [c for c in index["cards"] if c["type"] == kind]
         if sum(bool(c.get("health")) and ("attack" in c or kind == "LOCATION") for c in cards) < len(cards) * 0.9:
             problems.append(f"{kind.lower()}s without their numbers")
-    for what, field, least in (("sounds", "sounds", 0.7), ("text", "text", 0.8), ("golden art", "versions", 0.9)):
-        n = sum(1 for c in index["cards"] if c.get(field))
+    for what, has, least in (
+        ("sounds", lambda c: c.get("sounds"), 0.7),
+        ("text", lambda c: c.get("text"), 0.8),
+        ("golden art", lambda c: "golden" in c.get("versions", ()), 0.9),
+    ):
+        n = sum(1 for c in index["cards"] if has(c))
         if n < len(index["cards"]) * least:
             problems.append(f"only {n} cards with {what}")
     return problems
@@ -521,6 +530,7 @@ def main():
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     art = json.loads(args.game_art.read_text())
     index, unknown, emotes = build(cards, table, now, game, art)
+    files = add_art(index, art)
 
     problems = check(index)
     if problems:
@@ -530,8 +540,8 @@ def main():
     folder = args.out.with_name("art")
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir()
-    for code, file in art_files(art, index["cards"]).items():
-        (folder / f"{code}.json").write_text(json.dumps(file, separators=(",", ":")))
+    for code, text in files.items():
+        (folder / f"{code}.json").write_text(text)
 
     with_sounds = sum(1 for c in index["cards"] if c.get("sounds"))
     rows = sum(len(c["sounds"].splitlines()) for c in index["cards"] if "sounds" in c)

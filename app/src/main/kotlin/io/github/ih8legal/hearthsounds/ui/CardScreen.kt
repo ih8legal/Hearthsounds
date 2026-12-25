@@ -94,7 +94,8 @@ fun CardScreen(
 ) {
     val app = LocalContext.current.applicationContext as App
     val versions = if (details) card.shownVersions() else listOf(ArtVersion.NORMAL)
-    var version by rememberSaveable(card.id) { mutableStateOf(ArtVersion.NORMAL) }
+    var chosen by rememberSaveable(card.id) { mutableStateOf(ArtVersion.NORMAL) }
+    val version = chosen.takeIf(versions::contains) ?: ArtVersion.NORMAL // A newer list can have fewer versions.
     var sharing by remember { mutableStateOf<SharedSound?>(null) }
     DisposableEffect(card.id) { onDispose { app.player.stop() } }
 
@@ -111,7 +112,7 @@ fun CardScreen(
         ) {
             item(contentType = "art") { CardArt(index, card, version, onClick = { onArt(version) }) }
             if (versions.size > 1) {
-                item(contentType = "versions") { Versions(versions, version, onChoose = { version = it }) }
+                item(contentType = "versions") { Versions(versions, version, onChoose = { chosen = it }) }
             }
             item(contentType = "title") { Title(card, details) }
             if (card.sounds.isEmpty()) {

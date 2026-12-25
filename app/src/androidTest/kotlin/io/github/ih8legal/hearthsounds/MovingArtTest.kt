@@ -13,6 +13,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.ih8legal.hearthsounds.data.ALL_CARDS
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -86,6 +87,7 @@ class MovingArtTest {
             .edit(commit = true) {
                 clear()
                 putBoolean("details", true)
+                putString("set", ALL_CARDS)
             }
         ActivityScenario.launch(MainActivity::class.java).use {
             val name = Bundle()

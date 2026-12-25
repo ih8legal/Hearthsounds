@@ -19,7 +19,7 @@ It isn't a picture or a film in the game. Every card has a main picture, often w
 - older cards have three or four effects, which are added up first
 
 1. `tools/game_art.py` runs on GitHub when the game changes. It reads how each card's art is made and where each texture is. It saves no pictures.
-2. `tools/build_index.py` writes that into one file for each set (9 MB for all of them, 2 MB packed), next to the card list. They are in the app, and newer ones are published with the list.
+2. `tools/build_index.py` writes that into one file for each set (9 MB for all of them, 2 MB packed), next to the card list. They are in the app, and newer ones are published with the list. The list has a mark for each file, so the app notices when the one it has isn't the right one.
 3. When someone picks a golden or signature version, the app reads the set's file, gets the textures from Blizzard's server (about 750 KB for a card) and keeps them.
 4. `LookShader` writes a program for that card in AGSL, Android's language for this, and works out where every layer is at each moment.
 

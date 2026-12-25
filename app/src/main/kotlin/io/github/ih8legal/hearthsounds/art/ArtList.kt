@@ -10,7 +10,6 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 class ArtList(
-    val version: String,
     val servers: List<String>,
     private val files: List<GameFile>,
     /** For each texture: which file it is in, its width and height, its format, what is next to it, and its place. */

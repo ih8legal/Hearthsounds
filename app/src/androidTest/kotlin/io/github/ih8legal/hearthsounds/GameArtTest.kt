@@ -24,6 +24,7 @@ import io.github.ih8legal.hearthsounds.data.GameServers
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.Collections
 import java.util.zip.GZIPOutputStream
 import kotlin.math.abs
@@ -58,7 +59,12 @@ class GameArtTest {
     /** The addresses that were asked, in order. */
     private val asked = Collections.synchronizedList(mutableListOf<String>())
 
-    private fun index(): CardIndex = runBlocking { app.repository.load().getOrThrow() }
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private fun bundled(name: String): String = app.assets.open(name).use { it.readBytes().decodeToString() }
+
+    /** The card list in the app. The app itself could have a newer one by now, which may not fit the art in it. */
+    private fun index(): CardIndex = json.decodeFromString(bundled("index.json"))
 
     private fun CardIndex.find(id: String): Card = checkNotNull(card(id)) { "$id isn't in the list" }
 
@@ -144,10 +150,10 @@ class GameArtTest {
     @Test
     fun theListsKnowEveryVersionOfEveryCard() {
         val index = index()
-        val json = Json { ignoreUnknownKeys = true }
         for ((set, cards) in index.cards.filter { it.versions.isNotEmpty() }.groupBy { it.set }) {
-            val list = app.assets.open("art/$set.json").use { json.decodeFromString<ArtList>(it.readBytes().decodeToString()) }
-            assertEquals(index.game.version, list.version)
+            val text = bundled("art/$set.json")
+            assertEquals(mark(text), index.set(set)?.art)
+            val list = json.decodeFromString<ArtList>(text)
             for (card in cards) {
                 for (version in card.versions) {
                     val look = checkNotNull(list.look(card.id, version)) { "${card.id} $version" }
@@ -209,23 +215,25 @@ class GameArtTest {
             Unit
         }
 
-    /** The card list as it is after an update of the game. */
-    private fun updated(index: CardIndex): CardIndex {
-        val text = app.assets.open("index.json").use { it.readBytes().decodeToString() }
-        val json = Json { ignoreUnknownKeys = true }
-        return json.decodeFromString(text.replace("\"${index.game.version}\"", "\"99\""))
-    }
+    private fun mark(text: String): String =
+        MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(12)
+
+    /** The card list after a change of how the cards of a set are drawn. */
+    private fun changed(
+        index: CardIndex,
+        set: String,
+        mark: String,
+    ): CardIndex = index.copy(sets = index.sets.map { if (it.id == set) it.copy(art = mark) else it })
 
     @Test
-    fun afterAnUpdateOfTheGameTheListIsDownloaded() =
+    fun aChangedListIsDownloadedOnce() =
         runBlocking {
             val index = index()
-            val new = updated(index)
-            assertEquals("99", new.game.version)
+            val list = bundled("art/CORE.json") + " "
+            val new = changed(index, "CORE", mark(list))
             val (first, second) = new.cards.filter { it.set == "CORE" && "golden" in it.versions }
-            val list = app.assets.open("art/CORE.json").use { it.readBytes().decodeToString() }
             val zipped = ByteArrayOutputStream()
-            GZIPOutputStream(zipped).use { it.write(list.replace("\"${index.game.version}\"", "\"99\"").toByteArray()) }
+            GZIPOutputStream(zipped).use { it.write(list.toByteArray()) }
             val answer = { chain: Interceptor.Chain ->
                 val request = chain.request()
                 if (request.url.host != LISTS) {
@@ -252,12 +260,17 @@ class GameArtTest {
         }
 
     @Test
-    fun withoutTheNewListTheOneInTheAppIsUsed() =
+    fun withoutTheNewListTheOneInTheAppIsUsedForNow() =
         runBlocking {
-            val new = updated(index())
+            val index = index()
+            val card = index.find("BE_012")
+            val new = changed(index, card.set, "something new")
             val store = store { if (it.request().url.host == LISTS) throw IOException("No connection") else it.proceed(it.request()) }
-            store.load(new.find("BE_012"), ArtVersion.GOLDEN, new).getOrThrow()
+            store.load(card, ArtVersion.GOLDEN, new).getOrThrow()
             assertEquals(1, asked.count { LISTS in it })
+            // The next one asks again, because there could be a connection by now.
+            store.load(card, ArtVersion.SIGNATURE, new).getOrThrow()
+            assertEquals(2, asked.count { LISTS in it })
         }
 
     /** What a version of a card's art looks like after one second and after 7.3. */

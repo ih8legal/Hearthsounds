@@ -1,3 +1,4 @@
+import hashlib
 import json
 import pathlib
 import unittest
@@ -362,7 +363,10 @@ class Build(unittest.TestCase):
         cards = [self.card("A"), self.card("B", "LEGACY"), self.card("C")]
         index, _, _ = b.build(cards, TABLE, "2026-12-24", SILENT, art)
         self.assertEqual([c.get("versions") for c in index["cards"]], [["golden", "signature"], ["golden"], None])
-        files = b.art_files(art, index["cards"])
+        texts = b.add_art(index, art)
+        marks = {s["id"]: s["art"] for s in index["sets"]}
+        self.assertEqual(marks, {code: hashlib.sha1(text.encode()).hexdigest()[:12] for code, text in texts.items()})
+        files = {code: json.loads(text) for code, text in texts.items()}
         self.assertEqual(files.keys(), {"BE", "LEGACY"})
         self.assertEqual(
             files["BE"],
@@ -386,8 +390,9 @@ class Build(unittest.TestCase):
         self.assertEqual(b.check(index), ["only 1 cards", *nothing])
         index, _, _ = b.build([self.card("A", health=None)], TABLE, "2026-12-24", SILENT, PLAIN)
         self.assertIn("minions without their numbers", b.check(index))
-        index["cards"][0] |= {"type": "WEAPON", "attack": 3, "health": 0}
+        index["cards"][0] |= {"type": "WEAPON", "attack": 3, "health": 0, "versions": ["signature"]}
         self.assertIn("weapons without their numbers", b.check(index))
+        self.assertIn("only 0 cards with golden art", b.check(index))
 
 
 class SetTable(unittest.TestCase):

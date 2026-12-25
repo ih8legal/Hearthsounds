@@ -17,9 +17,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.decodeFromStream
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -83,6 +82,8 @@ class ArtStore(
     private val textures = File(cacheDir, "textures")
 
     private val listLock = Mutex()
+
+    /** The list that was used last, with the mark of the one that was asked for. */
     private var lastList: Pair<String, ArtList>? = null
 
     private val lock = Mutex()
@@ -90,17 +91,18 @@ class ArtStore(
     /** Least recently used first. */
     private val loads = LinkedHashMap<String, Deferred<LoadedLook>>(16, 0.75f, true)
 
-    /** @param index the card list, which says what version of the game it is for */
+    /** @param index the card list, which has a mark for each set's list, so an old one isn't taken for the right one */
     suspend fun load(
         card: Card,
         version: ArtVersion,
         index: CardIndex,
     ): Result<LoadedLook> {
-        val key = "${card.id} ${version.code} ${index.game.version}"
+        val mark = index.set(card.set)?.art.orEmpty()
+        val key = "${card.id} ${version.code} $mark"
         val load =
             lock.withLock {
                 loads[key]?.takeIf(::isUsable)
-                    ?: scope.async(Dispatchers.IO) { make(card, version, index) }.also {
+                    ?: scope.async(Dispatchers.IO) { make(card, version, listFor(card.set, mark, index.schema)) }.also {
                         loads[key] = it
                         // Their pictures take a few megabytes of memory each.
                         while (loads.size > MOST_LOADED) loads.remove(loads.keys.first())
@@ -117,9 +119,8 @@ class ArtStore(
     private suspend fun make(
         card: Card,
         version: ArtVersion,
-        index: CardIndex,
+        list: ArtList,
     ): LoadedLook {
-        val list = list(card.set, index)
         val look = list.look(card.id, version.code) ?: throw IOException("The list doesn't say how to draw ${card.id} ${version.code}")
         val loaded =
             coroutineScope {
@@ -135,31 +136,36 @@ class ArtStore(
         return LoadedLook(look, loaded, inside)
     }
 
-    private suspend fun list(
+    private suspend fun listFor(
         set: String,
-        index: CardIndex,
+        mark: String,
+        schema: Int,
     ): ArtList =
         listLock.withLock {
-            val key = "$set ${index.game.version}"
-            lastList?.takeIf { it.first == key }?.second ?: findList(set, index).also { lastList = key to it }
+            lastList?.takeIf { it.first == mark }?.second ?: findList(set, mark, schema)
         }
 
-    /** The list for the card list's version of the game, from the phone if it's there. */
+    /** The list with this [mark] from the phone, or else the newest one that was published. */
     private fun findList(
         set: String,
-        index: CardIndex,
+        mark: String,
+        schema: Int,
     ): ArtList {
         val saved = File(lists, "$set.json")
         val onPhone = listOf(saved::inputStream) + { bundled("art/$set.json") }
-        val found = onPhone.mapNotNull { open -> runCatching { read(open()) }.getOrNull() }
-        found.find { it.version == index.game.version }?.let { return it }
-        val newest =
-            runCatching {
-                val bytes = download("$PUBLISHED/art-${index.schema}/$set.json.gz")
-                read(bytes.inputStream()).also { keep(bytes, saved) }
+        val found = onPhone.mapNotNull { open -> runCatching { open().use { it.readBytes() } }.getOrNull() }
+        val right = found.find { mark.isNotEmpty() && sha1(it).startsWith(mark) }
+        return try {
+            val bytes = right ?: download("$PUBLISHED/art-$schema/$set.json.gz")
+            read(bytes).also { list ->
+                lastList = mark to list
+                if (right == null) keep(bytes, saved)
             }
-        // Most files stay where they are when the game changes, so an older list is worth a try.
-        return newest.getOrElse { found.firstOrNull() ?: throw it }
+        } catch (e: IOException) {
+            // Most files stay where they are when the game changes, so an older list is worth a try. The next card asks
+            // for the right one again.
+            read(found.firstOrNull() ?: throw e)
+        }
     }
 
     private fun download(url: String): ByteArray =
@@ -168,15 +174,19 @@ class ArtStore(
             GZIPInputStream(response.body.byteStream()).use { it.readBytes() }
         }
 
-    @OptIn(ExperimentalSerializationApi::class)
-    private fun read(list: InputStream): ArtList = list.use { json.decodeFromStream(ArtList.serializer(), it) }
+    private fun read(list: ByteArray): ArtList =
+        try {
+            json.decodeFromString(list.decodeToString())
+        } catch (e: SerializationException) {
+            throw IOException("The list can't be read", e)
+        }
 
     /** A texture from the phone, or else from the first server that has it in good order. */
     private suspend fun texture(
         source: TextureSource,
         from: List<String>,
     ): LoadedTexture {
-        val file = File(textures, sha1(source.place.toString()))
+        val file = File(textures, sha1(source.place.toString().toByteArray()))
         if (file.length() > 0) {
             try {
                 return LoadedTexture(pixels(file.readBytes(), source), source).also { file.setLastModified(System.currentTimeMillis()) }
@@ -231,8 +241,7 @@ class ArtStore(
         }
     }
 
-    private fun sha1(text: String): String =
-        MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+    private fun sha1(bytes: ByteArray): String = MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true }

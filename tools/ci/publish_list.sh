@@ -6,6 +6,7 @@
 #
 #   bash tools/ci/publish_list.sh app/src/main/assets/index.json
 set -euo pipefail
+shopt -s inherit_errexit failglob # so a missing file stops this instead of being published as an empty one
 list=$1
 art=$(dirname "$list")/art
 branch=card-list
@@ -16,7 +17,8 @@ content() { jq -cS 'del(.built)'; }
 stored() { gzip -9 -n -c "$1" | git hash-object -w --stdin; }
 
 art_tree=$(for file in "$art"/*.json; do
-  printf '100644 blob %s\t%s.gz\n' "$(stored "$file")" "$(basename "$file")"
+  blob=$(stored "$file")
+  printf '100644 blob %s\t%s.gz\n' "$blob" "$(basename "$file")"
 done | git mktree)
 
 published=$(git ls-remote --heads origin "$branch")
