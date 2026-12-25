@@ -152,9 +152,9 @@ class Texts(unittest.TestCase):
     def test_one_that_has_to_fit(self):
         cut = {"m_Underwear": 1, "m_UnderwearWidth": 0.2, "m_UnderwearHeight": 0.3, "m_UnderwearFlip": 0}
         text = self.text(m_ResizeToFit=1, m_WordWrap=1, m_Outline=1, **cut)
-        found = {key: text[key] for key in ("smallest", "wraps", "outline", "cut")}
-        outline = [0.05, [1, 1, 0.5, 1]]
-        self.assertEqual(found, {"smallest": 0.03, "wraps": True, "outline": outline, "cut": [0.2, 0.3, False]})
+        expected = {"smallest": 0.03, "wraps": True, "cut": [0.2, 0.3], "cutAtTop": False}
+        expected |= {"outline": 0.05, "outlineColor": [1, 1, 0.5, 1]}
+        self.assertEqual({key: text[key] for key in expected}, expected)
 
     def test_a_bent_one_is_on_its_mesh(self):
         banner = thing("banner", 8, at=moved(4), mesh="banner", materials=["front"])

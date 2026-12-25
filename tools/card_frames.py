@@ -36,9 +36,10 @@ A text has:
 - fills: its letters are as large as they can be in this room, but not larger than "size".
 - lines: the distance between lines, compared with the usual one.
 - font, color
-- outline: [its width compared with the size, its color].
+- outline, outlineColor: how wide its outline is, compared with the size.
 - wraps: whether it can have more than one line.
-- cut: [width, height, at the top] of the two corners it stays out of, as shares of its room.
+- cut: [width, height] of the two corners it stays out of, as shares of its room.
+- cutAtTop: whether those are the upper corners.
 - mesh: the text is painted on this mesh instead of a flat place, because its line is bent. "at" is the mesh's then.
 
 Some of a text's numbers differ by language. These are for English.
@@ -288,9 +289,11 @@ def _text(fields, at, places):
     if fields["m_WordWrap"]:
         text["wraps"] = True
     if fields["m_Outline"]:
-        text["outline"] = [fields["m_OutlineSize"] / fields["m_FontSize"], _color(fields["m_OutlineColor"])]
+        text["outline"] = fields["m_OutlineSize"] / fields["m_FontSize"]
+        text["outlineColor"] = _color(fields["m_OutlineColor"])
     if fields["m_Underwear"]:
-        text["cut"] = [fields["m_UnderwearWidth"], fields["m_UnderwearHeight"], bool(fields["m_UnderwearFlip"])]
+        text["cut"] = [fields["m_UnderwearWidth"], fields["m_UnderwearHeight"]]
+        text["cutAtTop"] = bool(fields["m_UnderwearFlip"])
     for own in fields["m_LocalizedSettings"]["m_LocaleAdjustments"]:
         if own["m_Locale"] == ENGLISH:
             text["width"] = own["m_Width"] or text["width"]
