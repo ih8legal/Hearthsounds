@@ -316,7 +316,8 @@ class Build(unittest.TestCase):
             "Every turn, draw.\n@<i>({0} left!)</i>@<i>(Ready!)</i>": "Every turn, draw.",
             "<b>Battlecry:</b> ??? <i>Really?</I>": "<b>Battlecry:</b> ??? <i>Really?</i>",
             "Written as\\ntwo lines": "Written as\ntwo lines",
-            "Barnes & Noble": "Barnes & Noble",
+            "[x]After a spell,\n summon  a\n__Trogg_": "[x]After a spell,\nsummon a\n\u00a0\u00a0Trogg\u00a0",
+            "Rock \\& Roll & more": "Rock & Roll & more",
             "[x] ": None,
         }.items():
             self.assertEqual(b.card_text({"text": text}), cleaned)

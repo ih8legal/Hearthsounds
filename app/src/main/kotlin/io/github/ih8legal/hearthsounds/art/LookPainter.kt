@@ -20,10 +20,15 @@ import androidx.compose.ui.graphics.painter.Painter
 @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
 val canDrawLooks: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-/** Draws golden or signature art as it is after a number of [seconds]. */
+/**
+ * Draws golden or signature art as it is after a number of [seconds].
+ *
+ * @param withBars if the bars around the picture are shown too. On a whole card its frame covers them.
+ */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 class LookPainter(
     val art: LoadedLook,
+    withBars: Boolean = false,
 ) : Painter() {
     var seconds by mutableDoubleStateOf(0.0)
 
@@ -42,11 +47,13 @@ class LookPainter(
 
     private val main = art.textures.getValue(art.look.main).source
 
+    private val inside = if (withBars) ArtTrim.Bounds(0, 0, main.width, main.height) else art.inside
+
     // The picture is always meant to be square, also where the game has squeezed it into a texture that isn't.
-    private val left = art.inside.left.toFloat() / main.width
-    private val top = art.inside.top.toFloat() / main.height
-    private val width = (art.inside.right - art.inside.left).toFloat() / main.width
-    private val height = (art.inside.bottom - art.inside.top).toFloat() / main.height
+    private val left = inside.left.toFloat() / main.width
+    private val top = inside.top.toFloat() / main.height
+    private val width = (inside.right - inside.left).toFloat() / main.width
+    private val height = (inside.bottom - inside.top).toFloat() / main.height
 
     override val intrinsicSize = Size(width * SIDE, height * SIDE)
 

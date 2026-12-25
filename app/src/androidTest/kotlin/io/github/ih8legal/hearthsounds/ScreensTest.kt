@@ -137,9 +137,9 @@ class ScreensTest : ScreenTest(details = false) {
         scrollTo("Unofficial fan app")
         compose.onAllNodes(hasScrollToNodeAction()).onLast().performTouchInput { swipeUp() }
         shot("20-notice")
-        button("About").performClick()
+        button("Settings").performClick()
         text("trademarks", substring = true)
-        shot("21-about")
+        shot("21-settings")
     }
 
     @Test
@@ -174,7 +174,7 @@ class ScreensTest : ScreenTest(details = false) {
         openCard("Ritual of Excess")
         text("No sounds for this card yet.")
         shot("8-no-sounds")
-        compose.onNodeWithTag("art").performClick()
+        compose.onNodeWithTag("picture").performClick()
         button("Close")
         shot("9-art")
     }

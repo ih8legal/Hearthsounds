@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.toSize
 import androidx.core.view.WindowCompat
 import coil3.compose.AsyncImage
 import io.github.ih8legal.hearthsounds.R
-import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.art.artRequest
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
@@ -41,17 +40,17 @@ import io.github.ih8legal.hearthsounds.data.CardIndex
 private const val MOST_ZOOM = 5f
 private const val TAP_ZOOM = 2.5f
 
-/** The art on its own. Pinch or double-tap to zoom, drag to look around. */
+/** The card or its art on its own. Pinch or double-tap to zoom, drag to look around. */
 @Composable
 fun ArtScreen(
     index: CardIndex,
     card: Card,
-    version: ArtVersion,
+    view: CardView,
     onBack: () -> Unit,
 ) {
     LightButtonsWhileShown()
-    val moving = movingArt(card, version, index)
-    var view by remember { mutableStateOf(ArtView()) }
+    val moving = movingArt(card, view, index)
+    var zoomed by remember { mutableStateOf(ArtView()) }
     var art by remember { mutableStateOf(Size.Unspecified) }
 
     fun move(
@@ -60,7 +59,7 @@ fun ArtScreen(
         pan: Offset,
         zoom: Float,
     ) {
-        if (art.isSpecified && !art.isEmpty()) view = view.moved(area.toSize(), art, focus, pan, zoom)
+        if (art.isSpecified && !art.isEmpty()) zoomed = zoomed.moved(area.toSize(), art, focus, pan, zoom)
     }
 
     val zoomable =
@@ -68,19 +67,21 @@ fun ArtScreen(
             .fillMaxSize()
             .pointerInput(card.id) {
                 detectTransformGestures { focus, pan, change, _ ->
-                    move(size, focus, pan, (view.zoom * change).coerceIn(1f, MOST_ZOOM))
+                    move(size, focus, pan, (zoomed.zoom * change).coerceIn(1f, MOST_ZOOM))
                 }
             }.pointerInput(card.id) {
-                detectTapGestures(onDoubleTap = { move(size, it, Offset.Zero, if (view.zoom > 1f) 1f else TAP_ZOOM) })
+                detectTapGestures(onDoubleTap = { move(size, it, Offset.Zero, if (zoomed.zoom > 1f) 1f else TAP_ZOOM) })
             }.graphicsLayer {
-                scaleX = view.zoom
-                scaleY = view.zoom
-                translationX = view.offset.x
-                translationY = view.offset.y
+                scaleX = zoomed.zoom
+                scaleY = zoomed.zoom
+                translationX = zoomed.offset.x
+                translationY = zoomed.offset.y
             }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (moving == null) {
+        if (moving == null && view.isWhole) {
+            WholeCardImage(card, index, zoomable, large = true, onSize = { art = it })
+        } else if (moving == null) {
             AsyncImage(
                 model = artRequest(LocalContext.current, index.artUrl(card.id)),
                 contentDescription = card.name,

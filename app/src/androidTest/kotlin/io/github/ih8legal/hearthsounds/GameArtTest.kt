@@ -14,13 +14,14 @@ import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.ih8legal.hearthsounds.art.ArtList
 import io.github.ih8legal.hearthsounds.art.ArtStore
-import io.github.ih8legal.hearthsounds.art.ArtTrim
 import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.art.LoadedLook
 import io.github.ih8legal.hearthsounds.art.LookPainter
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
+import io.github.ih8legal.hearthsounds.data.DrawingLists
 import io.github.ih8legal.hearthsounds.data.GameServers
+import io.github.ih8legal.hearthsounds.data.PartStore
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -82,7 +83,11 @@ class GameArtTest {
                     asked += chain.request().url.toString()
                     answer(chain)
                 }.build()
-        return ArtStore(app.assets::open, folder, client, GameServers(client), scope)
+        return ArtStore(
+            DrawingLists(app.assets::open, File(folder, "art"), client) { json.decodeFromString<ArtList>(it) },
+            PartStore(File(folder, "textures"), GameServers(client)),
+            scope,
+        )
     }
 
     @After
@@ -96,8 +101,7 @@ class GameArtTest {
         art: LoadedLook,
         seconds: Double,
     ): Bitmap {
-        val main = art.textures.getValue(art.look.main).source
-        val painter = LookPainter(LoadedLook(art.look, art.textures, ArtTrim.Bounds(0, 0, main.width, main.height)))
+        val painter = LookPainter(art, withBars = true)
         painter.seconds = seconds
         val picture = Picture()
         val canvas = Canvas(picture.beginRecording(SIDE, SIDE))

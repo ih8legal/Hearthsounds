@@ -12,6 +12,7 @@
     <string name="change_set">%1$s, change set</string>
     <string name="show_list">Switch to list view</string>
     <string name="show_grid">Switch to card view</string>
+    <string name="settings">Settings</string>
     <string name="about">About</string>
     <string name="back">Back</string>
     <string name="close">Close</string>
@@ -32,10 +33,9 @@
     <string name="art_only">Art only</string>
     <string name="art_only_help">The card\'s picture and sounds, with a few facts.</string>
     <string name="all_details">All the details</string>
-    <string name="all_details_help">Also what the card does, its mana, attack and health, and its golden and signature art.</string>
-    <string name="all_details_help_still">Also what the card does, and its mana, attack and health.</string>
-    <string name="change_later">You can change this later under About.</string>
-    <string name="shown_with_cards">Shown with each card</string>
+    <string name="all_details_help">Whole cards as they are in the game, with their golden versions and signature art.</string>
+    <string name="all_details_help_still">Whole cards as they are in the game.</string>
+    <string name="change_later">You can change this later in the settings.</string>
 
     <string name="all_classes">All</string>
     <plurals name="cards">
@@ -79,9 +79,12 @@
     <string name="load_failed_help">Install the app again. If that doesn\'t help, this build was made without its card list.</string>
 
     <string name="view_art">View art full screen</string>
-    <string name="normal">Normal</string>
-    <string name="golden">Golden</string>
-    <string name="signature">Signature</string>
+    <string name="view_card">View card full screen</string>
+    <string name="whole_card">Card</string>
+    <string name="golden_card">Golden card</string>
+    <string name="art">Art</string>
+    <string name="golden_art">Golden art</string>
+    <string name="signature_art">Signature art</string>
     <string name="about_this_card">About this card</string>
     <string name="card_class">Class</string>
     <string name="card_type">Type</string>
@@ -113,6 +116,6 @@
     <string name="about_unofficial">A free, unofficial fan app. It isn\'t affiliated with, sponsored by or endorsed by Blizzard Entertainment®.</string>
     <string name="about_content">All card art, sounds, names and texts from Hearthstone® are © Blizzard Entertainment, Inc.</string>
     <string name="about_trademarks">Hearthstone and Blizzard Entertainment are trademarks or registered trademarks of Blizzard Entertainment, Inc. in the U.S. and/or other countries.</string>
-    <string name="about_sources">Card details and normal art come from HearthstoneJSON. Sounds, golden and signature art come from the game\'s own files on Blizzard\'s server.</string>
+    <string name="about_sources">Card details and normal art come from HearthstoneJSON. Sounds, golden and signature art, and the frames around the cards come from the game\'s own files on Blizzard\'s server.</string>
     <string name="about_version">Version %1$s, cards from %2$s</string>
 </resources>

@@ -314,8 +314,9 @@ FIXED = "[x]"
 
 
 def card_text(card):
-    """What it says on a card, with line breaks where the game has them. Only <b>, <i> and spaces that don't break are
-    left of the game's markup, and [x] at the start of a text that mustn't have more lines than these."""
+    """What it says on a card, with line breaks where the game has them. Of the game's markup, <b> and <i> are left,
+    and [x] at the start of a text that mustn't have more lines than these. The game also has spaces that don't break,
+    and moves the text with some of them at the ends of lines."""
     text = card.get("text") or ""
     if "{" in text and "{" not in card.get("collectionText", "{"):
         text = card["collectionText"]
@@ -325,11 +326,11 @@ def card_text(card):
     text = text.replace("({0})", "(X)").replace("({1})", "(X)")
     text = re.sub(r"<b>[{}\d, ]+</b>| *\{\d\}", "", text)  # the game fills these in during a match
     text = re.sub(r"[$#](?=\d)", "", text)  # marks for numbers that can grow
-    text = re.sub(r"_|(?<!\s)&(?=\s|$)|(?<=>)&", "\u00a0", text)  # words that stay together
+    text = re.sub(r"(?<![\s\\])&(?=\s|$)", "", text).replace("\\&", "&")  # another mark for line breaks
+    text = text.replace("_", "\u00a0")
     text = re.sub(r"<(/?)([a-zA-Z])>", lambda tag: f"<{tag[1]}{tag[2].lower()}>", text)
-    text = re.sub(r"[ \u00a0]+", lambda gap: " " if " " in gap[0] else "\u00a0", text)
-    lines = [re.sub(r"[ \u00a0](?=[.,])", "", line).strip() for line in text.split("\n")]
-    text = "\n".join(line for line in lines if line)
+    lines = [re.sub(r" (?=[.,])", "", re.sub(r" +", " ", line)).strip(" ") for line in text.split("\n")]
+    text = "\n".join(line for line in lines if line.strip())
     return FIXED + text if text and fixed else text or None
 
 
