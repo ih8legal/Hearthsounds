@@ -77,6 +77,14 @@ def read_tables(file):
     )
 
 
+def match_case(lines, ids):
+    """Writes the card ids in the lines' conditions like everywhere else. The game isn't strict about upper case."""
+    ids = {i.lower(): i for i in ids}
+    for _, *when in lines:
+        if when and when[0][1] == "card":
+            when[0][2] = ids.get(when[0][2].lower(), when[0][2])
+
+
 def _all(value):
     return value if isinstance(value, list) else [value]
 
@@ -107,7 +115,11 @@ def read_sound(file, prefab):
         if "m_CardSoundData" in tree:
             lines += _lines(file, tree, {})
     # The announcer's lines and a few effects have no script that says what to play.
-    return music, lines or [[clips] for clips in _clips_below(file, prefab)]
+    if lines:
+        return music, lines
+    # Probe only: marks what has a script that plays nothing.
+    scripted = any("m_CardSoundData" in tree for tree in parts)
+    return music, [[clips, ["self", "tag", -1]] if scripted else [clips] for clips in _clips_below(file, prefab)]
 
 
 def _lines(file, node, around):

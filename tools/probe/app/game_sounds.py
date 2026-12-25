@@ -28,7 +28,7 @@ import re
 import sys
 
 import vorbis_headers
-from card_links import read_definition, read_manifest, read_sound, read_tables
+from card_links import match_case, read_definition, read_manifest, read_sound, read_tables
 from game_files import Game, check, unpack
 from sound_places import PCM_16, VORBIS, find, pieces_start, read_bank, read_bundle, span, take
 from unity_file import UnityFile
@@ -138,6 +138,7 @@ def read_game(game):
             links[card] = entries
 
     lines = [line for entries in links.values() for _, lines in entries for line in lines]
+    match_case(lines, tables.names)
     files, sounds = [], {}
     for file, (first, found) in reader.many("Sounds", {c for line in lines for c in line[0]}, where, clips_in):
         key, start, _ = game.where(file)

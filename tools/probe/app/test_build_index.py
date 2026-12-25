@@ -41,7 +41,10 @@ class CardSounds(unittest.TestCase):
     def rows(self, found, card="A", card_type="MINION", others=()):
         cards = [{"id": card, "name": "A Card", "type": card_type}, *others]
         self.sounds = b.Sounds(found, cards)
-        return [(b.GROUPS[r["g"]], r["l"], r["f"]) for r in self.sounds.of(cards[0])]
+        return self.rows_of(cards[0])
+
+    def rows_of(self, card):
+        return [(b.GROUPS[group], label, list(files)) for group, label, files in self.sounds.of(card)]
 
     def labels(self, *args, **more):
         return [label for _, label, _ in self.rows(*args, **more)]
@@ -91,6 +94,7 @@ class CardSounds(unittest.TestCase):
             [["VO_Illidan"], ["other", "character", 13]],
             [["VO_Druid"], ["other", "class", 2]],
             [["VO_Friend"], ["same", "card", "BOSS_1"]],
+            [["VO_King"], ["other", "character", 38]],
             [["VO_A_Male_Human_Play_THRALL_01"], ["other", "card", "GONE"]],
             [["VO_Tag"], ["self", "tag", 5]],
         ]
@@ -98,7 +102,7 @@ class CardSounds(unittest.TestCase):
         found = game(
             {"A": [["play", play], ["trigger 1", trigger]]},
             heroes={"HERO_09": 9},
-            characters={"9": "Anduin", "13": "Illidan"},
+            characters={"9": "Anduin", "13": "Illidan", "38": "LichKing"},
             names={"HERO_09": "Anduin Wrynn", "BOSS_1": "Diablo, Lord of Terror"},
         )
         self.assertEqual(
@@ -109,6 +113,7 @@ class CardSounds(unittest.TestCase):
                 "Play against Illidan",
                 "Play against Druid",
                 "Play with Diablo",
+                "Play against Lich King",
                 "Play against Thrall",
                 "Play in a special case",
                 "Trigger",
@@ -133,9 +138,19 @@ class CardSounds(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            [(b.GROUPS[r["g"]], r["l"], r["f"]) for r in self.sounds.of(kael)],
+            self.rows_of(kael),
             [("When playing certain cards", "A Card", ["VO_Kael_Fireball"])],
         )
+
+    def test_a_hero_without_a_name_is_found_by_the_clips_name(self):
+        lines = [[["VO_HERO_05at_Beast_Trigger_Tracking_01"], ["same", "character", 364]]]
+        lines += [[["VO_HERO_99_Trigger_Tracking_01"], ["same", "character", 999]]]
+        beast = {"id": "HERO_05at", "name": "Beast", "type": "HERO"}
+        nobody = {"id": "HERO_01", "name": "Nobody", "type": "HERO"}
+        found = game({"A": [["play", lines]]})
+        self.assertEqual(self.labels(found, card_type="SPELL", others=[beast, nobody]), ["Beast", "Hero"])
+        self.assertEqual([label for _, label, _ in self.rows_of(beast)], ["A Card"])
+        self.assertEqual(self.sounds.of(nobody), [])
 
     def test_a_hero_gets_the_groups_of_what_heroes_say(self):
         moments = [("emote 17", "mana"), ("emote 10", "t1"), ("emote 11", "t2"), ("emote 1", "hi")]
@@ -174,10 +189,10 @@ class CardSounds(unittest.TestCase):
         self.assertEqual(self.labels(game({}, *more), "ETC_085", "SPELL"), ["Music", "Effect"])
         self.assertEqual(self.labels(game({"ETC_085": [one("play", "x")]}, *more), "ETC_085", "SPELL"), ["Play"])
 
-    def test_names_go_to_the_longest_card_id_that_fits(self):
-        ids = ["BE_1", "BE_12", "HERO_01", "HERO_01cb", "EX1_116"]
+    def test_a_clip_belongs_to_the_longest_card_id_that_fits(self):
+        ids = {i.lower(): i for i in ("BE_1", "BE_12", "HERO_01", "HERO_01cb", "EX1_116")}
         names = ["VO_BE_12_X_Play_01", "BE_1_Play", "vo_hero_01CB_Attack", "VO_BE_123_X_Play", "Barnes_Impact", "BE_12"]
-        self.assertEqual(b.names_by_card(dict(enumerate(names)), ids), {"BE_12": [0], "BE_1": [1], "HERO_01cb": [2]})
+        self.assertEqual([b.card_in(name, ids) for name in names], ["BE_12", "BE_1", "HERO_01cb", None, None, None])
 
     def test_a_sound_that_cannot_be_fetched_is_left_out(self):
         found = game({"A": [one("play", "Good"), one("death", "Lost")]})
@@ -185,6 +200,11 @@ class CardSounds(unittest.TestCase):
             if sound[0] == "Lost":
                 del sound[1:]
         self.assertEqual(self.labels(found), ["Play"])
+
+    def test_silence_gets_no_row(self):
+        death = [[["Death"]], [["NullSilence"], ["self", "tag", b.SILENCED]]]
+        found = game({"A": [one("play", "NullSilence", "Play"), ["death", death]]})
+        self.assertEqual(self.labels(found), ["Play", "Death"])
 
     def test_a_card_without_sounds_gets_no_rows(self):
         self.assertEqual(self.rows(game({})), [])
@@ -274,7 +294,7 @@ class GameFiles(unittest.TestCase):
 
     def test_each_sound_gets_a_line_and_a_name_of_its_own(self):
         index = self.build("1" * 32, "2" * 32, "3" * 32)
-        self.assertEqual(index["cards"][0]["sounds"][0]["f"], ["VO_Play", "Roar 222222", "ROAR 333333"])
+        self.assertEqual(index["cards"][0]["sounds"], "0\tPlay\tVO_Play\tRoar 222222\tROAR 333333")
         lines = ["ROAR 333333\t0 700 30", "Roar 222222\t1 300 40 5 60 40 80", "VO_Play\t0 100 20"]
         self.assertEqual(index["game"]["sounds"].split("\n"), lines)
         self.assertEqual([file["key"] for file in index["game"]["files"]], ["cc33", "bb22"])

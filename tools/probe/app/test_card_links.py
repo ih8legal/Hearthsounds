@@ -159,6 +159,16 @@ class Sounds(unittest.TestCase):
         script = {"m_CardSoundData": {"m_AudioSource": source(20)}, "m_TagVoDataList": [silenced]}
         self.assertEqual(self.read(script, sound(A), sound(B)), (False, [[[A]], [[B], ["self", "tag", 188]]]))
 
+    def test_card_ids_are_written_the_same_way_everywhere(self):
+        lines = [
+            [[A]],
+            [[B], ["other", "card", "Hero_02ak"]],
+            [[C], ["any", "card", "GONE"]],
+            [[D], ["same", "class", 2]],
+        ]
+        c.match_case(lines, ["HERO_02ak", "HERO_02"])
+        self.assertEqual([line[1][2] for line in lines[1:]], ["HERO_02ak", "GONE", 2])
+
     def test_the_announcer_has_no_script(self):
         self.assertEqual(self.read(None, sound(A, B, C)), (False, [[[B, C]]]))
         self.assertEqual(self.read({"m_Fsm": {}}, sound(None), sound(D)), (False, [[[D]]]))
