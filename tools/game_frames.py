@@ -277,7 +277,9 @@ def read_frames(game):
         made = frame(tree, gatherer.materials, ours, default)
         for part in made["parts"]:
             part["mesh"] = lists.mesh(part["mesh"])
-            part["textures"] = [t and [lists.texture(t[0]), *t[1:]] for t in part["textures"]]
+            for texture in part["textures"]:
+                if texture and texture[0] != -1:
+                    texture[0] = lists.texture(texture[0])
         for text in made["texts"].values():
             text["font"] = lists.font(text["font"])
             if "mesh" in text:

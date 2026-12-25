@@ -14,7 +14,8 @@ A frame is {"parts": [...], "texts": {...}}. A part has:
 - at: 12 numbers, the first three rows of the matrix that puts the mesh in its place. X goes to the right, Z up, and Y
   towards the viewer. A card is about 2 wide and 3 high.
 - paint: how its textures and colors make the picture. See PAINTS.
-- textures: [texture, width, height, right, up] for each. The last four say which part of the texture it is.
+- textures: [texture, width, height, right, up] for each. The last four say which part of the texture it is. The
+  texture is -1 if the card has its own in this place.
 - colors: the colors that go with the textures.
 - only: conditions that all have to be true for the card. See CONDITIONS.
 - use: what the card itself puts in place of a texture or color:
@@ -89,6 +90,7 @@ PAINTS = {
     "Custom/Card/Unlit_2Texture2uv": "two",
     "Custom/Card/Unlit_Portrait": "two",
     "Hero/Unlit/Unlit_2Texture2uv": "two",
+    "Custom/Card/Unlit_Desaturate_2Texture2uv": "two",
     "Custom/Card/UnlitDualClassTextureTint": "tint",
     "Custom/Card/UnlitTextureTint": "tint",
     "Hero/Diffuse/DiffuseAlphaMaskScroller": "gem",
@@ -98,6 +100,11 @@ PAINTS = {
 }
 SEE_THROUGH = {"shadow", "stain", "clear"}
 COLORS = {"bare": [], "two": ["_Color", "_SecondTint"], "gem": ["_tint"]}  # and "_Color" for the others
+# The uses that replace the first and the second texture.
+OWN_TEXTURES = [
+    {"class", "art", "rune 1", "rune 2", "rune 3", "faction icon", "faction banner"},
+    {"mark"},
+]
 # A letter's size in the game is the product of two numbers, of which TextMesh takes a tenth and the game's own text
 # script another hundredth.
 LETTER = 0.1 * 0.01
@@ -218,6 +225,9 @@ def frame(tree, materials, classes, marks):
                 use.append("class color")
             if is_the("m_rarityGemMesh", node):
                 use.append("gem")
+            for i, texture in enumerate(part["textures"]):
+                if texture and OWN_TEXTURES[i].intersection(use):
+                    texture[0] = -1
             if only:
                 part["only"] = list(only)
             if use:
