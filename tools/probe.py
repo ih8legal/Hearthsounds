@@ -3,7 +3,7 @@ import base64, collections, io, json, random, sys
 import cv2, numpy as np
 from PIL import Image
 from collect import load
-from cards import Cards, about, CLASSES
+from cards import Cards, about, CLASSES, GEMS
 from match import align, get, library, over
 def shot(name, image, quality=85):
     b = io.BytesIO(); image.convert("RGB").save(b, "JPEG", quality=quality); t = base64.b64encode(b.getvalue()).decode(); print("SHOT-BEGIN", name)
@@ -29,7 +29,7 @@ def draw(c, art, golden=False):
     tags = d["tags"].get(c["id"], {}); frame, has = about(d, c, tags); cl = c.get("classes") or [c.get("cardClass", "NEUTRAL")]
     cl = [x for x in cl if x in CLASSES] or ["NEUTRAL"]; has |= {"school"} if c.get("spellSchool") else {"no school"}
     ref = d["own_marks"].get(c["id"]) or d["marks"].get(d["sets"].get(c["id"])); mark = ref and d["refs"].get(ref)
-    return C.draw(frame, has, art, cl if len(cl) < 3 else ["NEUTRAL"], mark=mark)
+    return C.draw(frame, has, art, cl if len(cl) < 3 else ["NEUTRAL"], mark=mark, gem=GEMS.get(c.get("rarity")))
 rows, fits = [], collections.defaultdict(list)
 for num in pick:
     c = hsj[num]; ref = lib[num]

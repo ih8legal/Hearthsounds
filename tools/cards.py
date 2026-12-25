@@ -102,11 +102,11 @@ class Cards:
             if kind == "shadow": g.enable(moderngl.BLEND); g.blend_func = moderngl.DST_COLOR, moderngl.ZERO, moderngl.ZERO, moderngl.ONE
             elif kind == "clear": g.enable(moderngl.BLEND); g.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA, moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
             else: g.disable(moderngl.BLEND)
-            self.fbo.depth_mask = kind not in ("shadow", "clear"); m = self.d["meshes"][part["mesh"]]; start, count, _, _ = m["sub"][part["piece"]]
+            self.fbo.depth_mask = kind not in ("shadow", "clear"); m = self.d["meshes"][part["mesh"]]; start, count, _, _ = m["sub"][min(part["piece"], len(m["sub"]) - 1)]
             self.mesh(part["mesh"]).render(moderngl.TRIANGLES, count, first=start // m["wide"]); self.fbo.depth_mask = True
         g.copy_framebuffer(self.flat, self.fbo); return np.frombuffer(self.flat.read(components=4), np.uint8).reshape(self.size[1], self.size[0], 4)[::-1]
 
-GEMS = {"COMMON": ((.5, .5, 0, 0), (.3, .3, .3, 1)), "RARE": ((.5, .5, .5, 0), (.1, .4, 1, 1)), "EPIC": ((.5, .5, 0, .5), (.6, .2, .9, 1)), "LEGENDARY": ((.5, .5, 0, 0), (1, .535, 0, 1))}
+GEMS = {"COMMON": ((.5, .5, .5, .5), (.6, .6, .6, 1)), "RARE": ((.5, .5, 0, .5), (.1, .5, 1, 1)), "EPIC": ((.5, .5, .5, 0), (.6, .2, .9, 1)), "LEGENDARY": ((.5, .5, 0, 0), (1, .535, 0, 1))}
 def about(d, c, tags, golden=False):
     """What a card from HearthstoneJSON has, and what it is drawn with."""
     t = c["type"]; has = {"cost"}; frame = KIND[t]
