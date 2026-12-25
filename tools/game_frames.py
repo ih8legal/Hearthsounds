@@ -6,10 +6,11 @@
 
 Like game_art.py, this reads the game's own files and saves none of their pictures, models or fonts:
 
-- frames: {kind of card: {"normal": frame, "golden": frame}}. See card_frames.py.
+- frames: {kind of card: {"normal": frame, "golden": frame, "diamond": frame}}. See card_frames.py. Only minions have
+  diamond cards.
 - classes: for each kind of card, its textures by class: {class: [alone, on a card with two classes]}.
 - factions, runes, gems: what else depends on the card. [texture, width, height, right, up], and a color for gems.
-- ribbons: the color of each class's ribbon on golden cards.
+- ribbons: the color of each class's ribbon on golden and diamond cards.
 - cards: for each collectible card its "mark", the texture with its set's icon, and its "traits". See card_links.py.
 - textures: [file, width, height, format, sideways, up, *place], like in game_art.py.
 - meshes: for each mesh its "points": [piece, start, how many, bytes for each], where in a point its texture places
@@ -25,7 +26,7 @@ import argparse
 import json
 import pathlib
 
-from card_frames import NOWHERE, actor_of, everything, frame, matrix, rounded, texture_of
+from card_frames import NOWHERE, actor_of, everything, frame, matrix, texture_of
 from card_links import RUNES, number, read_looks
 from game_files import Game
 from game_parts import Lists, Parts
@@ -33,7 +34,11 @@ from game_sounds import Reader
 
 # The game's code names these with their numbers.
 PREFABS = {
-    "MINION": {"normal": "d00eb0f79080e0749993fe4619e9143d", "golden": "b0f0a4abee3293540830967b829f2bec", "diamond": "5fdbef3fa7e0c05419050d01202a85d3"},
+    "MINION": {
+        "normal": "d00eb0f79080e0749993fe4619e9143d",
+        "golden": "b0f0a4abee3293540830967b829f2bec",
+        "diamond": "5fdbef3fa7e0c05419050d01202a85d3",
+    },
     "SPELL": {"normal": "3c3f5189f0d0b3745a1c1ca21d41efe0", "golden": "5105f461bc4a48e4c8bf452b93cfd772"},
     "WEAPON": {"normal": "30888a1fdca5c6c43abcc5d9dca55783", "golden": "c7736007f7a350942bbe40e466ac357c"},
     "HERO": {"normal": "a977c49edb5fb5d4c8dee4d2344d1395", "golden": "aca669662daf766449cd351fe4691f8f"},

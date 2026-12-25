@@ -99,9 +99,11 @@ class Painter:
         """`card`: kind, has (conditions), classes, art (texture), rarity, mark, faction, runes, tints."""
         g = self.gl; f = self.d["frames"][card["kind"]][golden if isinstance(golden, str) else "golden" if golden else "normal"]; self.fbo.use(); self.fbo.clear(0, 0, 0, 0); g.enable(moderngl.DEPTH_TEST); g.disable(moderngl.CULL_FACE); self.set(view=self.view)
         model = None
+        if card.get("open"):
+            part = next(p for p in f["parts"] if "model" in p.get("use", ())); at = part["at"]; self.set(place=[tuple(at[i:i + 4]) for i in (0, 4, 8)], part1=(1., 1., 0., 0.), part2=(1., 1., 0., 0.), color=(1., 1., 1., 1.), color2=(1., 1., 1., 1.), paint=0, split=0., two=False); g.disable(moderngl.BLEND); self.fbo.color_mask = (False,) * 4; (card.get("plane") or self.mesh(part["mesh"])).render(moderngl.TRIANGLES); self.fbo.color_mask = (True,) * 4
         for part in [*f["parts"], None]:
             if part is None:
-                if model: self.model(model, card["model"], card.get("plane"))
+                if model and card.get("model"): self.model(model, card["model"], card.get("plane"))
                 break
             if not card["has"].issuperset(part.get("only", ())): continue
             use = part.get("use", ()); tex = [t and (self.white if t[0] < 0 else self.texture(t[0]), t[1:]) for t in part["textures"]]
