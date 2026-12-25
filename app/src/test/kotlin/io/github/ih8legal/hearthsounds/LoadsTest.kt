@@ -52,7 +52,7 @@ class LoadsTest {
             for (size in listOf(3L, 4L, 2L)) loads.get(size) { size }
             loads.get(3) { error("It should still be there") }
             loads.get(5) { 5 }
-            assertEquals(listOf(2L, 4L).toSet(), gone.toSet())
+            assertEquals(listOf(4L), gone)
             loads.get(3) { error("It should still be there") }
             loads.clear()
             assertEquals(setOf(2L, 4L, 3L, 5L), gone.toSet())
