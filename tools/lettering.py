@@ -78,7 +78,7 @@ def picture(T, face, lines, em, px, stroke=0.0, bolder=0.06, margin=0.0, extra=1
                         if stroke: dl.text((x * s, y * s), ch, 255, font=f, anchor="ls", stroke_width=max(int(stroke * em * s + .5), 1))
                     x += face.advance(ch) * em
             x += space
-    a, o = (np.asarray(i).astype(np.float32) / 255 for i in (fill, line)); a = np.clip(a, 0, 1); c = np.array(T["color"][:3]); oc = np.array(T.get("outline", [0, [0, 0, 0, 1]])[1][:3])
+    a, o = (np.asarray(i).astype(np.float32) / 255 for i in (fill, line)); a = np.clip(a, 0, 1); c = np.array(T["color"][:3]); oc = np.array(T.get("outlineColor", [0, 0, 0, 1])[:3])
     if stroke: al = np.maximum(a, o); rgb = c * a[..., None] + oc * (1 - a[..., None])
     else: al = a; rgb = np.broadcast_to(c, (*a.shape, 3))
     im = np.dstack([rgb, al]); return (im * 255 + .5).astype(np.uint8), W, H
