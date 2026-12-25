@@ -10,12 +10,14 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          path: app-repo
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -q UnityPy==1.25.4
-      - run: python tools/probe/dbf.py
+      - run: time python tools/probe/app/game_sounds.py --out game-sounds.json
+      # Names and numbers only, no sounds. Goes back to this throwaway branch for a closer look.
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p results && gzip -9c game-sounds.json > results/game-sounds.json.gz && git add results && git commit -qm "Results" && git push -q origin HEAD:debug/art-probe
+      - run: python tools/probe/more.py
