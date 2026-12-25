@@ -1,5 +1,6 @@
 """Scratch: what a model's timeline switches on and off."""
 import json
+import numpy as np
 from dia_time import curves
 def hermite(keys, t):
     if not keys: return 0.
@@ -39,6 +40,17 @@ class Line:
         for c in self.changes:
             if c["on"] == name and c["piece"] == piece and c["from"] <= t < c["from"] + c["for"]:
                 h = c["how"]; k = (t - c["from"]) / c["for"]
-                if h["entryType"] == 1: f = h["floatValue"]; v = f["value"] if f["type"] == 0 else hermite(f["curve"]["m_Curve"], k); out[c["key"]] = v
-                else: out[c["key"]] = h
+                e = h["entryType"]
+                if e == 1: f = h["floatValue"]; out[c["key"]] = f["value"] if f["type"] == 0 else hermite(f["curve"]["m_Curve"], k)
+                elif e == 0: f = h["colorValue"]; out[c["key"]] = [*f["value"].values()] if f["type"] == 0 else gradient(f["gradient"], k)
+                elif e in (2, 4): f = h["vectorValue" if e == 2 else "texturePropertiesValue"]; out[c["key"] + ("_ST" if e == 4 else "")] = [*f["value"].values()] if f["type"] == 0 else [hermite(q["m_Curve"], k) for q in f["curve"]]
         return out
+def gradient(g, t):
+    def on(keys, get):
+        keys = sorted(keys, key=lambda k: k["time"])
+        if not keys: return None
+        if t <= keys[0]["time"]: return np.array(get(keys[0]), float)
+        for a, b in zip(keys, keys[1:]):
+            if t <= b["time"]: s = (t - a["time"]) / ((b["time"] - a["time"]) or 1); return np.array(get(a), float) * (1 - s) + np.array(get(b), float) * s
+        return np.array(get(keys[-1]), float)
+    c = on(g["colorKeys"], lambda k: [k["color"][x] for x in "rgb"]); a = on(g["alphaKeys"], lambda k: [k["alpha"]]); return [*(c if c is not None else (1, 1, 1)), *(a if a is not None else (1,))]
