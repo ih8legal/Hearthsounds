@@ -12,6 +12,7 @@ A free, unofficial Android app for Hearthstone players. Art comes first: browse 
 - Library: one set at a time. Large art or compact list. Filters: mana, type, rarity. "All cards" searches everything.
 - Classes: a row of tabs with the face of each class's first hero. The first page has all classes, each under a heading that stays on screen, and every class has a page of its own. A tap or a swipe sideways turns the page. Search and filters work within the page. (Since December 24. Before, there were only small headings and a class filter.)
 - Order: the nine that Blizzard's own card library has, always within a class. Lowest mana comes first unless the person picks another, and the app remembers it. Cards without the number come last. When the order is by attack or health, the cards show that number instead of their mana.
+- How much to show: the app asks when it first opens, and the About page has the same choice. "Art only" is the app as it was before. "All the details" adds a card's text, mana, attack, health and types, puts the numbers on the pictures in the library, and has the golden and signature versions of the art on a card's page. (Since December 25. See `2026-12-25-details-and-golden-art-design.md`.)
 - Sounds appear only on a card's own page, never in the library.
 - Each sound has a waveform drawn from the real audio, a play button and a share button. Starting one sound stops the last.
 - Sharing hands a file to Android's share menu: a square MP4 clip with the art, or an M4A sound file. "Save to phone" puts the M4A in Music.
