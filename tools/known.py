@@ -14,12 +14,12 @@ uv = np.stack([(x + .5) / SIDE, 1 - (y + .5) / SIDE], -1)
 def digits(a):
     light = a @ np.array([.5, .3, .2])
     cells = light.reshape(8, SIDE // 8, 8, SIDE // 8).mean((1, 3))
-    return "".join(str(int(round(v * 9))) for v in cells.ravel())
+    return "".join("0123456789abcdefghijklmnopqrstuvwxyz"[int(math.floor(v * 35 + .5))] for v in cells.ravel())
 rows = []
 for c, v in PICKS:
     l = art["cards"][c][v]; assert "area" not in l
     frames = [draw(l, uv, t)[..., :3] for t in (1.0, 7.3)]
-    print("KNOWN", json.dumps([c, v, [digits(f) for f in frames], digits(sample(l["main"], uv)[..., :3])]))
+    print("KNOWN", json.dumps([c, v, [digits(f) for f in frames], digits(sample(l["main"], uv)[..., :3])])); print("SPREAD", c, v, [round(float(np.abs(f - sample(l["main"], uv)[..., :3]).mean()), 3) for f in frames])
     rows.append(np.concatenate(frames, 1))
 rows += [np.zeros_like(rows[0])] * (-len(rows) % 2)
 grid = np.concatenate([np.concatenate(rows[j:j + 2], 1) for j in range(0, len(rows), 2)], 0)
