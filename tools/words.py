@@ -13,6 +13,7 @@ class Font:
         return self.cache[k]
     def advance(self, ch):
         """In shares of the letter size."""
+        if ch == "\u00a0": ch = " "
         if ch not in self.wide: self.wide[ch] = self.big.getlength(ch) / 1000
         return self.wide[ch]
     def width(self, s): return sum(map(self.advance, s))
@@ -23,7 +24,7 @@ def plain(card):
     if "{" in t and "{" not in card.get("collectionText", "{"): t = card["collectionText"]
     fixed = t.startswith("[x]"); t = t.replace("[x]", "")
     t = re.sub(r"[$#](?=\d)", "", t); t = re.sub(r"@.*$", "", t, flags=re.S) if "@" in t and "{" in t else t.replace("@", "0")
-    t = t.replace("<i>", "").replace("</i>", "").replace("_", " ")
+    t = t.replace("<i>", "").replace("</i>", "").replace("_", "\u00a0")
     out = []
     for line in t.split("\n"):
         runs = [];
@@ -46,7 +47,7 @@ def words(line):
     """[[(text, bold)]] a word may change from bold to not bold."""
     out = [[]]
     for t, b in line:
-        for i, piece in enumerate(re.split(r" ", t)):
+        for i, piece in enumerate(re.split(r" ", t.replace("&", ""))):
             if i: out.append([])
             if piece: out[-1].append((piece, b))
     return [w for w in out if w]
