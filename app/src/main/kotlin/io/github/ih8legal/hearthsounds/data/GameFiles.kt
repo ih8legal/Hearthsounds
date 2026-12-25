@@ -33,18 +33,18 @@ class GameFiles(
 
 /** One of the game's files, or an archive with several. The pieces that hold the contents begin at [start]. */
 @Serializable
-class GameFile(
+data class GameFile(
     val key: String,
     val start: Long,
 )
 
 /**
- * The bytes of one sound inside one of the game's files.
+ * The bytes of one sound or texture inside one of the game's files.
  *
- * @param numbers where the sound starts and how many bytes are stored. If those are packed blocks: how many bytes to skip
- * in them, the sound's size, and each block's packed and real size.
+ * @param numbers where it starts and how many bytes are stored. If those are packed blocks: how many bytes to skip in
+ * them, its real size, and each block's packed and real size.
  */
-class GamePlace(
+data class GamePlace(
     private val file: GameFile,
     private val numbers: List<Int>,
 ) {
@@ -61,7 +61,7 @@ class GamePlace(
     private fun position(at: Int): Long = file.start + at + at / PIECE + 1
 
     /**
-     * The sound, from the bytes in [range].
+     * The contents, from the bytes in [range].
      *
      * @throws IOException if they don't fit the numbers
      */
@@ -70,7 +70,7 @@ class GamePlace(
             val bytes = withoutMarks(download)
             if (numbers.size == PLAIN) bytes else unpackBlocks(bytes)
         } catch (e: RuntimeException) {
-            throw IOException("The sound isn't where the list says", e)
+            throw IOException("It isn't where the list says", e)
         }
 
     private fun withoutMarks(download: ByteArray): ByteArray {

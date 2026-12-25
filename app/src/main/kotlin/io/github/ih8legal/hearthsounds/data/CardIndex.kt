@@ -57,10 +57,19 @@ data class Card(
     val attack: Int? = null,
     /** Of a weapon or location, this is its durability. */
     val health: Int? = null,
+    val armor: Int? = null,
+    /** What the card does. It can have <b> and <i> in it. */
+    val text: String? = null,
+    /** A minion's types, such as DRAGON, or a spell's school. */
+    val kinds: List<String> = emptyList(),
+    /** What a Death Knight's card needs, such as "2 Blood, 1 Frost". */
+    val runes: String? = null,
     val flavor: String? = null,
     val artist: String? = null,
     /** A reprint of a card that is also in the index under its first set. */
     val copy: Boolean = false,
+    /** The other versions of its art, "golden" or "signature". */
+    val versions: List<String> = emptyList(),
     /** A line for each row on the card's page, with tabs in it. */
     @SerialName("sounds") private val rows: String = "",
 ) {

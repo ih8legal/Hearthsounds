@@ -6,9 +6,11 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import io.github.ih8legal.hearthsounds.art.ArtStore
 import io.github.ih8legal.hearthsounds.audio.SoundPlayer
 import io.github.ih8legal.hearthsounds.audio.SoundStore
 import io.github.ih8legal.hearthsounds.data.CardRepository
+import io.github.ih8legal.hearthsounds.data.GameServers
 import io.github.ih8legal.hearthsounds.share.Sharing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +40,9 @@ class App :
     }
 
     val repository by lazy { CardRepository({ assets.open("index.json") }, File(filesDir, "cards"), client) }
-    val sounds by lazy { SoundStore(cacheDir, client, scope) }
+    private val gameServers by lazy { GameServers(client) }
+    val sounds by lazy { SoundStore(cacheDir, gameServers, scope) }
+    val art by lazy { ArtStore(assets::open, cacheDir, client, gameServers, scope) }
     val player by lazy { SoundPlayer(this, scope) }
     val sharing by lazy { Sharing(this) }
 

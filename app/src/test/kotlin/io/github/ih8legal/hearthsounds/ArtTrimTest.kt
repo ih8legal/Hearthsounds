@@ -16,7 +16,7 @@ class ArtTrimTest {
         y: Int,
     ) = 0xFF000000.toInt() or (60 + (x * 7 + y * 3) % 120 shl 16) or (40 + (x * 5 + y * 11) % 90 shl 8) or (x * 3 + y) % 70
 
-    private fun bounds(pixel: (Int, Int) -> Int) = ArtTrim.bounds(size, size, pixel)
+    private fun bounds(pixel: (Int, Int) -> Int) = ArtTrim.bounds(size, size, pixel = pixel)
 
     /** The cut may go a little into the picture but must never leave any bar. */
     private fun assertInside(

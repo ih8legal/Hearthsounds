@@ -6,6 +6,7 @@ import io.github.ih8legal.hearthsounds.audio.LoadedSound
 import io.github.ih8legal.hearthsounds.audio.SoundStore
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.CardSound
+import io.github.ih8legal.hearthsounds.data.GameServers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -58,7 +59,7 @@ class GameSoundsTest {
                     asked += server
                     answer(server, null) ?: checkNotNull(answer(server, chain.proceed(chain.request())))
                 }.build()
-        return SoundStore(folder, client, scope)
+        return SoundStore(folder, GameServers(client), scope)
     }
 
     private fun without(blocked: String) =
