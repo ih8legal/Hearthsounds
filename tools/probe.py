@@ -39,17 +39,16 @@ def main():
             d = np.stack([dec(A, 0), dec(A, 2), dec(B, 0)], 2) - 0.5; w = dec(B, 2)
             print("W", np.unique(w.round(5))[:12], "per frame", [np.unique(w[f].round(5))[:3].tolist() for f in range(0, F, max(F // 10, 1))]); print("SPAN", d.min((0, 1)), d.max((0, 1)), "typical", np.abs(d).mean((0, 1)))
             ib = np.frombuffer(bytes(m["m_IndexBuffer"]), "<u4" if m["m_IndexFormat"] else "<u2").astype(int); tri = ib[: len(ib) // 3 * 3].reshape(-1, 3); e = np.vstack([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]); E0 = pos[e[:, 0]] - pos[e[:, 1]]; L = np.linalg.norm(E0, axis=1)
-            res = []
-            for perm in itertools.permutations(range(3)):
-                for sign in itertools.product((1, -1), repeat=3):
-                    ks = []
-                    for f in range(1, F, max(F // 25, 1)):
-                        D = (d[f][idx][:, perm] * sign); De = D[e[:, 0]] - D[e[:, 1]]; q = (De ** 2).sum(1); ok = q > np.quantile(q, .6)
-                        ks.append(-2 * (E0 * De).sum(1)[ok] / q[ok])
-                    k = np.concatenate(ks); k = k[(k > .02) & (k < 50)]
-                    if len(k) < 100: continue
-                    h, edges = np.histogram(np.log(k), 200); top = h.argmax(); res.append((h[top] / len(k), round(float(np.exp((edges[top] + edges[top + 1]) / 2)), 4), perm, sign, len(k)))
-            res.sort(reverse=True); print("SCALE", res[:6])
-            sc = res[0][1]; perm, sign = res[0][2], res[0][3]
-            for f in range(0, F, max(F // 8, 1)): P = pos + sc * d[f][idx][:, perm] * sign; Ln = np.linalg.norm(P[e[:, 0]] - P[e[:, 1]], axis=1); print("FRAME", f, "box", P.min(0).round(4).tolist(), P.max(0).round(4).tolist(), "edges change", round(float(np.median(np.abs(Ln / L - 1))), 4))
+            perm, sign = (0, 2, 1), np.array((-1, 1, 1)); n_ = np.round(w * 255).astype(int); found = {}
+            for lv in np.unique(n_):
+                ks = []
+                for f in range(1, F, max(F // 60, 1)):
+                    D = d[f][idx][:, perm] * sign; De = D[e[:, 0]] - D[e[:, 1]]; q = (De ** 2).sum(1); ok = (q > 1e-4) & (n_[f][idx][e[:, 0]] == lv) & (n_[f][idx][e[:, 1]] == lv) & (L > 0)
+                    ks.append(-2 * (E0 * De).sum(1)[ok] / q[ok])
+                k = np.concatenate(ks); k = k[(k > .002) & (k < 5)]
+                if len(k) < 60: found[int(lv)] = ("few", len(k)); continue
+                h, edges = np.histogram(np.log(k), 400); h = np.convolve(h, [1, 1, 1], "same"); top = h.argmax(); found[int(lv)] = (round(float(np.exp((edges[top] + edges[top + 1]) / 2)), 5), round(h[top] / len(k), 3), len(k))
+            print("LEVELS", found)
+            for guess in ("n/75", "2**n", "w"):
+                pass
 main()
