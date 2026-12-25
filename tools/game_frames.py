@@ -72,6 +72,8 @@ GEMS = {
     "LEGENDARY": [[1, 1, 0.5, 0.5], [1, 0.535, 0, 1]],
 }
 MARK = "Set1_Icon"
+# The class's icon on a hero skin, and the shade behind it. Blizzard's own pictures of these don't have them.
+LEFT_OUT = {"HeroClassFramePatch"}
 QUAD = ("unity default resources", 10210)  # A flat square that comes with Unity. It isn't in the game's files.
 
 
@@ -248,6 +250,8 @@ def read_frames(game):
             thing = parts.numbered(prefab)
             tree = gatherer.tree(thing, NOWHERE)
             tree["below"] = [node for node in tree["below"] if node["name"] == "RootObject"]
+            for root in tree["below"]:
+                root["below"] = [node for node in root["below"] if node["name"] not in LEFT_OUT]
             trees[kind, version] = with_schools(tree, thing[0], parts)
     colors = next(fields for _, fields in gatherer.tree(parts.numbered(COLOR_SWITCHER))["scripts"])
 

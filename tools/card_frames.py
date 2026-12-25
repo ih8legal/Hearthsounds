@@ -102,6 +102,8 @@ PAINTS = {
     "Hero/Particle/Particle Multiply": "stain",
     "Hero/Unlit_Transparent": "clear",
 }
+# Of the "two" kind, but this one only darkens.
+ONLY_DARKER = "Custom/Card/Unlit_Desaturate_2Texture2uv"
 SEE_THROUGH = {"shadow", "stain", "clear"}
 COLORS = {"bare": [], "two": ["_Color", "_SecondTint"], "gem": ["_tint"]}  # and "_Color" for the others
 # The uses that replace the first and the second texture.
@@ -252,6 +254,8 @@ def _paint(paint, material):
     colors = [rounded(material["colors"].get(name, (1, 1, 1, 1))) for name in COLORS.get(paint, ["_Color"])]
     if paint == "two":  # The strength goes with the second color's alpha.
         colors[1][3] = rounded([min(colors[1][3] * material["floats"].get("_BlendIntensity", 1), 1)])[0]
+        if material["shader"] == ONLY_DARKER:
+            colors[1][:3] = [c / 2 for c in colors[1][:3]]
     return {"textures": [texture_of(material, slot) for slot in slots], "colors": colors}
 
 
