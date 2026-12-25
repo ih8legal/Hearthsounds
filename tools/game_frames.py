@@ -6,10 +6,11 @@
 
 Like game_art.py, this reads the game's own files and saves none of their pictures, models or fonts:
 
-- frames: {kind of card: {"normal": frame, "golden": frame}}. See card_frames.py.
+- frames: {kind of card: {"normal": frame, "golden": frame, "diamond": frame}}. See card_frames.py. Only minions have
+  diamond cards.
 - classes: for each kind of card, its textures by class: {class: [alone, on a card with two classes]}.
 - factions, runes, gems: what else depends on the card. [texture, width, height, right, up], and a color for gems.
-- ribbons: the color of each class's ribbon on golden cards.
+- ribbons: the color of each class's ribbon on golden and diamond cards.
 - cards: for each collectible card its "mark", the texture with its set's icon, and its "traits". See card_links.py.
 - textures: [file, width, height, format, sideways, up, *place], like in game_art.py.
 - meshes: for each mesh its "points": [piece, start, how many, bytes for each], where in a point its texture places
@@ -25,16 +26,19 @@ import argparse
 import json
 import pathlib
 
-from card_frames import NOWHERE, actor_of, everything, frame, matrix, rounded, texture_of
+from card_frames import NOWHERE, actor_of, everything, frame, matrix, texture_of
 from card_links import RUNES, number, read_looks
-from game_art import textures_in
 from game_files import Game
-from game_parts import CHANNELS, NUMBERS, Listing, Parts
+from game_parts import Lists, Parts
 from game_sounds import Reader
 
 # The game's code names these with their numbers.
 PREFABS = {
-    "MINION": {"normal": "d00eb0f79080e0749993fe4619e9143d", "golden": "b0f0a4abee3293540830967b829f2bec"},
+    "MINION": {
+        "normal": "d00eb0f79080e0749993fe4619e9143d",
+        "golden": "b0f0a4abee3293540830967b829f2bec",
+        "diamond": "5fdbef3fa7e0c05419050d01202a85d3",
+    },
     "SPELL": {"normal": "3c3f5189f0d0b3745a1c1ca21d41efe0", "golden": "5105f461bc4a48e4c8bf452b93cfd772"},
     "WEAPON": {"normal": "30888a1fdca5c6c43abcc5d9dca55783", "golden": "c7736007f7a350942bbe40e466ac357c"},
     "HERO": {"normal": "a977c49edb5fb5d4c8dee4d2344d1395", "golden": "aca669662daf766449cd351fe4691f8f"},
@@ -184,76 +188,6 @@ def with_schools(tree, name, parts):
             node["below"].append(node | {"only": [which], "at": NOWHERE, "mesh": mesh, "scripts": [], "below": []})
         node["mesh"] = None
     return tree
-
-
-class Lists:
-    """The numbered lists of meshes, textures and fonts. A thing gets its number when it is first asked for."""
-
-    def __init__(self, parts, unity):
-        self._parts, self._unity, self._listing = parts, unity, Listing(parts)
-        self.meshes, self.textures, self.fonts = [], [], []
-        self.files, self.pieces = self._listing.files, self._listing.pieces
-        self._numbers = {}
-
-    def _numbered(self, thing, rows, make):
-        if thing not in self._numbers:
-            row = make(thing)
-            self._numbers[thing] = len(rows)
-            rows.append(row)
-        return self._numbers[thing]
-
-    def texture(self, thing):
-        def make(thing):
-            name, place = thing
-            start = self._parts.start(name)
-            found, odd = textures_in((start, [place], self._unity))
-            if odd:
-                raise ValueError(f"the texture {thing} can't be used: {odd}")
-            return [self._listing.file(start), *found[place]]
-
-        return self._numbered(thing, self.textures, make)
-
-    def mesh(self, thing):
-        return -1 if thing == "quad" else self._numbered(thing, self.meshes, self._mesh)
-
-    def _mesh(self, thing):
-        name = thing[0]
-        tree = self._parts.tree(thing)
-        points, count = tree["m_VertexData"], tree["m_VertexData"]["m_VertexCount"]
-        used = {i: c for i, c in enumerate(points["m_Channels"]) if c["dimension"] & 15}
-        odd = used[0]["format"] or any(used[c]["format"] > 1 for c in CHANNELS if c in used)
-        if tree["m_MeshCompression"] or any(c["stream"] for c in used.values()) or odd:
-            raise ValueError(f"the mesh {tree['m_Name']} is stored in an unknown way")
-        wide = max(c["offset"] + NUMBERS[c["format"]] * (c["dimension"] & 15) for c in used.values())
-        each = (wide + 3) // 4 * 4
-        apart = tree["m_StreamData"]
-        if apart["path"]:
-            begins = self._parts.start(name).files[apart["path"].split("/")[-1]] + apart["offset"]
-        else:
-            begins = self._parts.bytes_at(thing, bytes(points["m_DataSize"]))
-        corners, size = bytes(tree["m_IndexBuffer"]), 4 if tree["m_IndexFormat"] else 2
-        pieces = tree["m_SubMeshes"]
-        if any(piece["topology"] or piece["baseVertex"] for piece in pieces):
-            raise ValueError(f"the mesh {tree['m_Name']} isn't made of triangles")
-        row = {
-            "points": [*self._listing.piece(name, begins, each * count), count, each],
-            "corners": [*self._listing.piece(name, self._parts.bytes_at(thing, corners), len(corners)), size],
-            "pieces": [[piece["firstByte"] // size, piece["indexCount"]] for piece in pieces],
-        }
-        for channel, field in CHANNELS.items():
-            if channel in used:
-                row[field] = [used[channel]["offset"], NUMBERS[used[channel]["format"]]]
-        return row
-
-    def font(self, thing):
-        def make(thing):
-            tree = self._parts.tree(thing)
-            data = bytes(b & 255 for b in tree["m_FontData"])
-            place = self._listing.piece(thing[0], self._parts.bytes_at(thing, data), len(data))
-            size = tree["m_FontSize"]
-            return [*place, len(data), *rounded([tree["m_LineSpacing"] / size, tree["m_Ascent"] / size])]
-
-        return self._numbered(thing, self.fonts, make)
 
 
 def read_frames(game):

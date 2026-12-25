@@ -23,6 +23,8 @@ A frame is {"parts": [...], "texts": {...}}. A part has:
   - mark: the second texture, with its set's icon
   - gem: the part of the first texture, and the color, by rarity
   - class color: the color
+  - model: the picture of a diamond card's scene. The mesh lies partly over the frame, so the figure can reach out.
+  - backdrop: the color, for what is behind the scene
 - split: where a card with two classes changes from one class's texture to the other's.
 
 What can be seen through comes last. The rest is in no special order, so it takes a depth buffer to draw them.
@@ -65,6 +67,8 @@ CONDITIONS = {
     "m_prepareBannerContainer": "prepare",
     "m_hearthstoneFactionBannerContainer": "faction",
     "m_multiclassRibbon": "classes",
+    "m_portraitMeshRTT": "model",
+    "m_portraitMeshRTT_background": "model",
 }
 TEXTS = {
     "m_costTextMesh": "cost",
@@ -86,6 +90,7 @@ TEXTS = {
 # - shadow: darkens what is behind it where the texture's alpha says so, down to the texture plus the color.
 # - stain: the same, but down to the texture times the color.
 # - clear: the texture with holes.
+# - add: light on what is behind it.
 PAINTS = {
     "Custom/Card/UnlitTexture": "plain",
     "Custom/Card/UnlitTextureDualClass": "plain",
@@ -102,10 +107,14 @@ PAINTS = {
     "Hero/Multiply/Multiply": "shadow",
     "Hero/Particle/Particle Multiply": "stain",
     "Hero/Unlit_Transparent": "clear",
+    # Only diamond cards have these. The first one also has layers that move a little.
+    "Uber/UberCardBack": "plain",
+    "Custom/Card/Unlit_2Texture2uv_DiamondBG": "two",
+    "Hero/Additive/Additive": "add",
 }
 # Of the "two" kind, but this one only darkens.
 ONLY_DARKER = "Custom/Card/Unlit_Desaturate_2Texture2uv"
-SEE_THROUGH = {"shadow", "stain", "clear"}
+SEE_THROUGH = {"shadow", "stain", "clear", "add"}
 COLORS = {"bare": [], "two": ["_Color", "_SecondTint"], "gem": ["_tint"]}  # and "_Color" for the others
 # The uses that replace the first and the second texture.
 OWN_TEXTURES = [
@@ -225,6 +234,10 @@ def frame(tree, materials, classes, marks, around_art=False):
             use = [uses[i] for i in node["ids"] if i in uses]
             colored = is_the("m_cardMesh", node, piece, "m_cardFrontMatIdx")
             colored |= around_art and is_the("m_portraitMesh", node, piece, "m_portraitFrameMatIdx")
+            if is_the("m_portraitMeshRTT", node):
+                use.append("model")
+            elif is_the("m_portraitMeshRTT_background", node):
+                use.append("backdrop")
             if is_the("m_portraitMesh", node, piece, "m_portraitMatIdx"):
                 use.append("art")
             elif colored and first in classes:

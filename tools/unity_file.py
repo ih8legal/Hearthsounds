@@ -15,6 +15,7 @@ class UnityFile:
         self._things = {}
         self.name, self.outside = None, []  # its inner name, and those of the files it refers to, in their order
         self.inside = {}  # the number the rest of the game knows a thing by -> its place in this file
+        self.together = {}  # the same, but some numbers are for several things
         for thing in UnityPy.load(data).objects:
             self._things[thing.path_id] = thing
             if not self.name:
@@ -23,6 +24,8 @@ class UnityFile:
             if thing.type.name == "AssetBundle":
                 entries = thing.read_typetree()["m_Container"]
                 self.inside = {number: entry["asset"]["m_PathID"] for number, entry in entries}
+                for number, entry in entries:
+                    self.together.setdefault(number, []).append(entry["asset"]["m_PathID"])
 
     def tree(self, place):
         """A thing's fields."""
@@ -32,6 +35,10 @@ class UnityFile:
         """A thing's bytes, and where they start in the file."""
         thing = self._things[place]
         return thing.get_raw_data(), thing.byte_start
+
+    def assets(self, place):
+        """What UnityPy needs to find the bytes that a thing keeps in another file."""
+        return self._things[place].assets_file
 
     def places(self, kind):
         return [place for place, thing in self._things.items() if thing.type.name == kind]
