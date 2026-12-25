@@ -17,7 +17,7 @@ def neutral(d, node):
             n = dict(neutral(d, d["prefabs"][r.split(".prefab")[0]]["tree"])); (x, y, z), q, s = d["prefabs"][r.split(".prefab")[0]]["tree"]["place"]
             n["at"] = cf.matrix((0, 0, 0), q, s); below.append(n)
     m = node.get("mesh")
-    return {"name": node["name"], "active": node["active"], "ids": ids, "at": cf.matrix(*node["place"]), "drawn": bool(node.get("draw", {}).get("on")), "mesh": m if m in d["meshes"] else None,
+    return {"name": node["name"], "active": node["active"], "ids": ids, "at": cf.matrix(*node["place"]), "drawn": bool(node.get("draw", {}).get("on")), "mesh": m if m in d["meshes"] else "quad" if m and m.endswith("|10210") else None,
             "materials": node.get("draw", {}).get("materials", []), "scripts": [(p["class"], p["fields"]) for p in node["parts"] if p.get("class")], "below": below}
 
 def frames(d):
@@ -25,6 +25,7 @@ def frames(d):
     marks = {d["refs"][r] for r in (*d["marks"].values(), *d["own_marks"].values())} | {k for k, t in d["textures"].items() if t["name"] == "GenFX_Set1_Icon"}
     classes = {t: [d["refs"].get(r) for r in switch[l][:23]] for t, l in LISTS.items()}
     names = {t["name"]: k for k, t in d["textures"].items()}
+    d["meshes"]["quad"] = {"name": "quad", "count": 4, "pos": np.array([[-.5, -.5, 0], [.5, -.5, 0], [-.5, .5, 0], [.5, .5, 0]], "f4"), "uv0": np.array([[0, 0], [1, 0], [0, 1], [1, 1]], "f4"), "index": np.array([0, 3, 1, 3, 0, 2], "u4"), "wide": 4, "sub": [(0, 6, 0, 0)]}
     for name, x in d["prefabs"].items():
         actor = next((p["fields"] for p in x["tree"]["parts"] if p.get("class") == "Actor"), None)
         if not actor: continue
@@ -33,6 +34,12 @@ def frames(d):
         own = set(classes.get(name, []))
         for k, tex in d["textures"].items():
             if tex["name"].startswith(("Card_Inhand_Minion_", "Card_Inhand_Ability_Warl", "Card_Inhand_Weapon_Warl", "Card_Inhand_Hero_Druid", "Card_InHand_Location_Mage")): own.add(k)
+        if (name, "m_spellDescriptionMeshSchool") in d["extra"]:
+            def twice(n):
+                n["below"] = [twice(b) for b in n["below"]]
+                if n["name"] == "Description_mesh": n["mesh"] = "school"
+                return n
+            twice(t); 
         out[name] = cf.frame(t, actor, d["materials"], own if "Premium" not in name and "Diamond" not in name else set(), marks)
     return out, classes
 
@@ -48,17 +55,18 @@ precision highp float;
 uniform sampler2D first; uniform sampler2D other; uniform sampler2D second; uniform vec4 color; uniform vec4 color2; uniform int paint; uniform float split;
 in vec2 a; in vec2 b; in float x; out vec4 o;
 void main() {
-  vec4 t = split > 0.0 && a.x > split ? texture(other, a) : texture(first, a);
+  vec4 t = split > 0.0 && a.x < split ? texture(other, a) : texture(first, a);
   if (paint == 0) o = vec4(t.rgb * color.rgb, 1.0);
   else if (paint == 1) o = vec4(t.rgb, 1.0);
   else if (paint == 2) { vec4 s = texture(second, b); o = vec4(t.rgb * color.rgb * mix(vec3(1.0), s.rgb * color2.rgb * 2.0, s.a * color2.a), 1.0); }
   else if (paint == 3) o = vec4(t.rgb * (x > 0.0 && split > 0.0 ? color2.rgb : color.rgb), 1.0);
   else if (paint == 4) o = vec4(t.rgb + t.a * 0.8 * color.rgb, 1.0);
-  else if (paint == 5) o = vec4(mix(vec3(1.0), t.rgb * color.rgb, t.a), 1.0);
+  else if (paint == 5) o = vec4(mix(t.rgb, vec3(1.0), color.rgb), 1.0);
+  else if (paint == 6) o = vec4(mix(vec3(1.0), t.rgb * color.rgb, t.a), 1.0);
   else o = t * color;
 }
 """
-PAINT = ["plain", "bare", "two", "tint", "gem", "shadow", "clear"]
+PAINT = ["plain", "bare", "two", "tint", "gem", "shadow", "stain", "clear"]
 
 class Cards:
     def __init__(self, d, size=(840, 1155), box=(-1.35, 1.45, -1.75, 2.1), samples=4):
@@ -77,11 +85,12 @@ class Cards:
             m = self.d["meshes"][k]; z = np.zeros((m["count"], 2), "f4"); data = np.hstack([m["pos"][:, :3], m.get("uv0", z)[:, :2], m.get("uv1", m.get("uv0", z))[:, :2]]).astype("f4")
             self.vao[k] = self.gl.vertex_array(self.prog, [(self.gl.buffer(data.tobytes()), "3f 2f 2f", "pos", "uv", "uv2")], self.gl.buffer(m["index"].tobytes()))
         return self.vao[k]
-    def draw(self, frame, has, art, classes=("NEUTRAL",), gem=None, mark=None, tints=((1, 1, 1),), extra=(), changes={}):
+    def draw(self, frame, has, art, faction=0, runes=(), classes=("NEUTRAL",), gem=None, mark=None, tints=((1, 1, 1),), extra=(), changes={}):
         """`has` are the card's conditions."""
         g, p = self.gl, self.prog; f = self.frames[frame]; self.fbo.use(); self.fbo.clear(0, 0, 0, 0); g.enable(moderngl.DEPTH_TEST); g.disable(moderngl.CULL_FACE); p["view"].value = self.view
         for part in f["parts"]:
             if not has.issuperset(part.get("only", ())): continue
+            if part["mesh"] == "school": part = {**part, "mesh": self.d["extra"][frame, "m_spellDescriptionMeshSchool" if "school" in has else "m_spellDescriptionMeshNeutral"]}
             use = part.get("use", ()); tex = part["textures"]; col = part["colors"]; kind = part["paint"]
             first = self.texture(tex[0][0]) if tex[0] and tex[0][0] in self.d["textures"] and "image" in self.d["textures"][tex[0][0]] else self.white; other = first; split = 0.0; st1 = tex[0][1:] if tex[0] else (1, 1, 0, 0)
             second = self.white; st2 = (1, 1, 0, 0); c1 = col[0] if col else (1, 1, 1, 1); c2 = col[1] if len(col) > 1 else (1, 1, 1, 1)
@@ -91,22 +100,27 @@ class Cards:
                 if len(n) == 2: first, other, split = self.texture(l[11 + n[0]]), self.texture(l[11 + n[1]]), part["split"]
                 else: first = self.texture(l[n[0]])
             if "gem" in use and gem: st1, c1 = gem
+            for u in use:
+                if u.startswith("rune "): st1 = {"BLOOD": (.5, .5, 0, .5), "FROST": (.5, .5, .5, .5), "UNHOLY": (.5, .5, 0, 0)}[runes[int(u[5:]) - 1]]
             if len(tex) > 1:
                 st2 = tex[1][1:]
                 if "mark" in use: second = self.texture(mark) if mark else self.white; c2 = c2 if mark else (.5, .5, .5, 0)
                 elif tex[1][0] in self.d["textures"]: second = self.texture(tex[1][0])
+            if faction and "faction" in part.get("only", ()) and kind != "shadow":
+                sw = self.d["prefabs"]["Colors"]["tree"]["parts"][0]["fields"]; m = self.d["materials"][self.d["refs"][sw["factionIconMaterials" if kind == "clear" else "factionBannerMaterials"][faction]]]
+                k, s, off = m["textures"]["_MainTex"]; first = other = self.texture(k); st1 = (*s, *off)
             if "class color" in use: c1 = (*tints[0], 1.0); c2 = (*tints[-1], 1.0); split = 1.0 if len(tints) > 1 else 0.0
             vals = dict(rows=[tuple(part["at"][i:i + 4]) for i in (0, 4, 8)], st1=tuple(map(float, st1)), st2=tuple(map(float, st2)), color=tuple(map(float, c1)), color2=tuple(map(float, c2)), paint=PAINT.index(kind), split=split)
             for n, v in vals.items(): p[n].value = v
             for i, (n, t) in enumerate((("first", first), ("other", other), ("second", second))): t.use(i); p[n].value = i
-            if kind == "shadow": g.enable(moderngl.BLEND); g.blend_func = moderngl.DST_COLOR, moderngl.ZERO, moderngl.ZERO, moderngl.ONE
+            if kind in ("shadow", "stain"): g.enable(moderngl.BLEND); g.blend_func = moderngl.DST_COLOR, moderngl.ZERO, moderngl.ZERO, moderngl.ONE
             elif kind == "clear": g.enable(moderngl.BLEND); g.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA, moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
             else: g.disable(moderngl.BLEND)
-            self.fbo.depth_mask = kind not in ("shadow", "clear"); m = self.d["meshes"][part["mesh"]]; start, count, _, _ = m["sub"][min(part["piece"], len(m["sub"]) - 1)]
+            self.fbo.depth_mask = kind not in ("shadow", "stain", "clear"); m = self.d["meshes"][part["mesh"]]; start, count, _, _ = m["sub"][min(part["piece"], len(m["sub"]) - 1)]
             self.mesh(part["mesh"]).render(moderngl.TRIANGLES, count, first=start // m["wide"]); self.fbo.depth_mask = True
         g.copy_framebuffer(self.flat, self.fbo); return np.frombuffer(self.flat.read(components=4), np.uint8).reshape(self.size[1], self.size[0], 4)[::-1]
 
-GEMS = {"COMMON": ((.5, .5, .5, .5), (.6, .6, .6, 1)), "RARE": ((.5, .5, 0, .5), (.1, .5, 1, 1)), "EPIC": ((.5, .5, .5, 0), (.6, .2, .9, 1)), "LEGENDARY": ((.5, .5, 0, 0), (1, .535, 0, 1))}
+GEMS = {"COMMON": ((1, 1, 0, 0), (.6, .6, .6, 1)), "RARE": ((1, 1, .5, 0), (.1, .5, 1, 1)), "EPIC": ((1, 1, 0, .5), (.6, .2, .9, 1)), "LEGENDARY": ((1, 1, .5, .5), (1, .535, 0, 1))}
 def about(d, c, tags, golden=False):
     """What a card from HearthstoneJSON has, and what it is drawn with."""
     t = c["type"]; has = {"cost"}; frame = KIND[t]
@@ -117,6 +131,10 @@ def about(d, c, tags, golden=False):
     if "attack" in c: has.add("attack")
     if "health" in c or "durability" in c: has.add("health")
     if "armor" in c: has.add("armor")
+    for i, tag in enumerate((482, 484, 483, 3457, 3458, 3469)):
+        if tags.get(tag): has |= {"faction", i + 1}
+    if len(c.get("classes", [])) > 2: has.add("classes")
+    if c.get("runeCost") or any(tags.get(x) for x in (2196, 2197, 2198)): has |= {"runes", f"{sum(tags.get(x, 0) for x in (2196, 2197, 2198))} runes"}
     for tag, name in ((1720, "tradeable"), (2785, "forge"), (4354, "prepare")):
         if tags.get(tag): has.add(name)
     return frame, has

@@ -67,7 +67,8 @@ TEXTS = {
 # - two: the second texture darkens or lightens the first.
 # - tint: the texture times the color of the card's class.
 # - gem: the texture, and some light in this color where the texture's alpha says so.
-# - shadow: darkens what is behind it.
+# - shadow: darkens what is behind it. The color is how much light it leaves at least.
+# - stain: darkens what is behind it, where the texture's alpha says so.
 # - clear: the texture with holes.
 PAINTS = {
     "Custom/Card/UnlitTexture": "plain",
@@ -82,7 +83,7 @@ PAINTS = {
     "Custom/Card/UnlitTextureTint": "tint",
     "Hero/Diffuse/DiffuseAlphaMaskScroller": "gem",
     "Hero/Multiply/Multiply": "shadow",
-    "Hero/Particle/Particle Multiply": "shadow",
+    "Hero/Particle/Particle Multiply": "stain",
     "Hero/Unlit_Transparent": "clear",
 }
 # How large a letter is: TextMesh takes a tenth of its two sizes, and the game's own text script another hundredth.
@@ -117,20 +118,48 @@ def rounded(numbers, digits=5):
     return [int(n) if n == int(n) else n for n in out]
 
 
+def purposes(tree, actor):
+    """What the scripts say about things, by the numbers of the things and their scripts: ({number: condition},
+    {number: use}). `actor` has the main script's fields."""
+    conditions = {actor[field]["m_PathID"]: name for field, name in CONDITIONS.items() if field in actor}
+    uses = {}
+    slots = {}
+    for node in _all(tree):
+        for name, fields in node["scripts"]:
+            if name == "CardRuneBanner":
+                for i, layout in enumerate(fields["m_runeSlotVisuals"], 1):
+                    conditions[layout["m_PathID"]] = f"{i} runes"
+            elif name == "RuneSlotVisual":
+                slots |= {slot["m_PathID"]: i for i, slot in enumerate(fields["m_deckRuneSlots"], 1)}
+    for node in _all(tree):
+        for name, fields in node["scripts"]:
+            if name == "Rune":
+                number = next((slots[i] for i in node["ids"] if i in slots), None)
+                uses[fields["m_runeRenderer"]["m_PathID"]] = f"rune {number}"
+    conditions.pop(0, None)
+    return conditions, uses
+
+
+def _all(node):
+    yield node
+    for below in node["below"]:
+        yield from _all(below)
+
+
 def _refers(reference, node):
     return bool(reference) and not reference["m_FileID"] and reference["m_PathID"] in node["ids"]
 
 
-def walk(node, actor, at=NOWHERE, only=(), drawn=False):
-    """(thing, matrix, conditions, is it drawn) for everything that a card can have. `actor` is the script's fields."""
-    purposes = [name for field, name in CONDITIONS.items() if _refers(actor.get(field), node)]
-    if not node["active"] and not purposes:
+def walk(node, conditions, at=NOWHERE, only=(), drawn=False):
+    """(thing, matrix, conditions, is it drawn) for everything that a card can have."""
+    own = [conditions[i] for i in node["ids"] if i in conditions]
+    if not node["active"] and not own:
         return
-    only = (*only, *(p for p in purposes if p not in only))
-    drawn = drawn or bool(purposes)  # What not every card has can be switched off at first.
+    only = (*only, *(name for name in dict.fromkeys(own) if name not in only))
+    drawn = drawn or bool(own)  # What not every card has can be switched off at first.
     yield node, at, only, drawn or node["drawn"]
     for below in node["below"]:
-        yield from walk(below, actor, times(at, below["at"]), only, drawn)
+        yield from walk(below, conditions, times(at, below["at"]), only, drawn)
 
 
 def frame(tree, actor, materials, classes, marks):
@@ -140,7 +169,8 @@ def frame(tree, actor, materials, classes, marks):
     of card sets.
     """
     parts, texts = [], {}
-    for node, at, only, drawn in walk(tree, actor):
+    conditions, uses_by_number = purposes(tree, actor)
+    for node, at, only, drawn in walk(tree, conditions):
         for field, name in TEXTS.items():
             if _refers(actor.get(field), node):
                 texts[name] = _text(node, at)
@@ -149,12 +179,13 @@ def frame(tree, actor, materials, classes, marks):
         for piece, key in enumerate(node["materials"]):
             material = materials.get(key)
             paint = material and PAINTS.get(material["shader"])
+            # Materials that are left over paint the last piece once more.
             back = _refers(actor.get("m_cardMesh"), node) and piece == actor["m_cardBackMatIdx"]
             if not paint or back:
                 continue
             slots = {"two": ["_MainTex", "_SecondTex"]}.get(paint, ["_MainTex"])
             textures = [material["textures"].get(slot) for slot in slots]
-            uses = []
+            uses = [uses_by_number[i] for i in node["ids"] if i in uses_by_number]
             if _refers(actor.get("m_portraitMesh"), node) and piece == actor["m_portraitMatIdx"]:
                 uses.append("art")
             elif textures[0] and textures[0][0] in classes:
@@ -177,11 +208,12 @@ def frame(tree, actor, materials, classes, marks):
                 part["use"] = uses
             if "class" in uses:
                 part["split"] = round(material["floats"].get("_MiddleValue", 0.5), 5)
-            parts.append((paint in ("shadow", "clear"), at[7], part))
+            parts.append((paint in SEE_THROUGH, at[7], part))
     parts.sort(key=lambda part: part[:2])
     return {"parts": [part for *_, part in parts], "texts": texts}
 
 
+SEE_THROUGH = {"shadow", "stain", "clear"}
 COLORS = {
     "plain": ["_Color"],
     "bare": [],
@@ -189,6 +221,7 @@ COLORS = {
     "tint": ["_Color"],
     "gem": ["_tint"],
     "shadow": ["_Color"],
+    "stain": ["_Color"],
     "clear": ["_Color"],
 }
 
