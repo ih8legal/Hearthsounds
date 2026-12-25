@@ -40,7 +40,13 @@ def frames(d):
                 if n["name"] == "Description_mesh": n["mesh"] = "school"
                 return n
             twice(t); 
+        bends = {}
+        def look(n, at, path=""):
+            for b in n["below"]: look(b, cf.times(at, b["at"]))
+            if n["mesh"] and "urvedText" in n["name"]: bends["name"] = (n["mesh"], at)
+        look(t, cf.NOWHERE)
         out[name] = cf.frame(t, actor, d["materials"], own if "Premium" not in name and "Diamond" not in name else set(), marks)
+        if "name" in bends and "name" in out[name]["texts"]: out[name]["texts"]["name"].update(mesh=bends["name"][0], bend=bends["name"][1])
     return out, classes
 
 VERT = """#version 300 es
@@ -73,6 +79,8 @@ class Cards:
         self.d, self.size = d, size; self.frames, self.classes = frames(d); g = self.gl = moderngl.create_standalone_context(backend="egl")
         self.prog = g.program(VERT, FRAG); self.fbo = g.framebuffer([g.renderbuffer(size, 4, samples=samples)], g.depth_renderbuffer(size, samples=samples)); self.flat = g.framebuffer([g.renderbuffer(size, 4)])
         x0, x1, z0, z1 = box; self.view = (2 / (x1 - x0), -(x1 + x0) / (x1 - x0), 2 / (z1 - z0), -(z1 + z0) / (z1 - z0)); self.tex, self.vao = {}, {}
+        from lettering import Face
+        self.faces = {k: Face(v) for k, v in d["fonts"].items()}
         self.white = self.texture("white", np.full((4, 4, 4), 255, np.uint8))
     def texture(self, k, image=None):
         if k not in self.tex:
@@ -119,6 +127,27 @@ class Cards:
             self.fbo.depth_mask = kind not in ("shadow", "stain", "clear"); m = self.d["meshes"][part["mesh"]]; start, count, _, _ = m["sub"][min(part["piece"], len(m["sub"]) - 1)]
             self.mesh(part["mesh"]).render(moderngl.TRIANGLES, count, first=start // m["wide"]); self.fbo.depth_mask = True
         g.copy_framebuffer(self.flat, self.fbo); return np.frombuffer(self.flat.read(components=4), np.uint8).reshape(self.size[1], self.size[0], 4)[::-1]
+
+def texts(self, frame, strings, has, stroke=None, bolder=.06, px=600):
+    """`strings`: {text's name: string}. Draws them over what is there."""
+    from lettering import layout, parse, picture
+    g, p = self.gl, self.prog
+    for name, s in strings.items():
+        T = self.frames[frame]["texts"].get(name)
+        if not T or not s: continue
+        face = self.faces[T["font"]]; lines, fixed = parse(s); em, out = layout(T, face, lines, fixed); st = (stroke or {}).get(name, .075) if "outline" in T else 0
+        bent = T.get("mesh"); im, W, H = picture(T, face, out, em, px, st, bolder, 0 if bent else .1)
+        t = g.texture((im.shape[1], im.shape[0]), 4, im[::-1].tobytes()); t.build_mipmaps(); t.repeat_x = t.repeat_y = False
+        if bent: at, mesh = T["bend"], bent
+        else: at, mesh = list(T["at"]), "quad"; at = [x * (W, H, 1, 1)[i % 4] for i, x in enumerate(at)]
+        vals = dict(rows=[tuple(at[i:i + 4]) for i in (0, 4, 8)], st1=(1., 1., 0., 0.), st2=(1., 1., 0., 0.), color=(1., 1., 1., 1.), color2=(1., 1., 1., 1.), paint=PAINT.index("clear"), split=0.0)
+        for n, v in vals.items(): p[n].value = v
+        t.use(0); p["first"].value = 0; g.enable(moderngl.BLEND); g.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA, moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
+        g.disable(moderngl.DEPTH_TEST); self.mesh(mesh).render(moderngl.TRIANGLES); g.enable(moderngl.DEPTH_TEST); t.release()
+Cards.texts = texts
+def shot(self):
+    self.gl.copy_framebuffer(self.flat, self.fbo); return np.frombuffer(self.flat.read(components=4), np.uint8).reshape(self.size[1], self.size[0], 4)[::-1]
+Cards.shot = shot
 
 GEMS = {"COMMON": ((1, 1, 0, 0), (.6, .6, .6, 1)), "RARE": ((1, 1, .5, 0), (.1, .5, 1, 1)), "EPIC": ((1, 1, 0, .5), (.6, .2, .9, 1)), "LEGENDARY": ((1, 1, .5, .5), (1, .535, 0, 1))}
 def about(d, c, tags, golden=False):
