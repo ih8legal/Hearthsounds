@@ -138,7 +138,7 @@ class GameArtTest {
             assertEquals(mark(text), index.set(set)?.art)
             val list = json.decodeFromString<ArtList>(text)
             for (card in cards) {
-                for (version in card.versions) {
+                for (version in card.versions - "diamond") {
                     val look = checkNotNull(list.look(card.id, version)) { "${card.id} $version" }
                     look.textures.forEach(list::texture)
                 }
@@ -146,7 +146,7 @@ class GameArtTest {
         }
         val versions = index.cards.flatMap { it.versions }.groupingBy { it }.eachCount()
         assertTrue(versions.toString(), versions.getValue("golden") > 6_000 && versions.getValue("signature") > 400)
-        assertEquals(setOf("golden", "signature"), versions.keys)
+        assertEquals(setOf("golden", "signature", "diamond"), versions.keys)
     }
 
     @Test
@@ -154,7 +154,7 @@ class GameArtTest {
         runBlocking {
             val index = index()
             val store = store()
-            val all = index.cards.flatMap { card -> ArtVersion.of(card).drop(1).map { card to it } }
+            val all = index.cards.flatMap { card -> (ArtVersion.of(card) - ArtVersion.NORMAL - ArtVersion.DIAMOND).map { card to it } }
             val some = all.indices.step(all.size / 40).map(all::get)
             val start = System.nanoTime()
             val results = some.map { (card, version) -> async { "${card.id} $version" to store.load(card, version, index) } }.awaitAll()
