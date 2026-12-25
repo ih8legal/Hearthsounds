@@ -88,7 +88,15 @@ class Definitions(unittest.TestCase):
         }
         self.assertEqual(
             c.read_definition(File({5: ([{"m_Other": 1}, card], [])}), 5),
-            [("play", A), ("play", B), ("death", C), ("trigger 1", A), ("trigger 3", B), ("announcer 1", C), ("emote 8", A)],
+            [
+                ("play", A),
+                ("play", B),
+                ("death", C),
+                ("trigger 1", A),
+                ("trigger 3", B),
+                ("announcer 1", C),
+                ("emote 8", A),
+            ],
         )
 
 
@@ -123,7 +131,11 @@ class Sounds(unittest.TestCase):
 
         script = {
             "m_CardSoundData": {"m_AudioSource": source(20)},
-            "m_CardSpecificVoDataList": [line(30, card="HERO_09"), line(40, tag=2839, value=513, side=3), line(0, card="X")],
+            "m_CardSpecificVoDataList": [
+                line(30, card="HERO_09"),
+                line(40, tag=2839, value=513, side=3),
+                line(0, card="X"),
+            ],
         }
         self.assertEqual(
             self.read(script, sound(A), sound(B), sound(C)),

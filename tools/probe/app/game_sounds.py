@@ -35,9 +35,6 @@ from unity_file import UnityFile
 
 UNITY_VERSION = re.compile(rb"\d{4}\.\d+\.\d+[abfp]\d+")
 AT_ONCE = 16
-SOUND_FILE = re.compile(r"([^/]+?)(?:-[0-9a-f]{8})?-audio-\d+\.unity3d$")
-# Story fights, Battlegrounds, Mercenaries, pets and background music have no collectible cards.
-NOT_CARDS = re.compile(r"mission|adventure|_bgs_|_merc_|_pet_|_box_|^musicexpansion|^heromusic")
 
 
 class Reader:
@@ -51,9 +48,9 @@ class Reader:
     def one(self, name):
         return UnityFile(self._game.read(self._files[name]), self._unity)
 
-    def many(self, what, numbers, where, work, also=lambda name: False):
+    def many(self, what, numbers, where, work):
         """Runs `work` on each file that has things with these numbers. Gives (file, what it returned)."""
-        wanted = collections.defaultdict(list, {name: [] for name in self._files if also(name)})
+        wanted = collections.defaultdict(list)
         for number in sorted(numbers):
             if where.get(number) in self._files:
                 wanted[where[number]].append(number)
@@ -82,13 +79,8 @@ def prefabs_in(job):
     return _read_all(job, read_sound)
 
 
-def has_card_sounds(name):
-    found = SOUND_FILE.search(name)
-    return bool(found) and not NOT_CARDS.search(found.group(1))
-
-
 def clips_in(job):
-    """The sounds in one file: where its pieces start, and {number: [name, checksum, *place] or [name]}."""
+    """All sounds in one file: where its pieces start, and {number: [name, checksum, *place] or [name]}."""
     file, stored, _, unity = job
     data = check(file, unpack(stored))
     blocks, files = read_bundle(data)
@@ -147,10 +139,7 @@ def read_game(game):
 
     lines = [line for entries in links.values() for _, lines in entries for line in lines]
     files, sounds = [], {}
-    # Some sounds are played by an animation, which nothing here looks into. build_index.py goes by the
-    # names of those, so this also reads the files that no card points to.
-    clips = {clip for line in lines for clip in line[0]}
-    for file, (first, found) in reader.many("Sounds", clips, where, clips_in, also=has_card_sounds):
+    for file, (first, found) in reader.many("Sounds", {c for line in lines for c in line[0]}, where, clips_in):
         key, start, _ = game.where(file)
         for number, (name, *place) in found.items():
             sounds[number] = [name, place[0], len(files), *place[1:]] if place else [name]

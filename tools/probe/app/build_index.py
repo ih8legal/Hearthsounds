@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Make the small card index that the app reads.
 
-    python3 tools/build_index.py --out app/src/main/assets/index.json --game-sounds game-sounds.json
+    python3 tools/build_index.py --game-sounds game-sounds.json --out app/src/main/assets/index.json
 
 Cards and art come from HearthstoneJSON. Which sounds a card has, and where Blizzard's server keeps
-them, comes from the game itself, in the list from game_sounds.py. Without that list the index has no
-sounds, which is enough to work on the rest of the app. The app only ever reads the index, so a source
-can be swapped here without touching it.
+them, comes from the game itself, in the list from game_sounds.py. The app only ever reads the index,
+so a source can be swapped here without touching it.
 """
 
 import argparse
@@ -46,7 +45,9 @@ ROWS = {
     "attack": (SOUNDS, "Attack"),
     "death": (SOUNDS, "Death"),
     "trigger": (SOUNDS, "Trigger"),
+    "special": (SOUNDS, "Special line"),
     "music": (SOUNDS, "Music"),
+    "effect": (SOUNDS, "Effect"),
     "emote 1": (EMOTES, "Greetings"),
     "emote 5": (EMOTES, "Thanks"),
     "emote 2": (EMOTES, "Well played"),
@@ -184,12 +185,27 @@ class Sounds:
                 self.unknown[name] += 1
         if card["type"] == "HERO":
             rows += self._said[card["id"]] + self._said[self._game["heroes"].get(card["id"])]
-        if not any(row.group == SOUNDS for row in rows):
-            # Some spells keep their sounds inside an animation, where nobody looked. Their names still tell.
-            for clip in self._unlinked.get(card["id"], []):
-                music = re.search(r"stinger|_music(_?\d+)?$", self.names[clip], re.I)
-                rows.append(Row(SOUNDS, 0, "Music" if music else "Effect", [clip]))
+        elif not any(row.group == SOUNDS for row in rows):
+            rows += self._by_name(card, voice=False)
+        if card["type"] != "HERO":
+            rows += self._by_name(card, voice=True)
         return self._finish(rows)
+
+    def _by_name(self, card, voice):
+        """Rows for sounds that are played by an animation, where nothing looked. Their names tell whose they are."""
+        rows = []
+        for clip in self._unlinked.get(card["id"], []):
+            name = self.names[clip]
+            if name.upper().startswith("VO_") != voice:
+                continue
+            if not voice:
+                kind = "music" if re.search(r"_music(_?\d+)?$", name, re.I) else "effect"
+            elif re.search(r"_(play|attack|death)(_|\d|$)", name, re.I):
+                continue  # another take that the game doesn't use
+            else:
+                kind = "special"
+            rows.append(Row(SOUNDS, list(ROWS).index(kind), ROWS[kind][1], [clip]))
+        return rows
 
     def _moment(self, name, sounds):
         """The rows for one moment. Its sounds play together, and the game picks one line of each."""
@@ -230,7 +246,8 @@ class Sounds:
             if character and character in (name or ""):
                 name = character
         # Without a name for it, the clip's own name still ends with what the line is about.
-        return name or self.names.get(clip, "").rstrip("_0123456789").split("_")[-1].title()
+        name = name or self.names.get(clip, "").rstrip("_0123456789").split("_")[-1].title()
+        return name.split(",")[0]  # "Diablo" and not "Diablo, Lord of Terror"
 
     def _finish(self, rows):
         """Puts rows in order, drops repeats, numbers the ones that share a label, and gives the files' names."""
@@ -276,11 +293,11 @@ def game_files(game, names, cards):
     }
 
 
-def build(cards, table, now, year=None, game=None):
+def build(cards, table, now, game):
     """The whole index, the codes of new sets, and the emotes without a name. `game` is from game_sounds.py."""
     cards = [{"type": "MINION"} | c for c in cards]
     ids = {c["id"] for c in cards}
-    sounds = Sounds(game, cards) if game else None
+    sounds = Sounds(game, cards)
     out, counts, unknown = [], {}, []
     for c in cards:
         code = c.get("set")
@@ -304,7 +321,7 @@ def build(cards, table, now, year=None, game=None):
                 entry[key] = value
         if c["id"].startswith("CORE_") and c["id"][5:] in ids:
             entry["copy"] = True
-        rows = sounds.of(c) if sounds else []
+        rows = sounds.of(c)
         if rows:
             entry["sounds"] = rows
         out.append(entry)
@@ -321,7 +338,7 @@ def build(cards, table, now, year=None, game=None):
                 {
                     "id": code,
                     "name": code.replace("_", " ").title(),
-                    "year": year or int(now[:4]),
+                    "year": int(now[:4]),
                     "group": "standard",
                     "count": n,
                 }
@@ -336,10 +353,9 @@ def build(cards, table, now, year=None, game=None):
         "groups": GROUPS,
         "sets": sets,
         "cards": out,
+        "game": game_files(game, sounds.names, out),
     }
-    if game:
-        index["game"] = game_files(game, sounds.names, out)
-    return index, sorted(set(unknown)), sounds.unknown if sounds else {}
+    return index, sorted(set(unknown)), sounds.unknown
 
 
 def check(index):
@@ -354,10 +370,9 @@ def check(index):
         problems.append("the same card twice")
     if any(not c["name"] for c in index["cards"]):
         problems.append("a card with no name")
-    if "game" in index:
-        with_sounds = sum(1 for c in index["cards"] if c.get("sounds"))
-        if with_sounds < len(index["cards"]) * 0.7:
-            problems.append(f"only {with_sounds} cards with sounds")
+    with_sounds = sum(1 for c in index["cards"] if c.get("sounds"))
+    if with_sounds < len(index["cards"]) * 0.7:
+        problems.append(f"only {with_sounds} cards with sounds")
     return problems
 
 
@@ -371,14 +386,14 @@ def fetch(url):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, type=pathlib.Path)
-    parser.add_argument("--game-sounds", type=pathlib.Path, help="made by game_sounds.py")
+    parser.add_argument("--game-sounds", required=True, type=pathlib.Path, help="made by game_sounds.py")
     args = parser.parse_args()
 
     cards = fetch(CARDS_URL)
     table = json.loads(SETS_FILE.read_text())
-    game = json.loads(args.game_sounds.read_text()) if args.game_sounds else None
+    game = json.loads(args.game_sounds.read_text())
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    index, unknown, emotes = build(cards, table, now, game=game)
+    index, unknown, emotes = build(cards, table, now, game)
 
     problems = check(index)
     if problems:
@@ -390,9 +405,8 @@ def main():
     rows = sum(len(c.get("sounds", [])) for c in index["cards"])
     print(f"{len(index['cards'])} cards in {len(index['sets'])} sets, {with_sounds} with sounds, {rows} sounds")
     print(f"{args.out.stat().st_size / 1e6:.1f} MB")
-    if game:
-        files = index["game"]["sounds"].count("\n") + 1
-        print(f"{files} sound files from Hearthstone {game['version']}")
+    files = index["game"]["sounds"].count("\n") + 1
+    print(f"{files} sound files from Hearthstone {game['version']}")
     for s in index["sets"][:8]:
         voiced = sum(1 for c in index["cards"] if c["set"] == s["id"] and c.get("sounds"))
         print(f"  {s['name']}: {s['count']} cards, {voiced} with sounds")
