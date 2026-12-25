@@ -1,5 +1,5 @@
 """Scratch: draws whole cards from game-frames.json and Blizzard's server alone, the way the app will."""
-import hashlib, io, json, pathlib, struct, urllib.request
+import hashlib, io, json, pathlib, struct, time, urllib.request
 import moderngl, numpy as np
 from PIL import Image, ImageFont
 from sound_places import span, take
@@ -62,8 +62,11 @@ class Painter:
     def fetch(self, file, place):
         key, begins = self.d["files"][file]; f = CACHE / hashlib.sha1(f"{key} {place}".encode()).hexdigest()
         if not f.exists():
-            start, size = span(place); url = f"{self.d['servers'][0]}{key[:2]}/{key[2:4]}/{key}"; at = begins + start
-            r = urllib.request.Request(url, headers={"Range": f"bytes={at}-{at + size - 1}", "User-Agent": "Hearthsounds/0.1 (+https://github.com/ih8legal/Hearthsounds)"}); f.write_bytes(take(urllib.request.urlopen(r, timeout=60).read(), place)); self.loaded += size
+            start, size = span(place); at = begins + start
+            for go in range(6):
+                try: r = urllib.request.Request(f"{self.d['servers'][go % len(self.d['servers'])]}{key[:2]}/{key[2:4]}/{key}", headers={"Range": f"bytes={at}-{at + size - 1}", "User-Agent": "Hearthsounds/0.1 (+https://github.com/ih8legal/Hearthsounds)"}); f.write_bytes(take(urllib.request.urlopen(r, timeout=60).read(), place)); break
+                except OSError as e: print("AGAIN", go, repr(e)[:80]); time.sleep(1 + go)
+            self.loaded += size
         return f.read_bytes()
     def piece(self, n):
         if n not in self.blobs: file, *place = self.d["pieces"][n]; self.blobs[n] = self.fetch(file, place)
