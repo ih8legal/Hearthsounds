@@ -8,8 +8,9 @@ from game_sounds import Reader
 from sound_places import find, pieces_start, read_bundle, span
 from unity_file import UnityFile
 
-CARDS = ["BE_012", "AV_100", "EX1_298", "CS2_029", "EX1_116", "BE_005", "CS2_033", "EX1_016"]
+CARDS = ["BE_012", "EX1_298", "EX1_016", "CS2_033"]
 UBER, OLD = 7247280551388784969, 414888057257242881
+WRAP, KEEP = {}, []
 
 
 def shot(name, image, width=360):
@@ -35,8 +36,11 @@ def sample(tex, uv):
     x, y = uv[..., 0] * w - 0.5, uv[..., 1] * h - 0.5
     x0, y0 = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
     fx, fy = (x - x0)[..., None], (y - y0)[..., None]
-    a, b = tex[y0 % h, x0 % w], tex[y0 % h, (x0 + 1) % w]
-    c, d = tex[(y0 + 1) % h, x0 % w], tex[(y0 + 1) % h, (x0 + 1) % w]
+    wu, wv = WRAP.get(id(tex), (0, 0))
+    X = (lambda i: np.clip(i, 0, w - 1)) if wu == 1 else (lambda i: i % w)
+    Y = (lambda i: np.clip(i, 0, h - 1)) if wv == 1 else (lambda i: i % h)
+    a, b = tex[Y(y0), X(x0)], tex[Y(y0), X(x0 + 1)]
+    c, d = tex[Y(y0 + 1), X(x0)], tex[Y(y0 + 1), X(x0 + 1)]
     return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
 
 
@@ -289,9 +293,13 @@ def main():
         s = tree["m_StreamData"]
         place = find(blocks, files[s["path"].split("/")[-1]] + s["offset"], s["size"]) if s["path"] else None
         image = np.asarray(thing.read().image.convert("RGBA"), np.float64)[::-1] / 255
-        used.append((tree["m_Name"], tree["m_TextureFormat"], tree["m_Width"], tree["m_Height"], place and place[1]))
+        t = tree["m_TextureSettings"]
+        WRAP[id(image)] = (t["m_WrapU"], t["m_WrapV"])
+        KEEP.append(image)
+        used.append((t["m_WrapU"], t["m_WrapV"], t["m_FilterMode"], tree["m_Name"], tree["m_TextureFormat"], tree["m_Width"], tree["m_Height"], place and place[1]))
         return image
-    size = 256
+    size = 384
+    movies = {}
     y, x = np.mgrid[0:size, 0:size]
     uv = np.stack([(x + .5) / size, 1 - (y + .5) / size], -1)
     for card in CARDS:
@@ -320,10 +328,30 @@ def main():
                 tex["_MainTex"] = np.asarray(thing._things[thing.inside[n]].read().image.convert("RGBA"), np.float64)[::-1] / 255
             print("CARD", card, kind, "uber" if look["m_Shader"]["m_PathID"] == UBER else "old", look.get("m_ValidKeywords"), used)
             draw = draw_uber if look["m_Shader"]["m_PathID"] == UBER else draw_old
-            frames = [draw(look, move, tex, uv, t)[..., :3] for t in (0.0, 1.0, 2.5, 5.0)]
-            still = sample(tex["_MainTex"], uv)[..., :3]
-            row = np.concatenate([still] + frames, 1)
-            shot(f"{card}-{kind}", Image.fromarray((np.clip(row, 0, 1) * 255).astype(np.uint8)), 1280)
+            movies[card, kind] = [draw(look, move, tex, uv, i / 15)[..., :3] for i in range(75)]
+    import os, subprocess
+    os.makedirs("f", exist_ok=True)
+    crops = {("BE_012", "Golden"): (0.115, 0.0, 0.86, 1.0), ("EX1_298", "Golden"): (0.09, 0.02, 0.88, 0.98), ("EX1_016", "Golden"): (0.02, 0.02, 0.94, 0.98), ("BE_012", "Signature"): (0.2, 0.08, 0.79, 0.93), ("CS2_033", "Golden"): (0.06, 0.1, 1.0, 0.92)}
+    picks = [("BE_012", "Golden"), ("BE_012", "Signature"), ("EX1_298", "Golden"), ("EX1_016", "Golden")]
+    for i in range(75):
+        sheet = Image.new("RGB", (4 * 300, 360), (60, 18, 16))
+        for n, key in enumerate(picks):
+            im = Image.fromarray((np.clip(movies[key][i], 0, 1) * 255).astype(np.uint8))
+            l, t, r_, b = crops[key]
+            im = im.crop((int(l * size), int(t * size), int(r_ * size), int(b * size)))
+            k = max(290 / im.width, 350 / im.height)
+            im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+            x0, y0 = (im.width - 290) // 2, (im.height - 350) // 3
+            sheet.paste(im.crop((x0, y0, x0 + 290, y0 + 350)), (n * 300 + 5, 5))
+        sheet.save(f"f/{i:03}.png")
+        if i in (0, 20, 45, 70):
+            shot(f"frame{i:02}", sheet, 1200)
+    subprocess.run("ffmpeg -loglevel error -y -framerate 15 -i f/%03d.png -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart golden.mp4", shell=True, check=True)
+    data = base64.b64encode(open("golden.mp4", "rb").read()).decode()
+    print("FILE-BEGIN golden.mp4", len(data))
+    for i in range(0, len(data), 4000):
+        print(data[i:i + 4000])
+    print("FILE-END")
     print("DONE", round(time.time() - start), "s")
 
 
