@@ -2,15 +2,16 @@
 """Make the small card index that the app reads.
 
     python3 tools/build_index.py --game-sounds game-sounds.json --game-art game-art.json \\
-        --game-frames game-frames.json --out app/src/main/assets/index.json
+        --game-frames game-frames.json --game-models game-models.json --out app/src/main/assets/index.json
 
 Cards and their normal art come from HearthstoneJSON. Which sounds a card has, how its golden and signature
-art and the whole card are drawn, and where Blizzard's server keeps all that comes from the game itself, in
-the lists from game_sounds.py, game_art.py and game_frames.py. The app only ever reads what this makes, so a
-source can be swapped here without touching it.
+art, the whole card and the model on its diamond version are drawn, and where Blizzard's server keeps all
+that comes from the game itself, in the lists from game_sounds.py, game_art.py, game_frames.py and
+diamond_models.py. The app only ever reads what this makes, so a source can be swapped here without touching
+it.
 
 Next to the index it makes a folder "art", with a file for each set that says how to draw its golden and
-signature art, and one for whole cards. The app only gets the ones it needs.
+signature art, one for whole cards and one for the models. The app only gets the ones it needs.
 """
 
 import argparse
@@ -33,9 +34,11 @@ SETS_FILE = pathlib.Path(__file__).with_name("sets.json")
 
 # The number of the index's layout. It goes up when apps made for the old layout can't read the new one, or
 # when apps need something that older lists don't have.
-SCHEMA = 5
+SCHEMA = 6
 
-FRAMES = "frames"  # the name of the file for whole cards. The others are named after sets.
+# The names of the files for whole cards and for the models on diamond cards. The others are named after sets.
+FRAMES, MODELS = "frames", "diamonds"
+DIAMOND = "diamond"
 
 GROUPS = [
     "Sounds",
@@ -51,6 +54,7 @@ SOUNDS, HEROES, EMOTES, MATCH, CARDS, HOLIDAYS, ERRORS = range(7)
 # The moments a card makes a sound, in the order of its page, with the group and name of their rows.
 # The numbers are the game's own for what heroes say.
 ROWS = {
+    "entrance": (SOUNDS, "Entrance"),
     "play": (SOUNDS, "Play"),
     "attack": (SOUNDS, "Attack"),
     "death": (SOUNDS, "Death"),
@@ -182,15 +186,17 @@ class Sounds:
 
     def of(self, card):
         """The rows of a card's page: [(group number, label, names of the files that play together)]."""
-        rows, together = [], collections.defaultdict(list)
+        rows, together, played = [], collections.defaultdict(list), []
         for i, (moment, lines) in enumerate(self._game["cards"].get(card["id"], [])):
             if by_a_hero(moment, lines):
                 for clips, when in lines:
                     speaker = self._speaker(clips[0])
                     who = self._who(when) or (self._cards[speaker]["name"] if speaker else "Hero")
                     rows += [Row(HEROES, who, who, [clip]) for clip in clips]
-            elif moment == "music" or all("Stinger" in self.names.get(clip, "") for line in lines for clip in line[0]):
+            elif moment.startswith("music") or self._is_stinger(lines):
                 together[f"music {i}"].append(lines)  # not together with the voice, so that both can be heard
+                if moment in ("music", "play"):
+                    played.append(lines)
             else:
                 together[moment].append(lines)
         for moment, sounds in together.items():
@@ -201,6 +207,7 @@ class Sounds:
                     rows += self._moment(name, sounds)
             elif name not in LEFT_OUT:
                 self.unknown[name] += 1
+        rows += self._entrance(together.get("play", []), played)
         if card["type"] == "HERO":
             rows += self._said[card["id"]] + self._said[self._game["heroes"].get(card["id"])]
         elif not any(row.group == SOUNDS for row in rows):
@@ -208,6 +215,27 @@ class Sounds:
         if card["type"] != "HERO":
             rows += self._by_name(card, voice=True)
         return self._finish(rows)
+
+    def _is_stinger(self, lines):
+        return all("Stinger" in self.names.get(clip, "") for line in lines for clip in line[0])
+
+    def _entrance(self, voice, music):
+        """A row with the voice and the music that are heard together when the card is played, if it has both."""
+        if not voice or not music:
+            return []
+        usual, stinger = self._moment("play", voice)[0], self._moment("music", music[:1])[0]
+        if usual.label != ROWS["play"][1]:
+            return []  # it only says something to certain opponents
+        group, label = ROWS["entrance"]
+        return [Row(group, list(ROWS).index("entrance"), label, unique(usual.clips + stinger.clips))]
+
+    def starts(self, card, rows):
+        """{file: [seconds, volume]} for the entrance among the rows of a card, if not everything starts right away and
+        as loud as it can."""
+        starts = self._game.get("starts", {}).get(card["id"], {})
+        own = {self.names[clip]: start for clip, start in starts.items() if clip in self.names}
+        files = [file for _, label, files in rows if label == ROWS["entrance"][1] for file in files]
+        return {file: own[file] for file in files if file in own}
 
     def _by_name(self, card, voice):
         """Rows for sounds that are played by an animation, where nothing looked. Their names tell whose they are."""
@@ -443,6 +471,21 @@ def add_frames(index, frames):
     return text
 
 
+def add_models(index, models):
+    """The file that says how to draw the models on diamond cards, for which the index gets a mark too. Those cards get
+    another version. `models` is from diamond_models.py."""
+    cards = {}
+    for card in index["cards"]:
+        if card["id"] in models["cards"]:
+            cards[card["id"]] = models["cards"][card["id"]]
+            card["versions"] = [*card.get("versions", ()), DIAMOND]
+    text = json.dumps(
+        models | {"files": [stored_file(file) for file in models["files"]], "cards": cards}, separators=(",", ":")
+    )
+    index["models"] = hashlib.sha1(text.encode()).hexdigest()[:12]
+    return text
+
+
 def game_files(game, names, used):
     """Where the game keeps the sounds in `used`, with a line for each: its name, the file's number, and its
     place in that file (see sound_places.py)."""
@@ -512,8 +555,13 @@ def build(cards, table, now, game, art):
         if rows:
             entry["sounds"] = as_lines((group, label, *files) for group, label, files in rows)
             used.update(name for _, _, files in rows for name in files)
+        starts = sounds.starts(c, rows)
+        if starts:
+            entry["starts"] = as_lines((name, *start) for name, start in starts.items())
         out.append(entry)
         counts[entry["set"]] = counts.get(entry["set"], 0) + 1
+    landings = [sounds.names.get(clip, "") for clip in game.get("landings", ())]
+    used.update(filter(None, landings))
     # Newest first: the game numbers its cards as they are added. The app shows them in this order when asked.
     added = {c["id"]: c.get("dbfId", 0) for c in cards}
     out.sort(key=lambda entry: added[entry["id"]], reverse=True)
@@ -544,6 +592,7 @@ def build(cards, table, now, game, art):
         "groups": GROUPS,
         "sets": sets,
         "cards": out,
+        "landings": landings,
         "game": game_files(game, sounds.names, used),
     }
     return index, sorted(set(unknown)), sounds.unknown
@@ -583,14 +632,17 @@ def fetch(url):
     return json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
 
 
+TYPES = ["HERO", "LOCATION", "MINION", "SPELL", "WEAPON"]
+
+
 def check_frames(index, frames):
-    """The same for how to draw whole cards."""
+    """The same for how to draw whole cards. A type that the game has only just got isn't a problem: until someone adds
+    its frame, the app shows ready-made pictures of those cards."""
     cards = index["cards"]
-    kinds = sorted({c["type"] for c in cards})
     problems = [
         f"no {version} frame for a {kind.lower()}"
-        for kind in kinds
-        for version in ("normal", "golden")
+        for kind in TYPES
+        for version in ("normal", "golden", *([DIAMOND] if kind == "MINION" else []))
         if version not in frames["frames"].get(kind, {})
     ]
     marked = sum(1 for c in cards if "mark" in frames["cards"].get(c["id"], {}))
@@ -599,12 +651,19 @@ def check_frames(index, frames):
     return problems
 
 
+def check_models(index):
+    """The same for the models on diamond cards."""
+    diamonds = sum(DIAMOND in c.get("versions", ()) for c in index["cards"])
+    return [] if diamonds >= 100 else [f"only {diamonds} diamond cards"]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--game-sounds", required=True, type=pathlib.Path, help="made by game_sounds.py")
     parser.add_argument("--game-art", required=True, type=pathlib.Path, help="made by game_art.py")
     parser.add_argument("--game-frames", required=True, type=pathlib.Path, help="made by game_frames.py")
+    parser.add_argument("--game-models", required=True, type=pathlib.Path, help="made by diamond_models.py")
     args = parser.parse_args()
 
     cards = fetch(CARDS_URL)
@@ -616,8 +675,9 @@ def main():
     files = add_art(index, art)
     frames = json.loads(args.game_frames.read_text())
     files[FRAMES] = add_frames(index, frames)
+    files[MODELS] = add_models(index, json.loads(args.game_models.read_text()))
 
-    problems = check(index) + check_frames(index, frames)
+    problems = check(index) + check_frames(index, frames) + check_models(index)
     if problems:
         sys.exit("Index not written: " + "; ".join(problems))
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -656,6 +716,9 @@ def main():
         print(f"Left out because it has no name in build_index.py yet: {emote}, which {heroes} heroes have")
     if unknown:
         print("Not in tools/sets.json yet: " + ", ".join(unknown))
+    new = sorted({c["type"] for c in index["cards"]} - set(TYPES))
+    if new:
+        print("Without a frame in tools/game_frames.py yet: " + ", ".join(new))
 
 
 if __name__ == "__main__":
