@@ -54,6 +54,7 @@ class Maps(unittest.TestCase):
             return {"m_ID": row, "m_noteMiniGuid": name, "m_name": {"m_locValues": [f"{name}'s name ", "Auf Deutsch"]}}
 
         tags = [tag(1, 321), tag(2, 321, 0), tag(3, 321, reference=1), tag(2, 2839, 13), tag(99, 321)]
+        tags += [tag(1, 2198, 2), tag(1, 2196), tag(3, 2197, 0)]
         file = File(
             scripts=[
                 {"m_Name": "CARD", "m_Enabled": 1, "Records": [card(1, "EX1_1"), card(2, "HERO_04"), card(3, "TOKEN")]},
@@ -67,6 +68,7 @@ class Maps(unittest.TestCase):
         self.assertEqual(tables.heroes, {"HERO_04": 13})
         self.assertEqual(tables.characters, {"13": "Uther"})
         self.assertEqual(tables.names["EX1_1"], "EX1_1's name")
+        self.assertEqual(tables.runes, {"EX1_1": {"Unholy": 2, "Blood": 1}})
 
 
 class Definitions(unittest.TestCase):
