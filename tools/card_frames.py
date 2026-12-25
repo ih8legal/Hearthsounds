@@ -187,16 +187,19 @@ def walk(node, conditions, at=NOWHERE, only=()):
         yield from walk(below, conditions, times(at, below["at"]), only)
 
 
-def frame(tree, materials, classes, marks):
+def frame(tree, materials, classes, marks, around_art=False):
     """A frame from its tree. `materials` has the fields of each material, `classes` all textures that a class can
-    have, and `marks` the icons in the place of the card sets'."""
+    have, and `marks` the icons in the place of the card sets'.
+
+    The front of a card has its class's texture. The same goes for what is around the art if `around_art` is true."""
     parts, texts, places = [], {}, {}
     actor = actor_of(tree)
     conditions, uses = purposes(tree)
 
-    def is_the(field, node):
+    def is_the(field, node, piece=0, wanted=None):
         reference = actor.get(field)
-        return bool(reference) and not reference["m_FileID"] and reference["m_PathID"] in node["ids"]
+        found = bool(reference) and not reference["m_FileID"] and reference["m_PathID"] in node["ids"]
+        return found and (wanted is None or piece == actor[wanted])
 
     things = list(walk(tree, conditions))
     for node, at, _, _ in things:
@@ -210,22 +213,24 @@ def frame(tree, materials, classes, marks):
         for piece, key in enumerate(node["materials"]):
             material = materials.get(key)
             paint = material and PAINTS.get(material["shader"])
-            if not paint or (is_the("m_cardMesh", node) and piece == actor["m_cardBackMatIdx"]):
+            if not paint or is_the("m_cardMesh", node, piece, "m_cardBackMatIdx"):
                 continue
             part = {"mesh": node["mesh"], "piece": piece, "at": rounded(at), "paint": paint}
             part |= _paint(paint, material)
             first, second = [*(t and t[0] for t in part["textures"]), None][:2]
             use = [uses[i] for i in node["ids"] if i in uses]
-            if is_the("m_portraitMesh", node) and piece == actor["m_portraitMatIdx"]:
+            colored = is_the("m_cardMesh", node, piece, "m_cardFrontMatIdx")
+            colored |= around_art and is_the("m_portraitMesh", node, piece, "m_portraitFrameMatIdx")
+            if is_the("m_portraitMesh", node, piece, "m_portraitMatIdx"):
                 use.append("art")
-            elif first in classes:
+            elif colored and first in classes:
                 use.append("class")
                 part["split"] = round(material["floats"].get("_MiddleValue", 0.5), 5)
             if "faction" in only and paint in ("bare", "clear"):
                 use.append("faction icon" if paint == "clear" else "faction banner")
             if marks & {first, second}:
                 use.append("mark")
-            if is_the("m_cardMesh", node) and piece == actor["m_premiumRibbon"]:
+            if is_the("m_cardMesh", node, piece, "m_premiumRibbon"):
                 use.append("class color")
             if is_the("m_rarityGemMesh", node):
                 use.append("gem")

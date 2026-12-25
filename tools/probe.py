@@ -1,31 +1,21 @@
-"""Scratch: which parts get the class's own texture, and how bright a hero skin's art is."""
+"""Scratch: hero skins, and the golden cards that differ most."""
 from like import *
-import copy
-L = Like(); base = {"MINION": "WARLOCK", "SPELL": "WARLOCK", "WEAPON": "WARLOCK", "HERO": "DRUID", "LOCATION": "MAGE"}
-nums = [n for n in L.lib if n in L.hsj and L.hsj[n]["set"] != "HERO_SKINS"]; random.seed(4)
-def place(kind, o, im):
-    if (*o.shape[:2], False) in STARTS and kind in ("MINION", "SPELL", "WEAPON"): return STARTS[(*o.shape[:2], False)]
-    cc, m = max((align(over(Image.fromarray(im)), o, q) for q in ((1.72, 60, 94), (1.739, 58, 94), (1.7, 53, 113), (1.9, 60, 100))), key=lambda r: r[0]); return m[0, 0], m[0, 2], m[1, 2]
 from match import align
-tally = collections.defaultdict(list)
-for kind in base:
-    parts = L.d["frames"][kind]["normal"]["parts"]; own = copy.deepcopy(parts)
-    for cl in CL:
-        some = [n for n in nums if L.hsj[n]["type"] == kind and L.hsj[n].get("cardClass") == cl and not L.hsj[n].get("classes")]
-        for n in random.sample(some, min(2, len(some))):
-            try: o = L.theirs(n); art = L.art(L.hsj[n]["id"])
-            except Exception as e: continue
-            c = L.hsj[n]; L.d["frames"][kind]["normal"]["parts"] = own; im = L.draw(c, art); s = place(kind, o, im); back, diff = L.compare(o, im, start=s)
-            for i, p in enumerate(own):
-                if "class" not in p.get("use", ()) or not L.about(c, art)["has"].issuperset(p.get("only", ())): continue
-                other = copy.deepcopy(own); other[i]["use"] = [u for u in p["use"] if u != "class"]; other[i]["textures"][0][0] = L.d["classes"][kind][base[kind]][0]
-                L.d["frames"][kind]["normal"]["parts"] = other; back2, diff2 = L.compare(o, L.draw(c, art), start=s)
-                where = np.abs(back.astype(int) - back2).max(2) > 24
-                if where.sum() > 30: tally[kind, i, p["mesh"], p["piece"], p["paint"], "/".join(p.get("only", ()))].append((cl, int(where.sum()), round(float(diff[where].mean())), round(float(diff2[where].mean()))))
-            art.release()
-    L.d["frames"][kind]["normal"]["parts"] = own
-for k, v in sorted(tally.items()): print("PART", *k, "| own better", sum(a < b for *_, a, b in v), "game's better", sum(a > b for *_, a, b in v), "|", " ".join(f"{c[:4]}:{w}:{a}/{b}" for c, w, a, b in v if a > b))
+L = Like()
+for p in L.d["frames"]["SKIN"]["normal"]["parts"]: print("PART", json.dumps(p))
+print("CLASSPARTS", [(k, v, i, p["mesh"], p["piece"]) for k, f in L.d["frames"].items() for v, fr in f.items() for i, p in enumerate(fr["parts"]) if "class" in p.get("use", ())])
+out = []
 for n in (103471, 104637):
-    c = {**L.hsj[n], "type": "SKIN"}; o = L.theirs(n); art = L.art(c["id"]); im = L.draw(c, art); back, _ = L.compare(o, im, start=(1.384, 120, 156))
-    x = slice(100, 300)
-    for y in (100, 150, 200, 250, 300, 350, 400, 420, 440, 460, 480): r = o[y:y + 10, x].reshape(-1, 3).astype(float); b = back[y:y + 10, x].reshape(-1, 3).astype(float); print("SKIN", n, y, "theirs", r.mean(0).round(), "ours", b.mean(0).round(), "ratio", (r.mean(0) / b.mean(0)).round(2))
+    c = {**L.hsj[n], "type": "SKIN"}; o = L.theirs(n); art = L.art(c["id"]); im = L.draw(c, art); back, diff = L.compare(o, im, start=(1.384, 120, 156))
+    x = slice(120, 284)
+    for y in (100, 130, 160, 200, 250, 300, 350, 380, 400, 420, 440, 460): r = o[y:y + 6, x].reshape(-1, 3).astype(float); b = back[y:y + 6, x].reshape(-1, 3).astype(float); print("SKIN", n, y, "theirs", r.mean(0).round(), "ours", b.mean(0).round(), "ratio", (r.mean(0) / b.mean(0)).round(2))
+    out.append(np.hstack([o, back, np.repeat(diff[..., None], 3, 2).astype(np.uint8)])); art.release()
+shot("skin", Image.fromarray(np.vstack(out)), 85)
+rows = []; random.seed(5); nums = [n for n in L.lib if n in L.hsj and L.hsj[n]["set"] != "HERO_SKINS"]
+for n in [56098, 56292, 430, 49999, 47423, 46940] + random.sample([n for n in nums if L.lib[n]["imageGold"] and L.hsj[n]["type"] == "MINION"], 3):
+    o = L.theirs(n, True); art = L.art(L.hsj[n]["id"]); im = L.draw(L.hsj[n], art, True); print("GOLD", n, L.hsj[n]["name"], o.shape)
+    for q in ((1.8386, 62, 112.8), (1.9, 34, 99), (1.8918, 63.5, 99.2), (1.8386, 40, 90), (2.0, 50, 110)):
+        try: cc, m = align(over(Image.fromarray(im)), o, q); print("  FIT", q, round(cc, 3), [round(float(x), 4) for x in (m[0, 0], m[0, 2], m[1, 2])])
+        except cv2.error: print("  NOFIT", q)
+    back, diff = L.compare(o, im, True, start=(1.8386, 62, 112.8)); rows.append(np.hstack([cv2.resize(x, (300, 414)) for x in (o, back, np.repeat(diff[..., None], 3, 2).astype(np.uint8))])); art.release()
+shot("gold", Image.fromarray(np.vstack([np.hstack(rows[i:i + 3]) for i in range(0, 9, 3)])), 80)

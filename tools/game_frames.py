@@ -274,7 +274,7 @@ def read_frames(game):
     frames = {}
     for (kind, version), tree in trees.items():
         ours = {thing for pair in classes.get(kind, {}).values() for thing in pair}
-        made = frame(tree, gatherer.materials, ours, default)
+        made = frame(tree, gatherer.materials, ours, default, around_art=kind == "SPELL")
         for part in made["parts"]:
             part["mesh"] = lists.mesh(part["mesh"])
             for texture in part["textures"]:
