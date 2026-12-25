@@ -5,7 +5,7 @@ import java.io.IOException
 import java.util.Base64
 
 /**
- * Where Blizzard's server keeps each sound inside the game's files, so the app can fetch one sound without the
+ * Where Blizzard's servers keep each sound inside the game's files, so the app can fetch one sound without the
  * megabytes around it. Made by tools/game_sounds.py. tools/sound_places.py explains the numbers.
  */
 @Serializable
@@ -18,7 +18,7 @@ class GameFiles(
     /** A line for each sound: its name, a tab, which file it is in, and its place there. */
     private val sounds: String,
 ) {
-    /** Sorting out 29,000 lines takes a moment, so it waits until the first card is opened. */
+    /** Sorting out over 31,000 lines takes a moment, so it waits until the first card is opened. */
     private val places by lazy { sounds.lineSequence().associate { it.substringBefore('\t') to it.substringAfter('\t') } }
 
     /** Where a sound is, or null if it isn't in the game. A line that makes no sense counts as that too. */

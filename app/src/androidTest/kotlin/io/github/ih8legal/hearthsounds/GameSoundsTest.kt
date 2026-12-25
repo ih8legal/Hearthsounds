@@ -19,18 +19,15 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.Collections
 import kotlin.math.abs
-import kotlin.math.sqrt
+import kotlin.math.roundToInt
 
-/** Gets real sounds out of the game's files on Blizzard's server, and compares them with Firestone's copies. */
+/** Gets real sounds out of the game's files on Blizzard's servers. */
 @RunWith(AndroidJUnit4::class)
 class GameSoundsTest {
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as App
@@ -40,17 +37,19 @@ class GameSoundsTest {
     /** The servers that were asked, in order. */
     private val asked = Collections.synchronizedList(mutableListOf<String>())
 
-    private suspend fun index(): CardIndex =
-        app.repository.load().getOrThrow().also {
-            // CI goes on without this part if it can't read the game.
-            assumeTrue("This list doesn't say where the game keeps its sounds", it.game != null)
-        }
+    private suspend fun index(): CardIndex = app.repository.load().getOrThrow()
+
+    private fun servers(index: CardIndex) = index.game.servers.map { it.substringAfter("//").substringBefore("/") }
 
     private fun sound(name: String) = CardSound(0, name, listOf(name))
 
+    private fun newFolder() = File(app.cacheDir, "test-${System.nanoTime()}").also { folders += it }
+
     /** A store with nothing in it yet. [answer] can stand in for a server, or fail like one. */
-    private fun store(answer: (String, Response?) -> Response? = { _, response -> response }): SoundStore {
-        val folder = File(app.cacheDir, "test-${System.nanoTime()}").also { folders += it }
+    private fun store(
+        folder: File = newFolder(),
+        answer: (String, Response?) -> Response? = { _, response -> response },
+    ): SoundStore {
         val client =
             OkHttpClient
                 .Builder()
@@ -62,8 +61,8 @@ class GameSoundsTest {
         return SoundStore(folder, client, scope)
     }
 
-    private fun without(vararg blocked: String) =
-        store { server, response -> if (blocked.any { it in server }) throw IOException("$server is blocked") else response }
+    private fun without(blocked: String) =
+        store { server, response -> if (server == blocked) throw IOException("$server is blocked") else response }
 
     @After
     fun tidy() {
@@ -71,43 +70,29 @@ class GameSoundsTest {
         folders.forEach { it.deleteRecursively() }
     }
 
-    private fun samples(sound: LoadedSound): ShortArray {
-        val wav = sound.wav.readBytes()
-        val data = ByteBuffer.wrap(wav, WAV_HEADER, wav.size - WAV_HEADER).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-        return ShortArray(data.remaining()).also { data.get(it) }
+    /**
+     * How long a sound is, and how loud each of its 48 slices is, from 0 to 9. A sound that is decoded wrong is noise
+     * from start to end, so it doesn't look like this.
+     */
+    private data class Known(
+        val ms: Long,
+        val shape: String,
+    ) {
+        fun fits(other: Known) = abs(ms - other.ms) <= 60 && shape.indices.all { abs(shape[it] - other.shape[it]) <= 1 }
     }
 
-    /** 1 for the same sound at any volume, about 0 for unrelated ones. */
-    private fun likeness(
-        a: ShortArray,
-        b: ShortArray,
-    ): Double {
-        var ab = 0.0
-        var aa = 0.0
-        var bb = 0.0
-        for (i in 0 until minOf(a.size, b.size)) {
-            ab += a[i].toDouble() * b[i]
-            aa += a[i].toDouble() * a[i]
-            bb += b[i].toDouble() * b[i]
-        }
-        return ab / sqrt(aa * bb)
-    }
+    private fun look(sound: LoadedSound) = Known(sound.durationMs, sound.peaks.joinToString("") { (it * 9).roundToInt().toString() })
 
     @Test
-    fun everyKindOfSoundIsTheSameAsItsCopy() =
+    fun everyKindOfSoundIsDecodedRight() =
         runBlocking {
             val index = index()
-            val game = without("firestone")
-            val copies = without("blizzard")
-            val problems = mutableListOf<String>()
-            for (name in KINDS) {
-                val ours = game.load(sound(name), index).getOrElse { problems += "$name: $it"; null } ?: continue
-                val theirs = copies.load(sound(name), index).getOrElse { problems += "$name (copy): $it"; null } ?: continue
-                val like = likeness(samples(ours), samples(theirs))
-                Phone.report("$name: ${ours.durationMs} ms, copy ${theirs.durationMs} ms, likeness ${"%.4f".format(like)}")
-                // Written this way round because silence gives no number at all.
-                if (!(like > 0.95) || abs(ours.durationMs - theirs.durationMs) > 60) problems += "$name differs: $like"
-            }
+            val store = store()
+            val problems =
+                KNOWN.mapNotNull { (name, known) ->
+                    val found = store.load(sound(name), index).map(::look)
+                    if (found.getOrNull()?.fits(known) == true) null else "$name: $found"
+                }
             assertEquals(emptyList<String>(), problems)
         }
 
@@ -115,89 +100,119 @@ class GameSoundsTest {
     fun soundsFromAllOverTheListCanBeRead() =
         runBlocking {
             val index = index()
-            val names = index.cards.flatMap { card -> card.sounds.flatMap { it.files } }.distinct().filter { index.game?.place(it) != null }
-            assertTrue("${names.size} sounds are in the game", names.size > 25_000)
+            val names = index.cards.flatMap { card -> card.sounds.flatMap { it.files } }.distinct()
+            assertEquals(emptyList<String>(), names.filter { index.game.place(it) == null })
+            assertTrue("${names.size} sounds", names.size > 25_000)
             val some = names.indices.step(names.size / 60).map(names::get)
-            val store = without("firestone")
+            val store = store()
             val start = System.nanoTime()
             val results = some.map { name -> async { name to store.load(sound(name), index) } }.awaitAll()
-            Phone.report("${some.size} sounds from the game in ${(System.nanoTime() - start) / 1_000_000} ms")
+            Phone.report("${some.size} sounds in ${(System.nanoTime() - start) / 1_000_000} ms")
             assertEquals(emptyList<String>(), results.filter { it.second.isFailure }.map { "${it.first}: ${it.second}" })
             assertTrue(results.all { it.second.getOrThrow().durationMs in 50..120_000 })
         }
 
     @Test
-    fun theGameIsAskedFirstAndTheCopiesAreForWhenItDoesntAnswer() =
+    fun theNextServerIsForWhenTheFirstDoesntAnswer() =
         runBlocking {
             val index = index()
-            val servers = checkNotNull(index.game).servers.map { it.substringAfter("//").substringBefore("/") }
-            store().load(sound(KINDS[0]), index).getOrThrow()
-            assertEquals(servers.take(1), asked)
+            val (first, second) = servers(index)
+            store().load(sound(ONE), index).getOrThrow()
+            assertEquals(listOf(first), asked)
 
             asked.clear()
-            val blocked = without("blizzard")
-            blocked.load(sound(KINDS[0]), index).getOrThrow()
-            assertEquals(servers + "static.firestoneapp.com", asked.take(servers.size + 1))
+            val blocked = without(first)
+            blocked.load(sound(ONE), index).getOrThrow()
+            assertEquals(listOf(first, second), asked)
             // It remembers that for a while instead of making every sound wait.
             asked.clear()
-            blocked.load(sound(KINDS[1]), index).getOrThrow()
-            assertTrue(asked.none { "blizzard" in it })
+            blocked.load(sound(ANOTHER), index).getOrThrow()
+            assertEquals(listOf(second), asked)
         }
 
     @Test
     fun aDamagedDownloadIsNeverKept() =
         runBlocking {
             val index = index()
-            val name = KINDS[0]
-            val place = checkNotNull(index.game?.place(name))
-            val size = (place.range.last - place.range.first + 1).toInt()
+            val servers = servers(index)
+            val range = checkNotNull(index.game.place(ONE)).range
+            val junk = ByteArray((range.last - range.first + 1).toInt()) { it.toByte() }
             val store =
                 store { server, response ->
-                    if (response != null && "blizzard" in server) {
-                        response.newBuilder().body(ByteArray(size) { it.toByte() }.toResponseBody()).build()
-                    } else {
-                        response
-                    }
+                    if (server == servers.first()) response?.newBuilder()?.body(junk.toResponseBody())?.build() else response
                 }
-            val sound = store.load(sound(name), index).getOrThrow()
-            assertTrue(asked.last().endsWith("firestoneapp.com"))
-            assertTrue(likeness(samples(sound), samples(without("firestone").load(sound(name), index).getOrThrow())) > 0.95)
+            val sound = store.load(sound(ONE), index).getOrThrow()
+            assertEquals(servers, asked)
+            assertTrue(look(sound).fits(KNOWN.getValue(ONE)))
         }
 
     @Test
     fun aServerThatIgnoresTheRangeIsNotUsed() =
         runBlocking {
+            val index = index()
+            val servers = servers(index)
             val store =
                 store { server, response ->
-                    if (response != null && "blizzard" in server) response.newBuilder().code(200).build() else response
+                    if (server == servers.first()) response?.newBuilder()?.code(200)?.build() else response
                 }
-            store.load(sound(KINDS[0]), index()).getOrThrow()
-            assertTrue(asked.last().endsWith("firestoneapp.com"))
+            store.load(sound(ONE), index).getOrThrow()
+            assertEquals(servers, asked)
+        }
+
+    @Test
+    fun aSoundThatCouldntLoadCanBeTriedAgain() =
+        runBlocking {
+            val index = index()
+            var online = false
+            val store = store { _, response -> if (online) response else throw IOException("No connection") }
+            assertTrue(store.load(sound(ONE), index).isFailure)
+            online = true
+            assertTrue(look(store.load(sound(ONE), index).getOrThrow()).fits(KNOWN.getValue(ONE)))
+        }
+
+    /** The app's first versions kept Ogg files here, which it can't read any more. */
+    @Test
+    fun aFileOnThePhoneThatCantBeReadIsDownloadedAgain() =
+        runBlocking {
+            val index = index()
+            val folder = newFolder()
+            store(folder).load(sound(ONE), index).getOrThrow()
+            val kept = checkNotNull(File(folder, "sounds").listFiles()).single()
+            store(folder).load(sound(ONE), index).getOrThrow()
+            assertEquals(1, asked.size)
+
+            kept.writeText("OggS, and then something else")
+            assertTrue(look(store(folder).load(sound(ONE), index).getOrThrow()).fits(KNOWN.getValue(ONE)))
+            assertEquals(2, asked.size)
         }
 
     private companion object {
-        const val WAV_HEADER = 44
+        const val ONE = "VO_HERO_05j_Male_OrcOgre_Thanks_01"
+        const val ANOTHER = "VO_HERO_01bt_Male_Goblin_ERROR_I_ATTACKED_01"
 
-        /** Real sounds for every Vorbis header the cards need, some in packed blocks, and the longest ones. */
-        val KINDS =
-            listOf(
-                "VO_HERO_05j_Male_OrcOgre_Thanks_01",
-                "VO_HERO_01bt_Male_Goblin_ERROR_I_ATTACKED_01",
-                "1H_EpicMace_Underlay_Attack",
-                "1H_EpicMace_Underlay_Death",
-                "1h_Axe_Underlay_Attack",
-                "1H_Staff_Underlay_Attack",
-                "AE_Fire_Start_02",
-                "TheExodar_Play",
-                "VO_HERO_06t_Female_Dryad_Well_Played_01",
-                "AV_Clickable_UR_Bones_Chimes_Click_01",
-                "HS_DrekThar_Stinger",
-                "TSC_029_GaiaTheTechtonic_Play",
-                "EX1_341_Attack_Lightwell",
-                "PrimalfinTotem_UNG_201_Play",
-                "TSC_Barrel_Shake",
-                "HS_LegendaryStinger_Colaque",
-                "VO_YOG_516_Male_OldGod_Attack_01",
+        /**
+         * Real sounds for every Vorbis header the cards need, some in packed blocks, and the longest ones. When this was
+         * written down, each was the same as a copy that someone else had taken out of the game.
+         */
+        val KNOWN =
+            mapOf(
+                "VO_HERO_05j_Male_OrcOgre_Thanks_01" to Known(1_920, "145678655446899967687654321210466563332122222100"),
+                "VO_HERO_01bt_Male_Goblin_ERROR_I_ATTACKED_01" to Known(1_525, "358776786785269752433121059887500004778766410210"),
+                "1H_EpicMace_Underlay_Attack" to Known(734, "012544699895522321111111101000000000000000000000"),
+                "1H_EpicMace_Underlay_Death" to Known(1_134, "112766698776464533333211111111111111000000000000"),
+                "1h_Axe_Underlay_Attack" to Known(852, "000269768749544652334232210111001000000000000000"),
+                "1H_Staff_Underlay_Attack" to Known(779, "000000011121222334455697311110000000000000000000"),
+                "AE_Fire_Start_02" to Known(2_644, "001354456567667788889977764444335232244332100000"),
+                "TheExodar_Play" to Known(5_559, "023556787897897787878897677677554332121110000000"),
+                "VO_HERO_06t_Female_Dryad_Well_Played_01" to Known(2_526, "225656587432554124431499762212258611346650111000"),
+                "AV_Clickable_UR_Bones_Chimes_Click_01" to Known(1_496, "917441112212221201222221012111013012110100000000"),
+                "HS_DrekThar_Stinger" to Known(6_127, "129874449665965454879866765876432111100000000000"),
+                "TSC_029_GaiaTheTechtonic_Play" to Known(3_250, "036568978789876777766543322222111111100000000000"),
+                "EX1_341_Attack_Lightwell" to Known(1_590, "569879875866687775755765466445533422222111100000"),
+                "PrimalfinTotem_UNG_201_Play" to Known(1_498, "001123467676977787777897667654443333422222110000"),
+                "tavern_crowd_laugh_reaction_1" to Known(3_969, "256899666655457433234333213212111112111101100000"),
+                "HS_LegendaryStinger_Colaque" to Known(9_137, "997655446555886664643544677778877533221111100000"),
+                "VO_YOG_516_Male_OldGod_Attack_01" to Known(15_830, "576674455315736774543045667554431465566659631000"),
             )
     }
 }

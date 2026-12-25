@@ -9,14 +9,10 @@ data class CardIndex(
     val schema: Int,
     val built: String,
     val art: String,
-    val voice: String,
-    val effects: String,
-    val ext: String,
     val groups: List<String>,
     val sets: List<CardSet>,
     val cards: List<Card>,
-    /** Where the game itself keeps the sounds. Missing if the list was made without looking there. */
-    val game: GameFiles? = null,
+    val game: GameFiles,
 ) {
     private val byId: Map<String, Card> by lazy { cards.associateBy { it.id } }
 
@@ -25,21 +21,7 @@ data class CardIndex(
     fun set(id: String): CardSet? = sets.firstOrNull { it.id == id }
 
     fun artUrl(cardId: String): String = art.replace("{id}", cardId)
-
-    /** Where a sound file may be, best place first: in the game's own files, then in Firestone's copies. */
-    fun soundSources(file: String): List<SoundSource> {
-        val place = game?.place(file)
-        val servers = if (place == null) emptyList() else game.servers
-        val folders = if (file.startsWith("VO", ignoreCase = true)) listOf(voice, effects) else listOf(effects, voice)
-        return servers.map { SoundSource(it + place?.path, place) } + folders.map { SoundSource("$it$file$ext") }
-    }
 }
-
-/** Where to get a sound file. With a [place], it is only a part of the file at [url]. */
-class SoundSource(
-    val url: String,
-    val place: GamePlace? = null,
-)
 
 @Serializable
 data class CardSet(

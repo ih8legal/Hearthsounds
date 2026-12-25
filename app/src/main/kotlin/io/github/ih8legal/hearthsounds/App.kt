@@ -50,7 +50,7 @@ class App :
             .build()
 
     private companion object {
-        /** Some networks silently block game servers. The next place to look shouldn't have to wait long for that. */
+        /** Some networks silently block game servers. The next server shouldn't have to wait long for that. */
         const val CONNECT_SECONDS = 5L
 
         /** Tells the free services this app relies on who is asking. */
