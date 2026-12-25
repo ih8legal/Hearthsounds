@@ -25,10 +25,11 @@ void main() {
   else if (paint == 4) o = vec4(t.rgb + t.a * 0.8 * color.rgb, 1.0);
   else if (paint == 5) o = vec4(mix(vec3(1.0), min(t.rgb + color.rgb, 1.0), t.a), 1.0);
   else if (paint == 6) o = vec4(mix(vec3(1.0), t.rgb * color.rgb, t.a), 1.0);
-  else o = t * color;
+  else if (paint == 7) o = t * color;
+  else o = vec4(t.rgb * color.rgb * color.a, 0.0);
 }
 """
-PAINT = ["plain", "bare", "two", "tint", "gem", "shadow", "stain", "clear"]
+PAINT = ["plain", "bare", "two", "tint", "gem", "shadow", "stain", "clear", "add"]
 CACHE = pathlib.Path("/tmp/cache/pieces"); CACHE.mkdir(parents=True, exist_ok=True)
 
 def dxt(data, w, h, alpha):
@@ -93,12 +94,20 @@ class Painter:
         for k, x in v.items(): self.prog[k].value = x
     def frame(self, card, golden=False):
         """`card`: kind, has (conditions), classes, art (texture), rarity, mark, faction, runes, tints."""
-        g = self.gl; f = self.d["frames"][card["kind"]]["golden" if golden else "normal"]; self.fbo.use(); self.fbo.clear(0, 0, 0, 0); g.enable(moderngl.DEPTH_TEST); g.disable(moderngl.CULL_FACE); self.set(view=self.view)
-        for part in f["parts"]:
+        g = self.gl; f = self.d["frames"][card["kind"]][golden if isinstance(golden, str) else "golden" if golden else "normal"]; self.fbo.use(); self.fbo.clear(0, 0, 0, 0); g.enable(moderngl.DEPTH_TEST); g.disable(moderngl.CULL_FACE); self.set(view=self.view)
+        model = None
+        for part in [*f["parts"], None]:
+            if part is None:
+                if model: self.model(model, card["model"])
+                break
             if not card["has"].issuperset(part.get("only", ())): continue
             use = part.get("use", ()); tex = [t and (self.white if t[0] < 0 else self.texture(t[0]), t[1:]) for t in part["textures"]]
             first, st1 = tex[0] or (self.white, (1, 1, 0, 0)); right = first; two = False; second, st2 = (tex[1] if len(tex) > 1 and tex[1] else (self.white, (1, 1, 0, 0))); col = part["colors"]; c1 = col[0] if col else (1, 1, 1, 1); c2 = col[1] if len(col) > 1 else (1, 1, 1, 1)
-            if "art" in use: first = card["art"]
+            if "art" in use:
+                if "model" in card["has"]: continue
+                first = card["art"]
+            if "backdrop" in use: c1 = card["backdrop"]
+            if "model" in use: model = part; continue
             if "class" in use:
                 l = self.d["classes"][card["kind"]]; cl = card["classes"]; two = len(cl) == 2; first = self.texture(l[cl[0]][int(two)]); right = self.texture(l[cl[-1]][int(two)])
             if "class color" in use: c1, c2 = (*card["tints"][0], 1), (*card["tints"][-1], 1); two = len(card["tints"]) == 2
@@ -111,12 +120,16 @@ class Painter:
                 else: second = self.texture(card["mark"])
             k = part["paint"]; at = part["at"]; self.set(place=[tuple(at[i:i + 4]) for i in (0, 4, 8)], part1=tuple(map(float, st1)), part2=tuple(map(float, st2)), color=tuple(map(float, c1)), color2=tuple(map(float, c2)), paint=PAINT.index(k), split=float(part.get("split", 0)), two=two)
             for i, (n, t) in enumerate((("first", first), ("right", right), ("second", second))): t.use(i); self.prog[n].value = i
-            see = k in ("shadow", "stain", "clear")
-            if see: g.enable(moderngl.BLEND); g.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA, moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA) if k == "clear" else (moderngl.DST_COLOR, moderngl.ZERO, moderngl.ZERO, moderngl.ONE)
+            see = k in ("shadow", "stain", "clear", "add")
+            if k == "add": g.enable(moderngl.BLEND); g.blend_func = (moderngl.ONE, moderngl.ONE, moderngl.ONE, moderngl.ONE)
+            elif see: g.enable(moderngl.BLEND); g.blend_func = (moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA, moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA) if k == "clear" else (moderngl.DST_COLOR, moderngl.ZERO, moderngl.ZERO, moderngl.ONE)
             else: g.disable(moderngl.BLEND)
             self.fbo.depth_mask = not see; v = self.mesh(part["mesh"]); a, n = self.d["meshes"][part["mesh"]]["pieces"][min(part["piece"], len(self.d["meshes"][part["mesh"]]["pieces"]) - 1)] if part["mesh"] >= 0 else (0, 6); v.render(moderngl.TRIANGLES, n, first=a); self.fbo.depth_mask = True
+    def model(self, part, texture):
+        g = self.gl; at = part["at"]; self.set(place=[tuple(at[i:i + 4]) for i in (0, 4, 8)], part1=(1., 1., 0., 0.), part2=(1., 1., 0., 0.), color=(1., 1., 1., 1.), color2=(1., 1., 1., 1.), paint=7, split=0., two=False); texture.use(0); self.prog["first"].value = 0
+        g.enable(moderngl.BLEND); g.blend_func = (moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA); self.fbo.depth_mask = False; self.mesh(part["mesh"]).render(moderngl.TRIANGLES); self.fbo.depth_mask = True
     def texts(self, card, golden=False):
-        g = self.gl; f = self.d["frames"][card["kind"]]["golden" if golden else "normal"]
+        g = self.gl; f = self.d["frames"][card["kind"]][golden if isinstance(golden, str) else "golden" if golden else "normal"]
         for name, T in f["texts"].items():
             s = card["texts"].get(name)
             if not s: continue

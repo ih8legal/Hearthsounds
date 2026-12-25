@@ -1,17 +1,24 @@
-"""Scratch: the diamond frame."""
-import json, subprocess, sys
+"""Scratch: whole diamond cards."""
+import json, random, subprocess, sys, traceback, collections, os
 import numpy as np
+from PIL import Image
 from dia import Dia, shot
-D = Dia(); r = lambda a: np.round(np.asarray(a, float), 4).tolist()
-name, root = D.parts.numbered("5fdbef3fa7e0c05419050d01202a85d3")
-for n in D.walk(name, root):
-    if n["name"] in ("PortraitFrame_RTT_mesh", "PortraitFrame_RTT_background"):
-        m = D.mesh(n["mesh"]); w = (n["m"] @ np.c_[m["pos"], np.ones(m["n"])].T).T[:, :3]; print("MESHDUMP", n["name"], json.dumps({"at": r(w), "uv": r(m["uv"]), "tri": m["subs"][0].tolist()}))
-    if "RTT" in n["name"] or "Prismatic" in n["name"] or n["name"] in ("Mesh", "ClassColor_Mesh", "Unique_Ally_Dragon"): print("AT", n["name"], n["on"], n.get("draw"), [D.mat(x)["name"] for x in n.get("mats", []) if x])
-    if n.get("Animator"):
-        print("ANIMATOR", n["name"], json.dumps(n["Animator"])[:600]); c = D.parts.follow(name, n["Animator"]["m_Controller"])
-        if c: t = D.parts.tree(c); print("CONTROLLER", t["m_Name"], [D.parts.tree(D.parts.follow(c[0], x))["m_Name"] for x in t["m_AnimationClips"]])
-subprocess.run([sys.executable, "tools/game_frames.py", "--out", "/tmp/cache/game-frames.json"], check=True)
-d = json.load(open("/tmp/cache/game-frames.json")); f = d["frames"]["MINION"]["diamond"]
-for p in f["parts"]: print("PART", json.dumps(p))
-print("TEXTS", json.dumps({k: {a: b for a, b in v.items() if a in ("at", "size", "width", "height", "color", "outline")} for k, v in f["texts"].items()}))
+from dia_draw import Painter as Models
+from dia_all import every
+from like import Like
+if not os.path.exists("/tmp/cache/game-frames-d.json"): subprocess.run([sys.executable, "tools/game_frames.py", "--out", "/tmp/cache/game-frames-d.json"], check=True)
+D = Dia(); found = every(D); M = Models(D, 768); L = Like(path="/tmp/cache/game-frames-d.json"); by = {c["id"]: c for c in L.hsj.values()}
+print("CLEAR", collections.Counter(tuple(round(x, 3) for x in d["m_DiamondPlaneRTT_CearColor"].values()) for d in found.values()).most_common(40))
+print("TYPES", collections.Counter((by.get(c) or {}).get("type") for c in found)); print("KEYS", collections.Counter(k for d in found.values() for k in d))
+for c, d in sorted(found.items()):
+    if any(k in d for k in ("m_DiamondPlaneRTT_Hand", "m_DiamondBackground_Hand", "m_DiamondPortraitTexturePath")): print("OWN", c, {k: d.get(k) for k in ("m_DiamondPlaneRTT_Hand", "m_DiamondBackground_Hand", "m_DiamondPortraitTexturePath") if k in d}, [round(x, 2) for x in d["m_DiamondPlaneRTT_CearColor"].values()])
+ids = [c for c in sorted(found) if (by.get(c) or {}).get("type") == "MINION"]; random.seed(3); pick = ["TIME_609", "AV_100", "BE_557", *random.sample(ids, 21)]; ims = []
+for card in pick:
+    try:
+        T = M.things(D.nodes(found[card]["guid"])); pic = M.draw(T, .5); a = L.about(by[card], L.white); a["has"].add("model"); a["model"] = L.upload(pic[::-1].copy()); cc = [*found[card]["m_DiamondPlaneRTT_CearColor"].values()]; a["backdrop"] = (*cc[:3], 1.)
+        L.frame(a, "diamond"); L.texts(a, "diamond"); im = Image.new("RGBA", L.size, (246, 230, 196, 255)); im.alpha_composite(Image.fromarray(L.shot())); ims.append(im.convert("RGB"))
+        print("DONE", card, by[card]["name"], [t["mat"]["shader"]["name"] for t in T], "alpha", round(float(pic[..., 3].mean() / 255), 3))
+        if card in pick[:3]: shot("card-" + card, im, 85)
+    except Exception: print("FAILED", card); traceback.print_exc()
+for k in range(0, len(ims), 12):
+    row = [np.hstack([np.asarray(i.resize((280, 385), Image.LANCZOS)) for i in (ims[k:k + 12] + [Image.new("RGB", (280, 385))] * 12)[r:r + 6]]) for r in (0, 6)]; shot(f"sheet{k // 12}", Image.fromarray(np.vstack(row)), 82)
