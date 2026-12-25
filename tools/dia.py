@@ -61,7 +61,7 @@ class Dia:
             ib = np.frombuffer(bytes(m["m_IndexBuffer"]), "<u4" if m["m_IndexFormat"] else "<u2").astype(np.uint32); w = 4 if m["m_IndexFormat"] else 2
             subs = [ib[s["firstByte"] // w: s["firstByte"] // w + s["indexCount"]] + s["baseVertex"] for s in m["m_SubMeshes"]]
             z = lambda k: np.zeros((n, k), np.float32)
-            self._mesh[thing] = {"name": m["m_Name"], "n": n, "pos": got[0][:, :3], "nor": got.get(1, z(3))[:, :3], "col": got.get(3, np.ones((n, 4), np.float32)), "uv": got.get(4, z(2))[:, :2], "uv2": got.get(5, z(2))[:, :2], "uv3": got.get(6, z(2))[:, :2], "has": sorted(got), "subs": subs, "comp": m.get("m_MeshCompression"), "shapes": len(m.get("m_Shapes", {}).get("channels", []))}
+            self._mesh[thing] = {"name": m["m_Name"], "n": n, "pos": got[0][:, :3], "nor": got.get(1, z(3))[:, :3], "col": got.get(3, np.ones((n, 4), np.float32)), "uv": got.get(4, z(2))[:, :2], "uv2": got.get(5, z(2))[:, :2], "uv3": got.get(6, z(2))[:, :2], "num": max((got[k][:, :2] for k in (5, 6, 7, 8) if k in got), key=lambda a: (np.abs(a[:, 1] - .50196) < .001).sum(), default=z(2)), "has": sorted(got), "subs": subs, "comp": m.get("m_MeshCompression"), "shapes": len(m.get("m_Shapes", {}).get("channels", []))}
         return self._mesh[thing]
     def mat(self, thing):
         if thing is None: return None
@@ -88,7 +88,7 @@ class Dia:
         return self._tex[thing]
 def movement(va, tex, mesh):
     """frame -> how far every point of the mesh is from its place"""
-    N, F = va["VertexCount"], va["RecordedFrameCount"]; W, H = tex["size"]; td = tex["image"].astype(np.float32); rows = -(-N * F // W); idx = np.round(mesh["uv2"][:, 0] * N - .5).astype(int)
+    N, F = va["VertexCount"], va["RecordedFrameCount"]; W, H = tex["size"]; td = tex["image"].astype(np.float32); rows = -(-N * F // W); idx = np.round(mesh["num"][:, 0] * N - .5).astype(int)
     A, B = td[:rows].reshape(-1, 4)[:N * F].reshape(F, N, 4), td[rows + 1:2 * rows + 1].reshape(-1, 4)[:N * F].reshape(F, N, 4)
     dec = lambda p, i: (p[..., i] + p[..., i + 1] / 255) / 255
     d = np.stack([dec(A, 0), dec(A, 2), dec(B, 0)], 2) - .5; n = np.round(dec(B, 2) * 255); d = d * (n * .02 - .02)[..., None]

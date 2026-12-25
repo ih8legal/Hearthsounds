@@ -42,6 +42,7 @@ FRAG = {
  "Hero/AlphaScroll_2Textures": MAIN + "void main(){ o = texture(MainTex, st(uv, MainTex_ST)) * Color * Intensity; o *= texture(FXTex, st(uv, FXTex_ST) * FXScale + FXScroll * time / 20.); }",
  "Hero/Multiply/MultiplyPS": "void main(){ o = texture(MainTex, st(uv, MainTex_ST)) * Color; }",
  "Hero/Additive/Additive": "void main(){ o = texture(MainTex, st(uv, MainTex_ST)) * Color; }",
+ "Hero/Unlit/Unlit_Texture": "void main(){ o = vec4(texture(MainTex, st(uv, MainTex_ST)).rgb, 1.); }",
  "Hero/Unlit/Unlit_TransparentColor": "void main(){ o = texture(MainTex, st(uv, MainTex_ST)) * Color; }",
  "*": "void main(){ o = texture(MainTex, st(uv, MainTex_ST)) * vec4(Color.rgb, 1.); o.a = 1.; }",
  "VAT/Depth_Mask": "void main(){ o = vec4(0.); }",
