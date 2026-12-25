@@ -77,11 +77,12 @@ class DiamondCardTest {
     fun scenesOnTheirCards() =
         runBlocking {
             val height = Math.round(WIDTH / CardBox.RATIO)
-            val sheet = Bitmap.createBitmap(MOMENTS.size * WIDTH, CARDS.size * height, Bitmap.Config.ARGB_8888)
+            val sheet = Bitmap.createBitmap(MOMENTS.size * WIDTH, KNOWN.size * height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(sheet)
             canvas.drawColor(Color.rgb(245, 230, 200)) // None of them have this color.
-            val looks = mutableMapOf<String, String>()
-            for ((row, id) in CARDS.withIndex()) {
+            val problems = mutableListOf<String>()
+            for ((row, known) in KNOWN.entries.withIndex()) {
+                val (id, look) = known
                 val start = System.nanoTime()
                 val scene = app.diamonds.load(checkNotNull(index.card(id)), index, 600)
                 val loaded = System.nanoTime()
@@ -95,21 +96,33 @@ class DiamondCardTest {
                     assertEquals("$id has something in the corner", 0, picture.getPixel(0, 0))
                     assertEquals("$id has a hole", 255, Color.alpha(picture.getPixel(WIDTH / 2, height / 3)))
                     canvas.drawBitmap(picture, column * WIDTH.toFloat(), row * height.toFloat(), null)
-                    if (column == 1) looks[id] = squares(picture)
+                    val found = squares(picture)
+                    if (column == 1 && !fits(found, look)) problems += "$id:\n$found instead of\n$look"
                 }
                 stage.close()
                 reader.close()
                 Phone.report("The scene of $id was loaded in ${(loaded - start) / 1_000_000} ms and drawn in ${(drawn - loaded) / 1_000_000} ms")
             }
             Phone.save(sheet, "45-diamond-cards-large")
-            Phone.report("Diamond cards look like $looks")
+            assertEquals(emptyList<String>(), problems)
         }
 
     private companion object {
         const val WIDTH = 300
         val MOMENTS = listOf(0.05, 0.4, 0.8)
 
-        /** With a look, with a flow map, without anything special, and with every kind of mesh of its own. */
-        val CARDS = listOf("TIME_609", "BE_259", "FP1_030", "DMF_188", "SW_081", "ULD_003")
+        /**
+         * How some of them looked at the second of these moments when someone had checked them, see [squares]. They have
+         * golden looks, flow maps, meshes of their own for what is in and behind the opening, and many things at once.
+         */
+        val KNOWN =
+            mapOf(
+                "TIME_609" to "004ab9403fgbcgm76fhhfij42gig9ih01jic99h03ihhggi15lkjiij16jjiiji5",
+                "BE_259" to "004ab9404fgkjjm66ekhjnj42eghfij01iigcjh03iihggi15mjiiij16jiiiij5",
+                "FP1_030" to "004ab9403fe9adm76c8786b42c6679701g6656a03iihggi15mkkjjj16jjlljj5",
+                "DMF_188" to "004ab9406efebem77daecbh42bc8cbb01fcbbfg03iijhgi15lijihj16kjjjjj6",
+                "SW_081" to "004ab9403feb8dm76gabe6g72b576eg11f6c87g03ihiggi15mkihhj16jjihji5",
+                "ULD_003" to "004ab9404efdnjm76gldjrj42khghli01kijkgh03ihhggi15lkjjjj16jjkkjj5",
+            )
     }
 }
