@@ -1,23 +1,14 @@
-"""Scratch: a few cards from close by."""
-import json, os, pathlib, subprocess, sys, traceback
-import numpy as np
-from PIL import Image
-from dia import shot
-from like import Like
-from model_like import Show
-if not os.path.exists("/tmp/cache/game-frames-d.json"): subprocess.run([sys.executable, "tools/game_frames.py", "--out", "/tmp/cache/game-frames-d.json"], check=True)
-subprocess.run([sys.executable, "tools/diamond_models.py", "--out", "/tmp/cache/diamonds-list.json"], check=True)
-L = Like(path="/tmp/cache/game-frames-d.json"); S = Show("/tmp/cache/diamonds-list.json", L.gl); by = {c["id"]: c for c in L.hsj.values()}
-def card_at(card, at, sec=None):
-    m = S.d["models"][S.d["cards"][card]]; a = L.about(by[card], L.white); a["has"].add("model"); a["model"] = S.draw(m, at, at if sec is None else sec); a["backdrop"] = (*m["backdrop"], 1.)
-    for k in ("plane", "wall"):
-        if k in m: a[k] = L.own(S.points(m[k]))
-    L.frame(a, "diamond"); L.texts(a, "diamond"); im = Image.new("RGBA", L.size, (246, 230, 196, 255)); im.alpha_composite(Image.fromarray(L.shot())); return im.convert("RGB")
-rows = []
-for card, times in (("BE_790", (0.5, 6.6, 7.0, 7.4, 7.8, 8.4)), ("BAR_048", (0.4, 1.2, 2., 2.8, 3.6, 4.4)), ("TIME_103", (0.5, 6.6, 7.0, 7.4, 7.8, 8.4)), ("ULD_003", (0.5, 3., 6., 7., 8., 10.)), ("SCH_351", (0.5, 3., 6., 7., 8., 10.))):
-    try: rows.append(np.hstack([np.asarray(card_at(card, t).crop((0, 0, 840, 700)).resize((360, 300), Image.LANCZOS)) for t in times]))
-    except Exception: print("FAILED", card); traceback.print_exc(limit=4)
-shot("near", Image.fromarray(np.vstack(rows)), 82)
-for card in ("BE_790", "TIME_103", "SCH_351"):
-    m = S.d["models"][S.d["cards"][card]]; print("CARD", card, m["length"], m.get("idle"), m["recordings"])
-    for t in m["things"]: print("  THING", json.dumps({k: v for k, v in t.items() if k != "at"})[:420], "AT", str(t["at"])[:120])
+"""Scratch: paints that turn out black."""
+import json, os, subprocess, sys
+if not os.path.exists("/tmp/cache/diamonds-list.json"): subprocess.run([sys.executable, "tools/diamond_models.py", "--out", "/tmp/cache/diamonds-list.json"], check=True)
+from dia import Dia
+from dia_all import every
+from dia_draw import Painter as Models
+d = json.load(open("/tmp/cache/diamonds-list.json")); D = Dia(); found = every(D); M = Models(D, 64)
+def brief(x): return {k: brief(v) for k, v in x.items()} if isinstance(x, dict) else [x[0], f"... {len(x)} moments", x[-1]] if isinstance(x, list) and x and isinstance(x[0], list) else x
+for card in ("TIME_103", "BE_557"):
+    m = d["models"][d["cards"][card]]
+    for t in m["things"]: print("THING", card, json.dumps({k: brief(v) if k != "paint" else brief(v) for k, v in t.items()})[:1300])
+    for t in M.things(D.nodes(found[card]["guid"])):
+        q = t["mat"]
+        if q["shader"]["name"] in ("FX/CommonFX",) or card == "BE_557": print("MATERIAL", card, t["node"]["name"], t["sub"], q["name"], q["shader"]["name"], q["keys"], {k: (D.tex(v[0])["name"], v[1] + v[2]) for k, v in q["tex"].items()}, {k: round(v, 3) for k, v in q["f"].items() if v}, {k: [round(x, 2) for x in v] for k, v in q["c"].items()})
