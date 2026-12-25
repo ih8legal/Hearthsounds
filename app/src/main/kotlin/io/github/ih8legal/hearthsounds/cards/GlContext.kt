@@ -82,6 +82,11 @@ internal class GlContext(
 
 private fun checkEgl(worked: Boolean) = check(worked) { "OpenGL isn't available: ${EGL14.eglGetError()}" }
 
+internal fun checkGl(after: String) {
+    val error = GLES30.glGetError()
+    check(error == GLES30.GL_NO_ERROR) { "OpenGL error $error after $after" }
+}
+
 internal fun checkGl() {
     val error = GLES30.glGetError()
     check(error == GLES30.GL_NO_ERROR) { "OpenGL error $error" }
