@@ -36,6 +36,9 @@ object Names {
             "LEGENDARY" to "Legendary",
         )
 
+    /** Only the ones that aren't just the code in small letters. */
+    val kinds: Map<String, String> = mapOf("MECHANICAL" to "Mech", "ALL" to "All types")
+
     /** Falls back to a readable form of the code, so a new class or type never shows as a blank. */
     fun of(
         names: Map<String, String>,

@@ -15,6 +15,9 @@ import java.util.zip.GZIPInputStream
 
 private val json = Json { ignoreUnknownKeys = true }
 
+/** Where this repo's "Card list" job puts what it makes. */
+const val PUBLISHED = "https://raw.githubusercontent.com/ih8legal/Hearthsounds/card-list"
+
 /**
  * Gets the card list: the one inside the app, or a newer one published since. This repo's "Card list" job publishes one
  * when the game or its cards change, so new cards and moved sounds don't need a new version of the app.
@@ -42,6 +45,7 @@ class CardRepository(
     suspend fun refresh(current: CardIndex): CardIndex? =
         withContext(Dispatchers.IO) {
             runCatching {
+                // There is a list for each layout, so apps that can only read an older one don't get the newest.
                 val request = Request.Builder().url("$PUBLISHED/index-${current.schema}.json.gz")
                 if (seen.exists()) request.header("If-None-Match", seen.readText())
                 client.newCall(request.build()).execute().use { if (it.code == HTTP_OK) keep(it, current) else null }
@@ -89,8 +93,6 @@ class CardRepository(
     }
 
     private companion object {
-        /** There is a list for each layout, so apps that can only read an older one don't get the newest. */
-        const val PUBLISHED = "https://raw.githubusercontent.com/ih8legal/Hearthsounds/card-list"
         const val START = 200
         val ABOUT = Regex("^\\{\"schema\":(\\d+),\"built\":\"([^\"]+)\"")
     }

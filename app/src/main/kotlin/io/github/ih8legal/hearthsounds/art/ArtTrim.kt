@@ -28,10 +28,14 @@ object ArtTrim {
     /** If less than this share of a side would remain, the picture itself is flat, so leave it alone. */
     private const val LEAST_KEPT = 0.45f
 
-    /** @param pixel the color at x, y as ARGB */
+    /**
+     * @param inside how many steps of the grid to go inside of a bar, past the soft edge between it and the picture
+     * @param pixel the color at x, y as ARGB
+     */
     fun bounds(
         width: Int,
         height: Int,
+        inside: Int = 1,
         pixel: (Int, Int) -> Int,
     ): Bounds {
         val whole = Bounds(0, 0, width, height)
@@ -43,10 +47,9 @@ object ArtTrim {
         val bar = findBars(grid) ?: return whole
         val cut = cut(bar) ?: return whole
 
-        // One more step inside, past the soft edge between bar and picture.
-        fun near(line: Int) = if (line == 0) 0 else line + 1
+        fun near(line: Int) = if (line == 0) 0 else line + inside
 
-        fun far(line: Int) = if (line == GRID) GRID else line - 1
+        fun far(line: Int) = if (line == GRID) GRID else line - inside
         return Bounds(
             near(cut.left) * width / GRID,
             near(cut.top) * height / GRID,
