@@ -107,7 +107,7 @@ class Places(unittest.TestCase):
 class Headers(unittest.TestCase):
     def test_the_table_is_read_and_checked(self):
         numbers = "0x05,0x76,0x6f,\n    0x72,0x62,"
-        name = f"{zlib.crc32(bytes([5, 0x76, 0x6f, 0x72, 0x62])):08x}"
+        name = f"{zlib.crc32(bytes([5, 0x76, 0x6F, 0x72, 0x62])):08x}"
         table = f"static const uint8_t vcb_{name}[] = {{\n    {numbers}\n}};\nstatic const int other[] = {{ 1 }};"
         self.assertEqual(vorbis_headers.parse(table), {int(name, 16): b"\x05vorb"})
         with self.assertRaises(ValueError):

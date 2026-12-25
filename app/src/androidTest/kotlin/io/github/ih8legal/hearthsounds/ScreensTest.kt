@@ -1,109 +1,33 @@
 package io.github.ih8legal.hearthsounds
 
 import android.app.UiAutomation
-import android.content.Context
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
-import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
-import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TestWatcher
-import org.junit.runner.Description
 import org.junit.runner.RunWith
 import java.io.File
 
-/** Walks through the app with the real card list and real downloads, and takes pictures on the way. */
+/** Walks through the app, and takes pictures on the way. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
-class ScreensTest {
-    init {
-        // Before the app opens, so every test starts from what a new person sees.
-        InstrumentationRegistry
-            .getInstrumentation()
-            .targetContext
-            .getSharedPreferences("library", Context.MODE_PRIVATE)
-            .edit(commit = true) { clear() }
-    }
-
-    @get:Rule(order = 0)
-    val compose = createAndroidComposeRule<MainActivity>()
-
-    @get:Rule(order = 1)
-    val failures =
-        object : TestWatcher() {
-            override fun failed(
-                e: Throwable,
-                description: Description,
-            ) = Phone.screenshot("failed-${description.methodName}")
-        }
-
-    @After
-    fun lightAndUpright() {
-        Phone.shell("cmd uimode night no")
-        Phone.turn(UiAutomation.ROTATION_UNFREEZE)
-    }
-
-    private fun text(
-        text: String,
-        substring: Boolean = false,
-    ): SemanticsNodeInteraction {
-        compose.waitUntilAtLeastOneExists(hasText(text, substring), WAIT_MS)
-        return compose.onAllNodes(hasText(text, substring)).onFirst()
-    }
-
-    private fun button(description: String): SemanticsNodeInteraction {
-        compose.waitUntilAtLeastOneExists(hasContentDescription(description, substring = true), WAIT_MS)
-        return compose.onAllNodes(hasContentDescription(description, substring = true)).onFirst()
-    }
-
-    /** Pictures come from the network, so give them a moment. */
-    private fun shot(name: String) {
-        compose.waitForIdle()
-        Thread.sleep(PICTURES_MS)
-        compose.waitForIdle()
-        Phone.screenshot(name)
-    }
-
-    /** Scrolls the list that is on top. The library's pages and the list below an open sheet can scroll as well. */
-    private fun scrollTo(text: String) {
-        compose.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(text, substring = true))
-    }
-
-    private val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
-
-    private fun waitForPage(name: String) {
-        compose.waitUntilAtLeastOneExists(hasText(name) and isTab and isSelected(), WAIT_MS)
-        compose.waitForIdle()
-    }
-
-    /** The pages next to this one are made ahead of time, so what is on them can be found before it has a place. */
-    private val isOnScreen = SemanticsMatcher("is on the screen") { it.layoutInfo.isPlaced && !it.boundsInRoot.isEmpty }
-
+class ScreensTest : ScreenTest(details = false) {
     private val hasAttack = hasContentDescription("attack", substring = true) and isOnScreen
 
     /** The attack of each card on the screen, in reading order. */
@@ -113,15 +37,6 @@ class ScreensTest {
             .fetchSemanticsNodes()
             .sortedWith(compareBy({ it.boundsInRoot.top }, { it.boundsInRoot.left }))
             .map { card -> card.config[SemanticsProperties.ContentDescription].joinToString("").filter(Char::isDigit).toInt() }
-
-    private fun openCard(name: String) {
-        button("change set").performClick()
-        text("All cards").performClick()
-        compose.onNode(hasSetTextAction()).performTextReplacement(name)
-        compose.waitUntilAtLeastOneExists(hasText(name) and !hasSetTextAction(), WAIT_MS)
-        compose.onAllNodes(hasText(name) and !hasSetTextAction()).onFirst().performClick()
-        button("Back")
-    }
 
     /**
      * Taps the phone's screen itself. Compose's own clicks first wait for the screen to stop
@@ -167,8 +82,7 @@ class ScreensTest {
 
     @Test
     fun classesAndSorting() {
-        button("change set").performClick()
-        text("All cards").performClick()
+        chooseAllCards()
         waitForPage("All")
         compose.onNode(hasText("Mage") and isTab).performScrollTo().performClick()
         waitForPage("Mage")
@@ -198,8 +112,7 @@ class ScreensTest {
 
     @Test
     fun aCardThatIsInAnotherClass() {
-        button("change set").performClick()
-        text("All cards").performClick()
+        chooseAllCards()
         waitForPage("All")
         compose.onNode(hasText("Druid") and isTab).performScrollTo().performClick()
         waitForPage("Druid")
@@ -299,10 +212,5 @@ class ScreensTest {
         button("change set").performClick()
         text("Cataclysm").performClick()
         shot("12-dark-library")
-    }
-
-    private companion object {
-        const val WAIT_MS = 30_000L
-        const val PICTURES_MS = 4_000L
     }
 }

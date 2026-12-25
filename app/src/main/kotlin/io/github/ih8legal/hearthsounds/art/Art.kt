@@ -19,7 +19,7 @@ private object TrimBars : Transformation() {
         input: Bitmap,
         size: Size,
     ): Bitmap {
-        val b = ArtTrim.bounds(input.width, input.height, input::getPixel)
+        val b = ArtTrim.bounds(input.width, input.height, pixel = input::getPixel)
         if (b.right - b.left == input.width && b.bottom - b.top == input.height) return input
         return Bitmap.createBitmap(input, b.left, b.top, b.right - b.left, b.bottom - b.top)
     }

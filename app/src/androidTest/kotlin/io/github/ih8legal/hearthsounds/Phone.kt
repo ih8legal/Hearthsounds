@@ -1,5 +1,6 @@
 package io.github.ih8legal.hearthsounds
 
+import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -24,6 +25,17 @@ object Phone {
 
     fun turn(rotation: Int) {
         InstrumentationRegistry.getInstrumentation().uiAutomation.setRotation(rotation)
+    }
+
+    /** Puts a picture next to the screenshots. */
+    fun save(
+        picture: Bitmap,
+        name: String,
+    ) {
+        val file = File(InstrumentationRegistry.getInstrumentation().targetContext.externalCacheDir, "$name.png")
+        file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        shell("mkdir -p $SHOTS")
+        shell("cp ${file.path} $SHOTS/$name.png")
     }
 
     fun screenshot(name: String) {

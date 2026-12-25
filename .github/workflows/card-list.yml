@@ -32,14 +32,16 @@ jobs:
       - name: Publish it if anything changed
         run: bash tools/ci/publish_list.sh app/src/main/assets/index.json
 
-      # New cards still went out, with the sounds where they were before. GitHub emails the owner
+      # New cards still went out, with the sounds and art where they were before. GitHub emails the owner
       # about a run that fails, so a game that can't be read any more doesn't go unnoticed.
-      - name: Check that the sounds are from the current game
+      - name: Check that the sounds and art are from the current game
         env:
           CURRENT: ${{ steps.list.outputs.version }}
         run: |
-          listed=$(jq -r .game.version app/src/main/assets/index.json)
-          if [ "$listed" != "$CURRENT" ]; then
-            echo "::error::The game is at version $CURRENT, but its sounds were last listed for $listed. See the step that lists them."
+          cd app/src/main/assets
+          sounds=$(jq -r .game.version index.json)
+          art=$(jq -r .version art/CORE.json)
+          if [ "$sounds" != "$CURRENT" ] || [ "$art" != "$CURRENT" ]; then
+            echo "::error::The game is at version $CURRENT, but its sounds were last listed for $sounds and its art for $art. See the step that lists them."
             exit 1
           fi

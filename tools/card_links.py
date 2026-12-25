@@ -26,6 +26,7 @@ import re
 
 NUMBER = re.compile(r":([0-9a-f]{32})$")
 COLLECTIBLE, CHARACTER = 321, 2839
+RUNES = {2196: "Blood", 2197: "Frost", 2198: "Unholy"}
 SIDES = {1: "same", 2: "other", 3: "same", 4: "other"}
 
 MOMENTS = {
@@ -59,21 +60,27 @@ def read_manifest(file):
     )
 
 
-Tables = collections.namedtuple("Tables", "collectible heroes characters names")
+Tables = collections.namedtuple("Tables", "collectible heroes characters names runes")
 
 
 def read_tables(file):
-    """Which cards are collectible, {hero: number of its character}, and the names of characters and cards."""
+    """Which cards are collectible, {hero: number of its character}, the names of characters and cards, and
+    {card: {rune: how many of it the card needs}}."""
     tables = {}
     for tree in file.scripts({"CARD", "CARD_TAG", "CHARACTER"}):
         tables[tree["m_Name"]] = next(rows for rows in tree.values() if isinstance(rows, list))
     ids = {card["m_ID"]: card["m_noteMiniGuid"] for card in tables["CARD"]}
     tags = [t for t in tables["CARD_TAG"] if not t["m_isReferenceTag"] and t["m_cardId"] in ids and t["m_tagValue"]]
+    runes = collections.defaultdict(dict)
+    for t in tags:
+        if t["m_tagId"] in RUNES:
+            runes[ids[t["m_cardId"]]][RUNES[t["m_tagId"]]] = t["m_tagValue"]
     return Tables(
         {ids[t["m_cardId"]] for t in tags if t["m_tagId"] == COLLECTIBLE},
         {ids[t["m_cardId"]]: t["m_tagValue"] for t in tags if t["m_tagId"] == CHARACTER},
         {str(who["m_characterTagId"]): who["m_name"].strip() for who in tables["CHARACTER"]},
         {card["m_noteMiniGuid"]: card["m_name"]["m_locValues"][0].strip() for card in tables["CARD"]},
+        dict(runes),
     )
 
 

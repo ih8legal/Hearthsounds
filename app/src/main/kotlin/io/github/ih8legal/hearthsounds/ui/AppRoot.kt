@@ -24,10 +24,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 
 private const val FADE_MS = 220
+private const val FULL_SCREEN = "art/{id}/{version}"
 
 /** The length of the day in a time such as 2026-12-24T12:00:00Z. */
 private const val DAY = 10
@@ -36,6 +38,7 @@ private const val DAY = 10
 fun AppRoot() {
     val library: LibraryViewModel = viewModel()
     val state by library.index.collectAsStateWithLifecycle()
+    val chosen by library.details.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val index = (state as? IndexState.Ready)?.index
 
@@ -56,6 +59,12 @@ fun AppRoot() {
     }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        val details = chosen
+        if (details == null) {
+            WelcomeScreen(index, onChoose = library::showDetails)
+            ButtonShade()
+            return@Surface
+        }
         NavHost(
             nav,
             startDestination = "library",
@@ -65,6 +74,7 @@ fun AppRoot() {
             composable("library") {
                 LibraryScreen(
                     library,
+                    details,
                     onCard = { nav.navigate("card/${it.id}") { launchSingleTop = true } },
                     onAbout = { nav.navigate("about") { launchSingleTop = true } },
                 )
@@ -74,20 +84,24 @@ fun AppRoot() {
                     CardScreen(
                         index,
                         card,
-                        onArt = { nav.navigate("art/${card.id}") { launchSingleTop = true } },
+                        details,
+                        onArt = { nav.navigate("art/${card.id}/${it.name}") { launchSingleTop = true } },
                         onBack = { nav.popBackStack() },
                     )
                 }
             }
-            composable("art/{id}") { entry ->
+            composable(FULL_SCREEN) { entry ->
                 ForCard(entry.arguments?.getString("id")) { index, card ->
-                    ArtScreen(index.artUrl(card.id), card.name, onBack = { nav.popBackStack() })
+                    val version = card.shownVersions().find { it.name == entry.arguments?.getString("version") }
+                    ArtScreen(index, card, version ?: ArtVersion.NORMAL, onBack = { nav.popBackStack() })
                 }
             }
-            composable("about") { AboutScreen(index?.built?.take(DAY), onBack = { nav.popBackStack() }) }
+            composable("about") {
+                AboutScreen(index?.built?.take(DAY), details, library::showDetails, onBack = { nav.popBackStack() })
+            }
         }
         val screen by nav.currentBackStackEntryAsState()
-        if (screen?.destination?.route != "art/{id}") ButtonShade()
+        if (screen?.destination?.route != FULL_SCREEN) ButtonShade()
     }
 }
 

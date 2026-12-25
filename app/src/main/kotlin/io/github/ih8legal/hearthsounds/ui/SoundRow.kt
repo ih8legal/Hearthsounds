@@ -134,7 +134,7 @@ fun SoundRow(
                     Column(Modifier.weight(1f)) {
                         SoundName(sound.label, Modifier)
                         Text(
-                            stringResource(R.string.sound_failed),
+                            stringResource(R.string.couldnt_load),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

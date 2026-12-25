@@ -1,10 +1,10 @@
 package io.github.ih8legal.hearthsounds.audio
 
-import android.os.SystemClock
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.CardSound
 import io.github.ih8legal.hearthsounds.data.GameFiles
-import io.github.ih8legal.hearthsounds.data.GamePlace
+import io.github.ih8legal.hearthsounds.data.GameServers
+import io.github.ih8legal.hearthsounds.data.NotOnServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -17,13 +17,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection.HTTP_PARTIAL
 import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
 
 /** A sound that is ready to play, draw and share. */
 class LoadedSound(
@@ -38,19 +34,18 @@ class LoadedSound(
  */
 class SoundStore(
     cacheDir: File,
-    private val client: OkHttpClient,
+    private val servers: GameServers,
     private val scope: CoroutineScope,
 ) {
     private val originals = File(cacheDir, "sounds")
     private val decoded = File(cacheDir, "decoded")
     private val lock = Mutex()
 
+    /** Android 11 refuses to open more than a few decoders at the same time. */
+    private val making = Semaphore(MAX_AT_ONCE)
+
     /** Least recently used first. */
     private val loads = LinkedHashMap<String, Deferred<LoadedSound>>(16, 0.75f, true)
-    private val downloads = Semaphore(MAX_DOWNLOADS)
-
-    /** When a server last failed to answer. */
-    private val silentSince = ConcurrentHashMap<String, Long>()
 
     init {
         // WAVs are large and quick to make again, so they only live as long as the app does.
@@ -66,7 +61,7 @@ class SoundStore(
         val load =
             lock.withLock {
                 loads[key]?.takeIf(::isUsable)
-                    ?: scope.async(Dispatchers.IO) { make(key, sound, index) }.also {
+                    ?: scope.async(Dispatchers.IO) { making.withPermit { make(key, sound, index) } }.also {
                         loads[key] = it
                         trim()
                     }
@@ -130,71 +125,24 @@ class SoundStore(
         }
         val place = game.place(name) ?: throw NotOnServer("The list doesn't say where $name is")
         originals.mkdirs()
-        var problem: IOException = NotOnServer("No server to load $name from")
-        val left = game.servers.toMutableList()
-        while (left.isNotEmpty()) {
+        return servers.fetch(game.servers, place) { bytes ->
             val new = File.createTempFile("new", null, originals)
             try {
-                downloads.withPermit {
-                    // Choose only now: while this waited, another sound may have found that a server doesn't answer.
-                    val server = left.minBy(::isSilent)
-                    left -= server
-                    download(server, place, new)
-                }
+                new.writeBytes(bytes)
                 // If the phone can't keep it, it is only downloaded again next time.
-                return PcmDecoder.decode(new, game::header).also { new.renameTo(file) }
-            } catch (e: IOException) {
-                // "Couldn't reach the server" says more than "not there", so it wins.
-                if (problem is NotOnServer) problem = e
+                PcmDecoder.decode(new, game::header).also { new.renameTo(file) }
             } finally {
                 new.delete()
             }
-        }
-        throw problem
-    }
-
-    /** Servers that didn't answer lately are tried last, so a network that blocks one doesn't slow down every sound. */
-    private fun isSilent(server: String): Boolean =
-        silentSince[server]?.let { SystemClock.elapsedRealtime() - it < SILENT_MS } ?: false
-
-    private fun download(
-        server: String,
-        place: GamePlace,
-        file: File,
-    ) {
-        val url = server + place.path
-        val range = place.range
-        val part = "${range.first}-${range.last}"
-        val request = Request.Builder().url(url).header("Range", "bytes=$part").build()
-        try {
-            client.newCall(request).execute().use { response ->
-                if (response.code in NOT_FOUND) throw NotOnServer("$url answered ${response.code}")
-                // A server that ignores the range would send everything around the sound too, which can be over 50 MB.
-                val sent = response.header("Content-Range").orEmpty()
-                if (response.code != HTTP_PARTIAL || "bytes $part/" !in sent) throw IOException("$url answered ${response.code} $sent")
-                file.writeBytes(place.unpack(response.body.source().readByteArray(range.last - range.first + 1)))
-            }
-            silentSince.remove(server)
-        } catch (e: IOException) {
-            if (e !is NotOnServer) silentSince[server] = SystemClock.elapsedRealtime()
-            throw e
         }
     }
 
     private fun sha1(text: String): String =
         MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
-    private class NotOnServer(
-        message: String,
-    ) : IOException(message)
-
     companion object {
         const val WAVE_BARS = 48
-        private const val MAX_DOWNLOADS = 3
+        private const val MAX_AT_ONCE = 6
         private const val MAX_DECODED = 150
-        private const val SILENT_MS = 5 * 60_000L
-
-        /** Some servers say 403 for a file they don't have. */
-        private val NOT_FOUND = setOf(403, 404, 410)
     }
 }

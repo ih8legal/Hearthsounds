@@ -10,7 +10,7 @@ Every push builds a test version. Open the newest green run under [Actions](http
 
 ## Where things come from
 
-Card details and art: [HearthstoneJSON](https://hearthstonejson.com). Sounds, and which card they belong to: the game's own files on Blizzard's download server. The table of Vorbis headers, which the game leaves out of its sounds: [vgmstream](https://github.com/vgmstream/vgmstream).
+Card details and normal art: [HearthstoneJSON](https://hearthstonejson.com). Sounds, golden and signature art, and which card they belong to: the game's own files on Blizzard's download server. The table of Vorbis headers, which the game leaves out of its sounds: [vgmstream](https://github.com/vgmstream/vgmstream). The tool that reads the game's art files: [UnityPy](https://github.com/K0lb3/UnityPy).
 
 ## Unofficial
 
