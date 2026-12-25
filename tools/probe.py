@@ -36,26 +36,43 @@ def main():
             name = shader.m_ParsedForm.m_Name
             if name not in ("Uber/UberGoldenCard", "Custom/Card/GoldenPortraitUber"):
                 continue
-            print("SHADER", name, file[0], thing.byte_size, "platforms", shader.platforms, flush=True)
-            try:
-                text = shader.export()
-            except Exception as e:
-                print("NOPE", repr(e)[:300]); continue
-            text = text if isinstance(text, str) else text.decode(errors="replace")
-            parts = re.split(r'(?=SubProgram ")', text)
-            seen = {}
-            for part in parts[1:]:
-                keys = re.search(r'Keywords \{([^}]*)\}', part)
-                kind = re.match(r'SubProgram "([^"]*)"', part).group(1).strip()
-                k = (kind, tuple(sorted(re.findall(r'"([^"]+)"', keys.group(1)))) if keys else ())
-                seen.setdefault(k, part)
-            print("EXPORT", len(text), "PARTS", len(parts), "VARIANTS", len(seen))
-            for k in list(seen)[:60]:
-                print("  V", k, len(seen[k]))
-            print("HEAD-BEGIN " + name); print(parts[0][:7000]); print("HEAD-END")
-            if parts[1:]:
-                best = max(parts[1:], key=len)
-                print("LONGEST-BEGIN " + name); print(best[:15000]); print("LONGEST-END")
+            print("SHADER", name, thing.byte_size, "platforms", shader.platforms, flush=True)
+            tree = thing.read_typetree()
+            print("KEYS", [k for k in tree if k != "m_ParsedForm"], {k: tree[k] for k in ("offsets", "compressedLengths", "decompressedLengths", "platforms") if k in tree})
+            print("KEYWORD NAMES", tree["m_ParsedForm"].get("m_KeywordNames"))
+            import lz4.block
+            blob = bytes(tree["compressedBlob"])
+            for p, platform in enumerate(tree["platforms"]):
+                if platform != 15:
+                    continue
+                def flat(x):
+                    return x if isinstance(x, list) else [x]
+                whole = b""
+                for off, comp, size in zip(flat(tree["offsets"][p]), flat(tree["compressedLengths"][p]), flat(tree["decompressedLengths"][p])):
+                    whole += lz4.block.decompress(blob[off:off + comp], uncompressed_size=size)
+                sources = re.findall(rb"#ifdef VERTEX.*?#endif\s*#ifdef FRAGMENT.*?#endif(?=\n?\x00|\n[^ -~]|$)", whole, re.S)
+                print("BLOB", len(whole), "SOURCES", len(sources), whole.count(b"#version"), whole.count(b"#ifdef VERTEX"))
+                starts = [m.start() for m in re.finditer(rb"#ifdef VERTEX", whole)]
+                texts = []
+                for i, at in enumerate(starts):
+                    end = starts[i + 1] if i + 1 < len(starts) else len(whole)
+                    text = whole[at:end]
+                    cut = re.search(rb"\x00\x00|[\x80-\xff]", text)
+                    texts.append(text[:cut.start()] if cut else text)
+                import collections
+                def features(t):
+                    return tuple(sorted(set(re.findall(rb"_Layer\d_(?:Flow|Distort|)Tex|_Fx\d_(?:FlowMap|Tex)|_MaskTex|_ShadowTex|_DebugMode", t[t.index(b"#ifdef FRAGMENT"):]))))
+                kinds = collections.Counter(features(t) for t in texts)
+                print("KINDS", len(kinds))
+                for k, n in kinds.most_common(12):
+                    print("   K", n, [x.decode() for x in k])
+                shown = [max((t for t in texts if b"_DebugMode" not in t), key=len)]
+                plain = [t for t in texts if b"_DebugMode" not in t]
+                shown.append(min(plain, key=len))
+                for t in shown:
+                    print("GLSL-BEGIN", name, len(t))
+                    print(t.decode(errors="replace"))
+                    print("GLSL-END")
 
 
 main()
