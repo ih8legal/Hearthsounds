@@ -94,10 +94,6 @@ class Material:
         self.numbers = dict(saved["m_Floats"])
         self.vectors = {name: [v["r"], v["g"], v["b"], v["a"]] for name, v in saved["m_Colors"]}
         self.textures = {k: (t["m_Texture"]["m_FileID"], t["m_Texture"]["m_PathID"]) for k, t in textures.items()}
-        self.area = [1, 1, 0, 0]  # the part of the picture to show: its size, then where it starts
-        if "_MainTex" in textures:
-            size, start = textures["_MainTex"]["m_Scale"], textures["_MainTex"]["m_Offset"]
-            self.area = [size["x"], size["y"], start["x"], start["y"]]
         for change in (animation or {}).get("animations", []):
             vector = self.vectors.get(change["materialPropertyName"])
             if not vector or change["propertyType"] != 1:
@@ -113,13 +109,14 @@ class Material:
 
 def look(material, texture, main):
     """The look of a material. `texture` gives a texture its number, or None if the game doesn't have it. `main` is
-    for materials that leave the picture itself to the card."""
+    for materials that leave the picture itself to the card.
+
+    The game shows a few pictures a little larger or smaller to fit them into the card's frame. The app has no
+    frame and shows all of the picture, so that is left out."""
     given = texture(material.textures.get("_MainTex"))
     out = {"main": texture(main) if given is None else given}
     if out["main"] is None:
         return None
-    if material.area != [1, 1, 0, 0]:
-        out["area"] = [short(x) for x in material.area]
     if material.shader not in (LAYERED, EFFECTS):
         return out if material.shader == STILL else None
     mask = texture(material.textures.get("_MaskTex"))

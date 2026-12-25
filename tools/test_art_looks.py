@@ -8,11 +8,7 @@ NEVER = {"animationCurve": {"enabled": 0}, "randomAnimation": {"enabled": 0}, "i
 
 def material(shader, keywords=(), numbers=(), vectors=(), textures=()):
     """A material the way UnityPy reads it. Textures are {name: place}, all in the first file."""
-    one, zero = {"x": 1.0, "y": 1.0}, {"x": 0.0, "y": 0.0}
-    used = {
-        k: {"m_Texture": {"m_FileID": 1, "m_PathID": p}, "m_Scale": one, "m_Offset": zero}
-        for k, p in dict(textures).items()
-    }
+    used = {k: {"m_Texture": {"m_FileID": 1, "m_PathID": p}} for k, p in dict(textures).items()}
     saved = {
         "m_Floats": list(dict(numbers).items()),
         "m_Colors": [(k, dict(zip("rgba", v))) for k, v in dict(vectors).items()],
@@ -152,13 +148,6 @@ class Other(unittest.TestCase):
     def test_a_picture_that_stands_still_and_an_unknown_program(self):
         self.assertEqual(look(material(a.STILL, textures={"_MainTex": 5, "_MaskTex": 6})), {"main": 5})
         self.assertIsNone(look(material("Something/New", textures={"_MainTex": 5})))
-
-    def test_part_of_a_picture(self):
-        tree, shader = material(a.STILL, textures={"_MainTex": 5})
-        tree["m_SavedProperties"]["m_TexEnvs"][0][1].update(
-            m_Scale={"x": 0.5, "y": 1.0}, m_Offset={"x": 0.25, "y": 0.0}
-        )
-        self.assertEqual(look((tree, shader))["area"], [0.5, 1, 0.25, 0])
 
 
 class Effects(unittest.TestCase):

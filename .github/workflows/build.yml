@@ -19,3 +19,4 @@ jobs:
       - run: pip install -q UnityPy==1.25.4 pillow lz4 numpy
       - run: time python tools/game_art.py --out game-art.json
       - run: python tools/print_list.py
+      - run: python tools/known.py
