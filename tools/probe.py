@@ -1,29 +1,30 @@
-"""Scratch: whole cards with their texts."""
+"""Scratch: how wide names are on Blizzard's own pictures."""
 from whole import *
-w = Whole(); random.seed(21); groups = collections.defaultdict(list)
-for num in w.lib:
-    c = w.hsj.get(num)
-    if c and c["set"] != "HERO_SKINS": groups[c["type"], min(len(c.get("races", [])), 2), bool(c.get("spellSchool"))].append(num)
-pick = [n for g in groups.values() for n in random.sample(g, min(14, len(g)))]
-rows = []; tune = collections.defaultdict(list)
-for num in pick:
-    c = w.hsj[num]
-    try: o, t = w.theirs(num), w.art(c["id"])
-    except Exception as e: print("MISSING", num, repr(e)[:50]); continue
-    if (*o.shape[:2], False) not in STARTS: continue
-    back, diff = w.compare(o, w.draw(c, t)); rows.append((float((diff > 48).mean()), num, c["name"], c["type"], o, back, diff))
-    if len(tune["name", .06]) < 40:
-        H, W = o.shape[:2]
-        for st in (.04, .06, .08, .1, .12, .14):
-            b, df = w.compare(o, w.draw(c, t, stroke={k: st for k in ("name", "cost", "attack", "health", "kind", "kinds", "armor")}))
-            y = slice(int(H * .5), int(H * .62)); tune["name", st].append(float(df[y, int(W * .15):int(W * .85)].mean())); tune["cost", st].append(float(df[int(H * .06):int(H * .2), :int(W * .22)].mean())); tune["low", st].append(float(df[int(H * .84):].mean()))
-for k in ("name", "cost", "low"): print("TUNE", k, {st: round(float(np.mean(tune[k, st])), 3) for st in (.04, .06, .08, .1, .12, .14)})
-rows.sort(key=lambda r: -r[0]); print("MEDIAN", np.median([r[0] for r in rows]), len(rows))
-for r in rows[:25]: print("WORST", round(r[0], 4), *r[1:4])
-def sheet(rs): 
-    out = [np.hstack([cv2.resize(x, (375, 518)) for x in (r[4], r[5], np.repeat(r[6][..., None], 3, 2).astype(np.uint8))]) for r in rs]
-    return Image.fromarray(np.vstack([np.hstack(out[i:i + 2]) for i in range(0, len(out) // 2 * 2, 2)]))
-seen, some = set(), []
-for r in rows[len(rows) // 3:]:
-    if r[3] not in seen: seen.add(r[3]); some.append(r)
-shot("typical", sheet((some + rows[-3:])[:6]), 85); shot("bad", sheet(rows[:6]), 80)
+from lettering import layout, parse, picture
+w = Whole(); C = w.C; random.seed(4); d = w.d
+belwe = next(f for f in C.faces.values() if abs(f.up - 23.47265625 / 24) < 1e-6)
+print("BELWE", {k: v for k, v in next(t for t in d["fonts"].values() if t["m_Name"] == "Belwe").items() if k in ("m_KerningValues", "m_Kerning", "m_Tracking", "m_FontRenderingMode")})
+def names(kind, golden=False):
+    nums = [n for n in w.lib if n in w.hsj and w.hsj[n]["type"] == kind and w.hsj[n]["set"] != "HERO_SKINS" and (not golden or w.lib[n]["imageGold"])]; random.shuffle(nums); return nums
+rows = []
+for kind, y0, y1 in (("WEAPON", .5, .575), ("MINION", .48, .62), ("SPELL", .46, .58)):
+    done = 0
+    for num in names(kind):
+        c = w.hsj[num]
+        try: o = w.theirs(num)
+        except Exception: continue
+        if (*o.shape[:2], False) not in STARTS: continue
+        done += 1
+        if done > (60 if kind == "WEAPON" else 45): break
+        f = {"WEAPON": "Weapon", "MINION": "Ally", "SPELL": "Ability"}[kind]; T = C.frames[f]["texts"]["name"]; face = C.faces[T["font"]]; lines, fixed = parse(c["name"])
+        H, W = o.shape[:2]; base = w.draw(c, C.white, text=False); y = slice(int(H * y0), int(H * y1)); x = slice(int(W * .06), int(W * .94)); theirs = o[y, x].astype(np.float32).sum(2)
+        real = sum(face.advance(ch, 1000) for ch in c["name"]); snap = sum(face.advance(ch) for ch in c["name"]); best = []
+        for share in np.arange(.70, 1.12, .01):
+            em = T["size"] * share; e = {"mesh": T.get("mesh")}
+            # letters at their real widths, stretched to a trial width
+            C.fbo.use(); w.draw(c, C.white, text=False); q = dict(T); q.pop("smallest", None)
+            import lettering
+            C.frames[f]["texts"]["name"] = {**q, "size": em}; C.texts(f, {"name": c["name"]}, set(), {"name": .075}); C.frames[f]["texts"]["name"] = T
+            back, _ = w.compare(o, C.shot()); m = back[y, x].astype(np.float32).sum(2); m -= m.mean(); t = theirs - theirs.mean(); best.append((float((m * t).sum() / np.sqrt((m * m).sum() * (t * t).sum())), round(float(share), 3)))
+        em, _ = layout(T, face, lines, fixed); b = max(best); rows.append([kind, c["name"], round(b[0], 3), b[1], round(em / T["size"], 4), round(real * T["size"] / T["width"], 3), round(snap * T["size"] / T["width"], 3)])
+for r in rows: print("NAME", *r, sep=" | ")
