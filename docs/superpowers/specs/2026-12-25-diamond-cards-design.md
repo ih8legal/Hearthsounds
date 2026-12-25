@@ -4,7 +4,7 @@ Asked for by the owner on December 25, 2026: "also work on adding the Diamond ca
 
 ## What people see
 
-- 121 minions have one more view on their page, "Diamond card", right after the golden one. It has the diamond frame, and in it the small figure that moves and reaches over the frame, like in the game. A tap opens it full screen, where it goes on from the same moment.
+- 110 minions have one more view on their page, "Diamond card", right after the golden one. It has the diamond frame, and in it the small figure that moves and reaches over the frame, like in the game. A tap opens it full screen, where it goes on from the same moment.
 - The normal card stays until everything is there. Most need about 3 MB, and the largest one 6 MB. What was loaded stays on the phone.
 - It stands still while the phone's animations are switched off.
 - Phones before Android 13 have it too, unlike golden cards.
