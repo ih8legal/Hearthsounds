@@ -16,20 +16,20 @@ class Dust:
         """tex: float rgba, spread: where it starts, in game units to the right and up"""
         k = self.k = KINDS[kind]; r = np.random.default_rng(seed); n = k["n"]; self.tex = tex; a = r.uniform(0, 2 * math.pi, n)
         self.dir = np.stack([np.cos(a), np.sin(a)], 1); self.at = self.dir * np.array(spread); self.life = r.uniform(*k["life"], n); self.alpha = r.uniform(*k["alpha"], n); self.size = r.uniform(*k["size"], n) * 6.322; self.tile = r.integers(0, k["tiles"] ** 2, n); self.mix = r.uniform(0, 1, n); self.turn = np.zeros(n); self.speed = np.full(n, float(k["speed"])); self.age = np.zeros(n)
-    def step(self, dt):
+    def step(self, dt, far=1.0):
         k = self.k; dt *= k["rate"]; self.age += dt; u = self.age / self.life
         for i in range(len(u)):
             if u[i] >= 1: continue
             top = 7.14 * hermite(k["fast"], u[i]); low = 7.14 * hermite(k["slow"], u[i]) if k["slow"] else top; limit = low + (top - low) * self.mix[i]
             if self.speed[i] > limit: self.speed[i] = limit + (self.speed[i] - limit) * (1 - k["damp"]) ** (dt * 30)
-            self.at[i] += self.dir[i] * self.speed[i] * dt; self.turn[i] += .785 * dt
-    def draw(self, page, center, unit, bright=2.0, strength=1.0, tint=None):
+            self.at[i] += self.dir[i] * self.speed[i] * dt * far; self.turn[i] += .785 * dt
+    def draw(self, page, center, unit, bright=1.0, strength=1.0, tint=None, scale=1.0):
         """page: float rgb 0..1"""
         k = self.k; h, w = page.shape[:2]; t = self.tex.shape[0] // k["tiles"]; c = tint or k["tint"]
         for i in np.argsort(-self.age / self.life, kind="stable"):
             u = self.age[i] / self.life[i]
             if u >= 1: continue
             fade = 1 if u < k["fade"] else 1 - (u - k["fade"]) / (1 - k["fade"]); y, x = divmod(int(self.tile[i]), k["tiles"]); sprite = self.tex[y * t:(y + 1) * t, x * t:(x + 1) * t]
-            s = self.size[i] * hermite(k["grow"], u) * unit / t; co, si = math.cos(self.turn[i]) * s, math.sin(self.turn[i]) * s; px, py = center[0] + self.at[i][0] * unit, center[1] - self.at[i][1] * unit
+            s = self.size[i] * scale * hermite(k["grow"], u) * unit / t; co, si = math.cos(self.turn[i]) * s, math.sin(self.turn[i]) * s; px, py = center[0] + self.at[i][0] * unit, center[1] - self.at[i][1] * unit
             m = np.array([[co, -si, px - (co - si) * t / 2], [si, co, py - (si + co) * t / 2]]); im = cv2.warpAffine(sprite, m, (w, h), flags=cv2.INTER_LINEAR if s > .5 else cv2.INTER_AREA, borderValue=(0, 0, 0, 0))
-            a = np.clip(im[..., 3:] * c[3] * bright * self.alpha[i] * fade, 0, 1) * strength; page[:] = page * (1 - a) + np.clip(im[..., :3] * np.array(c[:3]) * bright, 0, 1) * a
+            a = np.clip(im[..., 3:] * c[3] * 2 * self.alpha[i] * fade, 0, 1) * strength; page[:] = page * (1 - a) + np.clip(im[..., :3] * np.array(c[:3]) * bright, 0, 1) * a
