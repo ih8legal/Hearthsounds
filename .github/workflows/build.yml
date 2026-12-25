@@ -16,5 +16,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: /tmp/cache
+          key: parts-1
       - run: pip install -q UnityPy==1.25.4 numpy pillow
       - run: python tools/probe.py
