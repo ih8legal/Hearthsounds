@@ -1,21 +1,33 @@
-"""Scratch: hero skins, and the golden cards that differ most."""
+"""Scratch: the list as it is now, against Blizzard's pictures."""
 from like import *
 from match import align
-L = Like()
-for p in L.d["frames"]["SKIN"]["normal"]["parts"]: print("PART", json.dumps(p))
+L = Like(); random.seed(8)
 print("CLASSPARTS", [(k, v, i, p["mesh"], p["piece"]) for k, f in L.d["frames"].items() for v, fr in f.items() for i, p in enumerate(fr["parts"]) if "class" in p.get("use", ())])
-out = []
-for n in (103471, 104637):
-    c = {**L.hsj[n], "type": "SKIN"}; o = L.theirs(n); art = L.art(c["id"]); im = L.draw(c, art); back, diff = L.compare(o, im, start=(1.384, 120, 156))
-    x = slice(120, 284)
-    for y in (100, 130, 160, 200, 250, 300, 350, 380, 400, 420, 440, 460): r = o[y:y + 6, x].reshape(-1, 3).astype(float); b = back[y:y + 6, x].reshape(-1, 3).astype(float); print("SKIN", n, y, "theirs", r.mean(0).round(), "ours", b.mean(0).round(), "ratio", (r.mean(0) / b.mean(0)).round(2))
-    out.append(np.hstack([o, back, np.repeat(diff[..., None], 3, 2).astype(np.uint8)])); art.release()
-shot("skin", Image.fromarray(np.vstack(out)), 85)
-rows = []; random.seed(5); nums = [n for n in L.lib if n in L.hsj and L.hsj[n]["set"] != "HERO_SKINS"]
-for n in [56098, 56292, 430, 49999, 47423, 46940] + random.sample([n for n in nums if L.lib[n]["imageGold"] and L.hsj[n]["type"] == "MINION"], 3):
-    o = L.theirs(n, True); art = L.art(L.hsj[n]["id"]); im = L.draw(L.hsj[n], art, True); print("GOLD", n, L.hsj[n]["name"], o.shape)
-    for q in ((1.8386, 62, 112.8), (1.9, 34, 99), (1.8918, 63.5, 99.2), (1.8386, 40, 90), (2.0, 50, 110)):
-        try: cc, m = align(over(Image.fromarray(im)), o, q); print("  FIT", q, round(cc, 3), [round(float(x), 4) for x in (m[0, 0], m[0, 2], m[1, 2])])
-        except cv2.error: print("  NOFIT", q)
-    back, diff = L.compare(o, im, True, start=(1.8386, 62, 112.8)); rows.append(np.hstack([cv2.resize(x, (300, 414)) for x in (o, back, np.repeat(diff[..., None], 3, 2).astype(np.uint8))])); art.release()
-shot("gold", Image.fromarray(np.vstack([np.hstack(rows[i:i + 3]) for i in range(0, 9, 3)])), 80)
+for p in L.d["frames"]["SKIN"]["normal"]["parts"]: print("PART", json.dumps(p))
+rows = []
+def one(num, golden=False, kind=None):
+    c = L.hsj[num]
+    try: o, t = L.theirs(num, golden), L.art(c["id"])
+    except Exception as e: print("MISSING", num, c["name"], repr(e)[:40]); return
+    if kind: c = {**c, "type": kind}
+    im = L.draw(c, t, golden); s = STARTS.get((*o.shape[:2], golden))
+    if c["type"] in ("HERO", "LOCATION", "SKIN") or not s:
+        try: cc, m = max((align(over(Image.fromarray(im)), o, q) for q in ((1.72, 60, 94), (1.739, 58, 94), (1.9, 34, 99), (1.7, 53, 113), (1.4, 80, 150), (2.2, 10, 60))), key=lambda r: r[0])
+        except cv2.error: print("NOFIT", num, c["name"], o.shape); t.release(); return
+        s = (m[0, 0], m[0, 2], m[1, 2])
+    back, diff = L.compare(o, im, golden, start=s); rows.append((float((diff > 60).mean()), num, c["name"], c["type"], golden, o, back, diff)); t.release()
+nums = [n for n in L.lib if n in L.hsj and L.hsj[n]["set"] != "HERO_SKINS"]
+for k, many in (("LOCATION", 40), ("HERO", 40), ("MINION", 50), ("SPELL", 50), ("WEAPON", 30)):
+    start = len(rows)
+    for n in random.sample(some := [n for n in nums if L.hsj[n]["type"] == k], min(many, len(some))): one(n)
+    e = [r[0] for r in rows[start:]]; print("ERROR", k, len(e), "median", round(np.median(e), 4), "90%", round(np.quantile(e, .9), 4), "max", round(max(e), 4))
+    for r in sorted(rows[start:], key=lambda r: -r[0])[:5]: print("WORST", round(r[0], 4), *r[1:5])
+one(103471, kind="SKIN"); one(104637, kind="SKIN")
+for r in rows[-2:]:
+    o, b = r[-3], r[-2]; x = slice(120, 284)
+    for y in (100, 130, 160, 200, 250, 300, 350, 380, 400, 420, 440, 460): p, q = (v[y:y + 6, x].reshape(-1, 3).astype(float).mean(0) for v in (o, b)); print("SKIN", r[1], y, "theirs", p.round(), "ours", q.round(), "ratio", (p / q).round(2))
+def sheet(rs):
+    out = [np.hstack([cv2.resize(x, (300, 414)) for x in (r[-3], r[-2], np.repeat(r[-1][..., None], 3, 2).astype(np.uint8))]) for r in rs]
+    return Image.fromarray(np.vstack([np.hstack(out[i:i + 3]) for i in range(0, len(out) // 3 * 3, 3)]))
+pick = [r for k in ("LOCATION", "HERO", "SPELL") for r in sorted([r for r in rows if r[3] == k], key=lambda r: -r[0])[:3]]
+shot("worst", sheet(pick + rows[-2:] + rows[:1]), 80)
