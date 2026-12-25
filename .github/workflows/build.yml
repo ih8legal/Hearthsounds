@@ -19,8 +19,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: /tmp/cache
-          key: parts-5
-          restore-keys: parts-4
+          key: parts-6
+          restore-keys: parts-5
       - run: pip install -q UnityPy==1.25.4 numpy pillow moderngl opencv-python-headless
       - run: sudo apt-get install -y -qq libegl1 libgles2 libgl1-mesa-dri libegl-mesa0 > /dev/null
 
