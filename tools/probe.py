@@ -1,39 +1,26 @@
-"""Scratch: the places of the models' roots, and cards with a clear color that can't be seen through."""
-import json, os, subprocess, traceback, sys
+"""Scratch: colors of points, skinned meshes, animators that move what can be seen."""
+import collections, json, traceback
 import numpy as np
-from PIL import Image
-from dia import Dia, shot
+from dia import Dia
 from dia_draw import Painter as Models
 from dia_all import every
-from dia_line import Line
-from card_links import number
-from like import Like
-if not os.path.exists("/tmp/cache/game-frames-d.json"): subprocess.run([sys.executable, "tools/game_frames.py", "--out", "/tmp/cache/game-frames-d.json"], check=True)
-D = Dia(); found = every(D); L = Like(path="/tmp/cache/game-frames-d.json"); M = Models(D, 768, L.gl); by = {c["id"]: c for c in L.hsj.values()}; ims = []
-def mesh_of(ref):
-    name, place = D.parts.numbered(number(ref)); f = D.parts.file(name); kind = f.kind(place)
-    if kind == "Mesh": return D.mesh((name, place))
-    if kind != "GameObject": print("   ODD", ref, name, place, kind, {k: str(v)[:200] for k, v in list(f.tree(place).items())[:12]}); return None
-    ns = [n for n in D.walk(name, place) if n.get("mesh")]; return D.mesh(ns[0]["mesh"])
+D = Dia(); found = every(D); M = Models(D, 64); tint = collections.Counter(); cards = {}
 for card, d in sorted(found.items()):
+    if card.startswith("HERO"): continue
     try:
-        nodes = D.nodes(d["guid"]); r = nodes[0]; t = r["trs"]; far = np.abs(t - np.eye(4)).max()
-        if far > .01: print("ROOT", card, r["name"], t.round(3)[:3].tolist())
-        for n in nodes[1:]:
-            if n["depth"] == 1 and n.get("va"): print("  MODEL BELOW", card, n["name"], n["trs"].round(3)[:3].tolist())
+        nodes = D.nodes(d["guid"]); T = M.things(nodes); va = any(n.get("va") for n in nodes)
+        for t in T:
+            if 3 in t["mesh"]["has"]:
+                c = t["mesh"]["col"][np.unique(t["mesh"]["subs"][t["sub"]])]
+                if (c < .99).any(): tint[t["mat"]["shader"]["name"]] += 1; cards.setdefault(t["mat"]["shader"]["name"], []).append((card, t["node"]["name"], c.min(0).round(2).tolist(), c.max(0).round(2).tolist()))
+        if not va: print("NO VAT", card, [(t["node"]["name"], t["node"].get("skinned"), t["mat"]["shader"]["name"]) for t in T][:8])
+        sk = sorted({t["node"]["name"] for t in T if t["node"].get("skinned")})
+        if sk: print("SKINNED", card, sk)
+        an = [(n["name"], [k for k in ("Animator", "Animation") if k in n], sum(t["node"]["path"].startswith(n["path"]) for t in T)) for n in nodes if ("Animator" in n or "Animation" in n) and n["on"]]
+        if any(a[2] for a in an): print("MOVES", card, an)
     except Exception: print("FAILED", card); traceback.print_exc()
-for card in "SW_448 EX1_298 SCH_351 FP1_030 TIME_013 LOE_011 TSC_908 BE_259 GDB_448 VAC_524 BAR_048 CATA_458".split():
-    d = found[card]
-    try:
-        nodes = D.nodes(d["guid"]); line = Line(D, nodes); far = np.linalg.inv(nodes[0]["trs"])
-        for n in nodes: n["m"] = far @ n["m"]
-        T = M.things(nodes); cc = [*d["m_DiamondPlaneRTT_CearColor"].values()]
-        for at in (.5, 7.4):
-            pic = M.draw(T, at, line=line); a = L.about(by[card], L.white); a["has"].add("model"); a["model"] = L.upload(pic[::-1].copy()); a["backdrop"] = (*cc[:3], 1.)
-            for k, use in (("m_DiamondPlaneRTT_Hand", "plane"), ("m_DiamondBackground_Hand", "wall")):
-                m = mesh_of(d[k]) if k in d else None
-                if m: a[use] = L.own(m); print("PLANE", card, use, json.dumps([[round(float(x), 3) for x in (*p, *u)] for p, u in zip(m["pos"], m["uv"])])) if at < 1 and card in ("EX1_298", "SCH_351") else None
-            L.frame(a, "diamond"); L.texts(a, "diamond"); im = Image.new("RGBA", L.size, (246, 230, 196, 255)); im.alpha_composite(Image.fromarray(L.shot())); ims.append((card, im.convert("RGB")))
-    except Exception: print("FAILED", card); traceback.print_exc()
-for k in range(0, len(ims), 12):
-    r = ims[k:k + 12]; print("SHEET", k // 12, [c for c, _ in r][::2]); r = [i.resize((330, 454), Image.LANCZOS) for _, i in r] + [Image.new("RGB", (330, 454))] * 12; shot(f"clear{k // 12}", Image.fromarray(np.vstack([np.hstack([np.asarray(i) for i in r[j:j + 6]]) for j in (0, 6)])), 82)
+print("TINTS", tint)
+for s, l in cards.items(): print("TINT", s, len(l), l[:6])
+for card in ("BAR_048", "EX1_298"):
+    for t in M.things(D.nodes(found[card]["guid"])):
+        n, q, m = t["node"], t["mat"], t["mesh"]; u = np.unique(m["subs"][t["sub"]]); print("THING", card, n["path"], t["sub"], q["name"], q["shader"]["name"], "blend", q["shader"]["passes"][0]["blend"], "cull", q["shader"]["passes"][0]["cull"], "zw", q["shader"]["passes"][0]["zwrite"], {k: v for k, v in q["f"].items() if "lend" in k or k in ("_Intensity", "_DistortionIntensity", "_ZWrite", "_Cull")}, "at", n["m"].round(3)[:3].tolist(), "uv", m["uv"][u].min(0).round(3).tolist(), m["uv"][u].max(0).round(3).tolist(), "col", m["col"][u].min(0).round(2).tolist(), "points", len(u), "has", m["has"], "pos", m["pos"][u].min(0).round(3).tolist(), m["pos"][u].max(0).round(3).tolist())
