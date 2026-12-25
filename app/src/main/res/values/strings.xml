@@ -34,7 +34,7 @@
     <string name="art_only_help">The card\'s picture and sounds, with a few facts.</string>
     <string name="all_details">All the details</string>
     <string name="all_details_help">Whole cards as they are in the game, with their golden and diamond versions and signature art.</string>
-    <string name="all_details_help_still">Whole cards as they are in the game.</string>
+    <string name="all_details_help_still">Whole cards as they are in the game, with their diamond versions.</string>
     <string name="change_later">You can change this later in the settings.</string>
 
     <string name="all_classes">All</string>
