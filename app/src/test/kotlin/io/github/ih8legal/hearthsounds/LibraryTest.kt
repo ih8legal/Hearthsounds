@@ -1,6 +1,7 @@
 package io.github.ih8legal.hearthsounds
 
 import io.github.ih8legal.hearthsounds.data.ALL_CARDS
+import io.github.ih8legal.hearthsounds.data.ALL_CLASSES
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.CardSet
@@ -9,6 +10,10 @@ import io.github.ih8legal.hearthsounds.data.Filters
 import io.github.ih8legal.hearthsounds.data.GameFiles
 import io.github.ih8legal.hearthsounds.data.Names
 import io.github.ih8legal.hearthsounds.data.SetGroup
+import io.github.ih8legal.hearthsounds.data.Sort
+import io.github.ih8legal.hearthsounds.data.Stat
+import io.github.ih8legal.hearthsounds.data.classes
+import io.github.ih8legal.hearthsounds.data.count
 import io.github.ih8legal.hearthsounds.data.matching
 import io.github.ih8legal.hearthsounds.data.sections
 import kotlinx.serialization.json.Json
@@ -27,11 +32,13 @@ class LibraryTest {
         type: String = "MINION",
         rarity: String = "RARE",
         copy: Boolean = false,
-    ) = Card(name, name, set, classes.toList(), type, rarity, cost, copy = copy)
+        attack: Int? = null,
+        health: Int? = null,
+    ) = Card(name, name, set, classes.toList(), type, rarity, cost, attack, health, copy = copy)
 
     private fun index(vararg cards: Card) =
         CardIndex(
-            schema = 2,
+            schema = 3,
             built = "2026-12-24",
             art = "https://art/{id}.webp",
             groups = listOf("Sounds"),
@@ -45,7 +52,8 @@ class LibraryTest {
         set: String = "BE",
         query: String = "",
         filters: Filters = Filters(),
-    ) = index.sections(set, query, filters).map { s -> s.classId to s.cards.map { it.name } }
+        sort: Sort = Sort.MANA_UP,
+    ) = index.sections(set, query, filters, sort).map { s -> s.classId to s.cards.map { it.name } }
 
     @Test
     fun `cards are grouped by class with the cheapest first`() {
@@ -74,9 +82,43 @@ class LibraryTest {
     }
 
     @Test
-    fun `a class filter shows only that class's section`() {
-        val index = index(card("Both", 2, "DRUID", "MAGE"), card("Other", 2, "ROGUE"))
-        assertEquals(listOf("MAGE" to listOf("Both")), names(index, filters = Filters(classes = setOf("MAGE"))))
+    fun `a set has the classes of its own cards only`() {
+        val index =
+            index(
+                card("N", 1, "NEUTRAL"),
+                card("Both", 2, "MAGE", "DRUID"),
+                card("Old", 2, "ROGUE", set = "LEGACY"),
+                card("Copy", 2, "WARRIOR", set = "CORE", copy = true),
+            )
+        assertEquals(listOf("DRUID", "MAGE", "NEUTRAL"), index.classes("BE"))
+        assertEquals(listOf("DRUID", "MAGE", "ROGUE", "NEUTRAL"), index.classes(ALL_CARDS))
+        assertEquals(listOf("WARRIOR"), index.classes("CORE"))
+        assertEquals(listOf(2, 1, 0), listOf(ALL_CLASSES, "MAGE", "ROGUE").map { index.count("BE", it) })
+        assertEquals(3, index.count(ALL_CARDS, ALL_CLASSES))
+    }
+
+    @Test
+    fun `cards are sorted within their class`() {
+        val index =
+            index(
+                card("Newest", 4, "MAGE", attack = 4, health = 5),
+                card("Spell", 0, "MAGE", type = "SPELL"),
+                card("Élan", 2, "MAGE", attack = 0, health = 7),
+                card("\"Big\"", 9, "MAGE", attack = 12, health = 1),
+                card("Hero", null, "MAGE", type = "HERO"),
+                card("Dear", 5, "MAGE", attack = 4, health = 5),
+            )
+
+        fun sorted(sort: Sort) = names(index, sort = sort).single().second.joinToString()
+        assertEquals("Spell, Élan, Newest, Dear, \"Big\", Hero", sorted(Sort.MANA_UP))
+        assertEquals("\"Big\", Dear, Newest, Élan, Spell, Hero", sorted(Sort.MANA_DOWN))
+        assertEquals("\"Big\", Dear, Élan, Hero, Newest, Spell", sorted(Sort.NAME_UP))
+        assertEquals("Spell, Newest, Hero, Élan, Dear, \"Big\"", sorted(Sort.NAME_DOWN))
+        assertEquals("Élan, Newest, Dear, \"Big\", Spell, Hero", sorted(Sort.ATTACK_UP))
+        assertEquals("\"Big\", Newest, Dear, Élan, Spell, Hero", sorted(Sort.ATTACK_DOWN))
+        assertEquals("\"Big\", Newest, Dear, Élan, Spell, Hero", sorted(Sort.HEALTH_UP))
+        assertEquals("Élan, Newest, Dear, \"Big\", Spell, Hero", sorted(Sort.HEALTH_DOWN))
+        assertEquals("Newest, Spell, Élan, \"Big\", Hero, Dear", sorted(Sort.NEWEST))
     }
 
     @Test
@@ -112,17 +154,19 @@ class LibraryTest {
     fun `the index file is read, with missing fields left empty`() {
         val text =
             """
-            {"schema":2,"built":"2026-12-24","art":"a/{id}","groups":["Sounds"],
+            {"schema":3,"built":"2026-12-24","art":"a/{id}","groups":["Sounds"],
              "sets":[{"id":"BE","name":"Newest","year":2026,"group":"standard","count":1}],"later":true,
              "cards":[{"id":"BE_1","name":"A","set":"BE","classes":["MAGE"],"type":"SPELL","rarity":"EPIC",
                        "sounds":"0\tPlay\tVO_A\tRoar\n3\tStart of the game\tVO_B\nnonsense\n0\tNo file"},
-                      {"id":"BE_2","name":"B","set":"BE","classes":["MAGE"],"type":"SPELL","rarity":"EPIC"}],
+                      {"id":"BE_2","name":"B","set":"BE","classes":["MAGE"],"type":"WEAPON","rarity":"EPIC",
+                       "cost":4,"attack":3,"health":2}],
              "game":{"version":"37","servers":["https://one/"],"files":[{"key":"abcdef01","start":36}],
                      "headers":{"3605052372":"BXZvcmJpcw=="},"sounds":"Roar\t0 100 20\nVO_B with a space\t0 200 30 5 60 40 80"}}
             """.trimIndent()
         val index = json.decodeFromString(CardIndex.serializer(), text)
         val card = checkNotNull(index.card("BE_1"))
-        assertNull(card.cost)
+        assertEquals(listOf(null, null, null), Stat.entries.map { it.of(card) })
+        assertEquals(listOf(4, 3, 2), Stat.entries.map { stat -> index.card("BE_2")?.let(stat.of) })
         val rows = listOf(CardSound(0, "Play", listOf("VO_A", "Roar")), CardSound(3, "Start of the game", listOf("VO_B")))
         assertEquals(rows, card.sounds)
         assertEquals(emptyList<CardSound>(), index.card("BE_2")?.sounds)

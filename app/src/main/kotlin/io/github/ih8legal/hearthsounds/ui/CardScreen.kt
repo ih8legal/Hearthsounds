@@ -116,6 +116,7 @@ fun CardScreen(
             }
             item(contentType = "heading") { Heading(stringResource(R.string.about_this_card)) }
             item(contentType = "facts") { Facts(index, card) }
+            item(contentType = "notice") { Notice(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp)) }
         }
         RoundButton(
             R.drawable.ic_back,

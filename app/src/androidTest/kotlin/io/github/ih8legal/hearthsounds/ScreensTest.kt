@@ -1,19 +1,29 @@
 package io.github.ih8legal.hearthsounds
 
+import android.app.UiAutomation
 import android.content.Context
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
 import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -53,7 +63,10 @@ class ScreensTest {
         }
 
     @After
-    fun light() = Phone.shell("cmd uimode night no")
+    fun lightAndUpright() {
+        Phone.shell("cmd uimode night no")
+        Phone.turn(UiAutomation.ROTATION_UNFREEZE)
+    }
 
     private fun text(
         text: String,
@@ -76,9 +89,29 @@ class ScreensTest {
         Phone.screenshot(name)
     }
 
+    /** Scrolls the list that is on top. The library's pages and the list below an open sheet can scroll as well. */
     private fun scrollTo(text: String) {
-        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text))
+        compose.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(text, substring = true))
     }
+
+    private val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
+    private fun waitForPage(name: String) {
+        compose.waitUntilAtLeastOneExists(hasText(name) and isTab and isSelected(), WAIT_MS)
+        compose.waitForIdle()
+    }
+
+    /** The next pages are made ahead of time, so their cards are there as well, just not to be seen. */
+    private val hasAttack =
+        hasContentDescription("attack", substring = true) and SemanticsMatcher("is on the screen") { !it.boundsInRoot.isEmpty }
+
+    /** The attack of each card on the screen, in reading order. */
+    private fun attacks(): List<Int> =
+        compose
+            .onAllNodes(hasAttack)
+            .fetchSemanticsNodes()
+            .sortedWith(compareBy({ it.boundsInRoot.top }, { it.boundsInRoot.left }))
+            .map { card -> card.config[SemanticsProperties.ContentDescription].joinToString("").filter(Char::isDigit).toInt() }
 
     private fun openCard(name: String) {
         button("change set").performClick()
@@ -126,10 +159,67 @@ class ScreensTest {
         text("Choose a set")
         shot("3-sets")
         text("All cards").performClick()
-        text("Rarity").performClick()
+        text("Rarity").performScrollTo().performClick()
         text("Legendary").performClick()
-        text("Mage").performClick()
         shot("4-filters")
+    }
+
+    @Test
+    fun classesAndSorting() {
+        button("change set").performClick()
+        text("All cards").performClick()
+        waitForPage("All")
+        compose.onNode(hasText("Mage") and isTab).performScrollTo().performClick()
+        waitForPage("Mage")
+        text("Mage cards", substring = true)
+        shot("17-class")
+
+        // A swipe turns the page.
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performTouchInput { swipeLeft() }
+        waitForPage("Paladin")
+
+        text("Mana: low to high").performClick()
+        text("Newest first")
+        shot("18-sort")
+        text("Attack: high to low").performClick()
+        compose.waitUntilAtLeastOneExists(hasAttack, WAIT_MS)
+        shot("19-by-attack")
+        val attacks = attacks()
+        assertTrue(attacks.toString(), attacks.size > 3 && attacks.first() > 6)
+        assertEquals(attacks.sortedDescending(), attacks)
+
+        // The page and the order are still there after a look at a card.
+        compose.onAllNodes(hasAttack).onFirst().performClick()
+        button("Back").performClick()
+        waitForPage("Paladin")
+        assertEquals(attacks, attacks())
+    }
+
+    @Test
+    fun aSetWithOneClassAndTheNotice() {
+        button("change set").performClick()
+        text("Choose a set")
+        scrollTo("Path of Arthas")
+        text("Path of Arthas").performClick()
+        button("Path of Arthas, change set")
+        compose.waitForIdle()
+        compose.onNode(isTab).assertDoesNotExist()
+        text("Death Knight")
+        scrollTo("Unofficial fan app")
+        compose.onAllNodes(hasScrollToNodeAction()).onLast().performTouchInput { swipeUp() }
+        shot("20-notice")
+        button("About").performClick()
+        text("trademarks", substring = true)
+        shot("21-about")
+    }
+
+    @Test
+    fun onItsSide() {
+        waitForPage("All")
+        Phone.turn(UiAutomation.ROTATION_FREEZE_90)
+        Thread.sleep(PICTURES_MS)
+        waitForPage("All")
+        shot("22-on-its-side")
     }
 
     @Test

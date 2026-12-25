@@ -27,7 +27,7 @@ class SharingTest {
 
     private suspend fun ragnaros(): SharedSound {
         val index = index()
-        val card = index.cards.first { it.name == "Ragnaros the Firelord" && it.sounds.isNotEmpty() }
+        val card = checkNotNull(index.card("EX1_298")) // Not by name, because there is a hero called the same.
         val sound = card.sounds.first { it.label == "Play" }
         val load = suspend { app.sounds.load(sound, index).getOrThrow() }
         return SharedSound(card.name, sound.label, index.artUrl(card.id), load(), load)
