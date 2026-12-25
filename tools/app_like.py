@@ -133,7 +133,7 @@ class Painter:
         for name, T in f["texts"].items():
             s = card["texts"].get(name)
             if not s: continue
-            face = self.faces[T["font"]]; lines, fixed = parse(s); em, out = layout(T, face, lines, fixed); bent = "mesh" in T; im, W, H = picture(T, face, out, em, 600, T["outline"][0] if "outline" in T else 0, .06, 0 if bent else .1)
+            face = self.faces[T["font"]]; lines, fixed = parse(s); em, out = layout(T, face, lines, fixed); bent = "mesh" in T; im, W, H = picture(T, face, out, em, 600, T.get("outline", 0), .06, 0 if bent else .1)
             t = self.upload(im[::-1]); at = T["at"] if bent else [x * (W, H, 1, 1)[i % 4] for i, x in enumerate(T["at"])]
             self.set(place=[tuple(at[i:i + 4]) for i in (0, 4, 8)], part1=(1., 1., 0., 0.), part2=(1., 1., 0., 0.), color=(1., 1., 1., 1.), color2=(1., 1., 1., 1.), paint=7, split=0., two=False); t.use(0); self.prog["first"].value = 0
             g.enable(moderngl.BLEND); g.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA, moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA; g.disable(moderngl.DEPTH_TEST); self.mesh(T["mesh"] if bent else -1).render(moderngl.TRIANGLES); g.enable(moderngl.DEPTH_TEST); t.release()

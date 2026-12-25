@@ -14,7 +14,7 @@ def trs(t):
     x, y, z, w = q; n = (x * x + y * y + z * z + w * w) ** .5 or 1; x, y, z, w = x / n, y / n, z / n, w / n
     r = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
     m = np.eye(4); m[:3, :3] = r * np.array(s); m[:3, 3] = p; return m
-SIZE = {0: 4, 1: 2, 2: 1, 3: 1, 4: 2, 5: 2}; KIND = {0: "<f4", 1: "<f2", 2: "u1", 3: "i1", 4: "<u2", 5: "<i2"}
+SIZE = {0: 4, 1: 2, 2: 1, 3: 1, 4: 2, 5: 2, 6: 1, 7: 1, 8: 2, 9: 2, 10: 4, 11: 4}; KIND = {0: "<f4", 1: "<f2", 2: "u1", 3: "i1", 4: "<u2", 5: "<i2", 6: "u1", 7: "i1", 8: "<u2", 9: "<i2", 10: "<u4", 11: "<i4"}
 class Dia:
     def __init__(self):
         self.game = Game(); self.reader = Reader(self.game); self.parts = Parts(self.game, self.reader); self._mesh, self._mat, self._tex, self._shader = {}, {}, {}, {}
