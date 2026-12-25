@@ -10,7 +10,7 @@ adb pull /sdcard/Download/shots shots
 [ -f shots/clip.mp4 ] && ffmpeg -loglevel error -y -ss 1 -i shots/clip.mp4 -frames:v 1 shots/clip-frame.png
 for png in shots/*.png; do
   [ -f "$png" ] || continue
-  convert "$png" -resize 400x -quality 62 shots/small.jpg
+  convert "$png" -resize 1000x -quality 80 shots/small.jpg
   echo "SHOT-BEGIN $(basename "$png" .png)"
   base64 -w 2000 shots/small.jpg
   echo "SHOT-END"
