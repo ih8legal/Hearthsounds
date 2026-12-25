@@ -101,8 +101,8 @@ class ScreensTest {
         compose.waitForIdle()
     }
 
-    /** The pages next to this one are made ahead of time, so what is on them can be found as well. */
-    private val isOnScreen = SemanticsMatcher("is on the screen") { !it.boundsInRoot.isEmpty }
+    /** The pages next to this one are made ahead of time, so what is on them can be found before it has a place. */
+    private val isOnScreen = SemanticsMatcher("is on the screen") { it.layoutInfo.isPlaced && !it.boundsInRoot.isEmpty }
 
     private val hasAttack = hasContentDescription("attack", substring = true) and isOnScreen
 
