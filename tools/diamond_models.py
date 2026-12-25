@@ -93,6 +93,7 @@ COLORS, SECOND = 3, 5
 MIDDLE = 128 / 255  # what the second number is where the first one says which point of the recording it is
 TOLERANCES = {"part": 0.0004, "fade": 0.002, "size": 0.002, "move": 0.0005, "turn": 0.002, "push": 0.002, "by": 0.0002}
 TOLERANCE = 0.004  # for colors and everything else
+ONE_PIXEL = VIEW[2] / 1024
 
 
 def models_in(job):
@@ -233,9 +234,8 @@ class Scene:
         machine = (tree.get("m_Controller") or {}).get("m_StateMachineArray") or []
         which = 0
         if machine:
-            states = machine[0]["data"]
-            state = states["m_StateConstantArray"][states["m_DefaultState"]]["data"]
-            blends = state["m_BlendTreeConstantArray"]
+            states, first = machine[0]["data"]["m_StateConstantArray"], machine[0]["data"]["m_DefaultState"]
+            blends = states[first]["data"]["m_BlendTreeConstantArray"] if first < len(states) else []
             nodes = blends[0]["data"]["m_NodeArray"] if blends else []
             if not nodes:
                 return None  # It begins with doing nothing.
@@ -400,6 +400,14 @@ def shorter(numbers, digits=5):
     return rounded(numbers, digits)
 
 
+def digits(numbers):
+    """Five digits are enough for a matrix, wherever its point is."""
+    rows = numbers if isinstance(numbers[0], list) else [numbers]
+    out = [[float(f"{n:.5g}") if abs(n) > 1e-6 else 0 for n in row] for row in rows]
+    out = [[int(n) if n == int(n) else n for n in row] for row in out]
+    return out if isinstance(numbers[0], list) else out[0]
+
+
 def is_always(numbers, value):
     rows = [row[1:] for row in numbers] if numbers and isinstance(numbers[0], list) else [numbers]
     return all(x == value for row in rows for x in row)
@@ -437,6 +445,7 @@ class Models:
 
     def __init__(self, parts, unity):
         self.parts, self.lists, self.materials = parts, Lists(parts, unity), Materials(parts)
+        self._bounds = {}
 
     def model(self, thing, about):
         scene = Scene(self.parts, thing)
@@ -460,11 +469,12 @@ class Models:
                 continue
             every = scene.every(i)
             times = moments(every or length)
-            at = shorter(changes(times, [scene.at(i, time) for time in times], 0.0015))
+            places = [scene.at(i, time) for time in times]
+            at = changes(times, places, ONE_PIXEL, [self._corners(node.mesh, place) for place in places])
             for piece, key in enumerate(node.materials):
                 made = key and self._thing(scene, i, piece, self.materials[key], length)
                 if made:
-                    thing = {"mesh": made.pop("mesh"), "piece": piece, "at": at} | made
+                    thing = {"mesh": made.pop("mesh"), "piece": piece, "at": digits(at)} | made
                     if i in numbers:
                         thing["recording"] = numbers[i]
                     if when:
@@ -483,6 +493,16 @@ class Models:
             if mesh:
                 model[name] = self.lists.model(mesh, POINTS)
         return model | {"things": [thing for *_, thing in things]}
+
+    def _corners(self, mesh, at):
+        """The middle of a mesh, and how far it goes in each direction, with this matrix."""
+        if mesh not in self._bounds:
+            around = self.parts.tree(mesh)["m_LocalAABB"]
+            self._bounds[mesh] = [[*around[field].values()] for field in ("m_Center", "m_Extent")]
+        middle, extent = self._bounds[mesh]
+        rows = [at[row * 4 : row * 4 + 4] for row in range(3)]
+        out = [sum(n * m for n, m in zip(row, middle)) + row[3] for row in rows]
+        return out + [n * wide for row in rows for n, wide in zip(row, extent)]
 
     def _thing(self, scene, i, piece, material, length):
         times = moments(length)

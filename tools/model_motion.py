@@ -252,8 +252,8 @@ class Timeline:
         return None
 
 
-def simplify(points, tolerance):
-    """The moments that matter. Each is [time, number, ...], and the others can be told from them."""
+def needed(points, tolerance):
+    """Which of these moments matter. Each is [time, number, ...], and the others can be told from them."""
     keep = {0, len(points) - 1}
     todo = [(0, len(points) - 1)]
     while todo:
@@ -268,7 +268,7 @@ def simplify(points, tolerance):
         if at is not None:
             keep.add(at)
             todo += [(first, at), (at, last)]
-    return [points[i] for i in sorted(keep)]
+    return sorted(keep)
 
 
 def moments(length):
@@ -277,12 +277,14 @@ def moments(length):
     return [*(i * length / count for i in range(count)), length - 1e-6]
 
 
-def changes(times, rows, tolerance):
+def changes(times, rows, tolerance, matters=None):
     """What the numbers in `rows` do in these `times`: a plain list if they stay the same, and a list of moments with
-    [time, number, ...] otherwise."""
-    if all(abs(x - y) <= tolerance for row in rows for x, y in zip(row, rows[0])):
+    [time, number, ...] otherwise. If only something that follows from the numbers matters, that is in `matters`."""
+    seen = matters or rows
+    if all(abs(x - y) <= tolerance for row in seen for x, y in zip(row, seen[0])):
         return [*rows[0]]
-    return simplify([[time, *row] for time, row in zip(times, rows)], tolerance)
+    keep = needed([[time, *row] for time, row in zip(times, seen)], tolerance)
+    return [[times[i], *rows[i]] for i in keep]
 
 
 def read_recording(fields):
