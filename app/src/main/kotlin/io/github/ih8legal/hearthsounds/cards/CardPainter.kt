@@ -75,17 +75,26 @@ enum class Brush {
     val isSeeThrough get() = this == SHADOW || this == STAIN || this == CLEAR || this == TEXT
 }
 
-/** The part of the game's space that a picture of a card shows. All kinds of cards fit in. */
-object CardBox {
-    const val LEFT = -1.2f
-    const val RIGHT = 1.22f
-    const val BOTTOM = -1.5f
-    const val TOP = 1.89f
-    const val WIDTH = RIGHT - LEFT
-    const val HEIGHT = TOP - BOTTOM
+/** The part of the game's space that a picture of a card shows. */
+class CardBox private constructor(
+    val left: Float,
+    val bottom: Float,
+    val width: Float,
+) {
+    val height = width / RATIO
 
-    /** The width of a picture compared with its height. */
-    const val RATIO = WIDTH / HEIGHT
+    companion object {
+        /** The width of a picture compared with its height. */
+        const val RATIO = 0.714f
+
+        /** Every kind of card fits in here, with everything that sticks out of it. */
+        private val CARD = CardBox(-1.2f, -1.5f, 2.42f)
+
+        /** The frames around hero skins are smaller. */
+        private val SKIN = CardBox(-1.03f, -1.13f, 2.02f)
+
+        fun of(kind: String): CardBox = if (kind == CardFace.SKIN) SKIN else CARD
+    }
 }
 
 /** Paints cards with OpenGL, where nobody can see it. It belongs to the thread that makes it. */
@@ -228,6 +237,7 @@ class CardPainter {
      */
     fun paint(
         layers: List<GlLayer>,
+        box: CardBox,
         width: Int,
     ): Bitmap? {
         if (layers.any { it.first?.isGone == true || it.second?.isGone == true || it.right?.isGone == true }) return null
@@ -241,9 +251,9 @@ class CardPainter {
         GLES30.glUseProgram(program)
         TEXTURES.forEachIndexed { i, name -> GLES30.glUniform1i(place(name), i) }
         // The first row of the result is the lowest one for OpenGL, but the upper one for Android. So up is down here.
-        val across = 2 / CardBox.WIDTH
-        val up = -2 / CardBox.HEIGHT
-        set("view", listOf(across, -across * (CardBox.LEFT + CardBox.RIGHT) / 2, up, -up * (CardBox.BOTTOM + CardBox.TOP) / 2))
+        val across = 2 / box.width
+        val up = -2 / box.height
+        set("view", listOf(across, -across * (box.left + box.width / 2), up, -up * (box.bottom + box.height / 2)))
         layers.forEach(::paint)
         GLES30.glBindVertexArray(0)
         val picture = sheet.read()

@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
@@ -24,10 +25,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
+import coil3.compose.asPainter
+import coil3.imageLoader
+import coil3.memory.MemoryCache
 import io.github.ih8legal.hearthsounds.cards.CardBox
 import io.github.ih8legal.hearthsounds.cards.WholeCard
-import io.github.ih8legal.hearthsounds.cards.WholeCardFetcher
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 
@@ -37,7 +39,7 @@ private const val EDGE = 0.08f
 /**
  * A whole card, as large as there is room.
  *
- * @param large if the picture should be good enough for the full screen. All the places that need it share one.
+ * @param large see [WholeCard]. The small picture from the library is shown until this one is there.
  */
 @Composable
 fun WholeCardImage(
@@ -48,25 +50,26 @@ fun WholeCardImage(
     onSize: (Size) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val request =
-        remember(card.id, index.built, large) {
-            ImageRequest
-                .Builder(context)
-                .data(WholeCard(card, index))
-                .apply { if (large) size(WholeCardFetcher.LARGE) }
-                .build()
+    val whole = WholeCard(card, index, large)
+    val small =
+        remember(whole) {
+            context.imageLoader.memoryCache
+                ?.get(MemoryCache.Key(WholeCard(card, index).key))
+                ?.image
+                ?.asPainter(context)
         }
-    var failed by remember(card.id, index.built) { mutableStateOf(false) }
+    var failed by remember(whole) { mutableStateOf(false) }
     val blank = BlankCard(MaterialTheme.colorScheme.surfaceVariant)
     Box(modifier, contentAlignment = Alignment.Center) {
         AsyncImage(
-            model = request,
+            model = whole,
             contentDescription = card.name,
             modifier = Modifier.fillMaxSize(),
-            placeholder = blank,
-            error = blank,
+            placeholder = small ?: blank,
+            error = small ?: blank,
             onSuccess = { onSize(it.painter.intrinsicSize) },
-            onError = { failed = true },
+            onError = { failed = small == null },
+            filterQuality = FilterQuality.Medium,
         )
         if (failed) {
             Text(

@@ -5,7 +5,7 @@ import io.github.ih8legal.hearthsounds.data.Names
 
 /** What is on a card, in the words of the [FrameList]. */
 class CardFace(
-    /** Which frame it has: its type, or SKIN. */
+    /** Which frame it has: its type, or [SKIN]. */
     val kind: String,
     val has: Set<String>,
     /** One class, or two from left to right. */
@@ -17,7 +17,12 @@ class CardFace(
     val runes: List<String>,
     /** What it says, by the names of the frame's texts. */
     val texts: Map<String, String>,
-)
+) {
+    companion object {
+        /** The kind of frame that heroes have who can't be played as a card. */
+        const val SKIN = "SKIN"
+    }
+}
 
 /** The set of heroes that can't be played as a card. They only have a frame around their picture. */
 private const val HERO_SKINS = "HERO_SKINS"
@@ -49,7 +54,7 @@ fun Card.face(look: CardLook): CardFace {
             }
         }
     return CardFace(
-        kind = if (set == HERO_SKINS) "SKIN" else type,
+        kind = if (set == HERO_SKINS) CardFace.SKIN else type,
         has = has,
         classes = if (several) listOf("NEUTRAL") else classes,
         rarity = rarity,

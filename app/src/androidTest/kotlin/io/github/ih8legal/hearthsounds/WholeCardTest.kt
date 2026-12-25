@@ -15,6 +15,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import coil3.ImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.ErrorResult
+import coil3.request.ImageRequest
 import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.art.LookPainter
 import io.github.ih8legal.hearthsounds.art.loadArt
@@ -23,6 +27,8 @@ import io.github.ih8legal.hearthsounds.cards.CardLook
 import io.github.ih8legal.hearthsounds.cards.CardPictures
 import io.github.ih8legal.hearthsounds.cards.FrameList
 import io.github.ih8legal.hearthsounds.cards.GoldenCardPainter
+import io.github.ih8legal.hearthsounds.cards.WholeCard
+import io.github.ih8legal.hearthsounds.cards.WholeCardFetcher
 import io.github.ih8legal.hearthsounds.cards.face
 import io.github.ih8legal.hearthsounds.cards.hasGoldenFrame
 import io.github.ih8legal.hearthsounds.data.Card
@@ -111,10 +117,12 @@ class WholeCardTest {
         Phone.save(sheet, name)
     }
 
+    private val box = CardBox.of("MINION")
+
     private fun Bitmap.at(
         x: Float,
         z: Float,
-    ): Int = getPixel(((x - CardBox.LEFT) / CardBox.WIDTH * width).toInt(), ((CardBox.TOP - z) / CardBox.HEIGHT * height).toInt())
+    ): Int = getPixel(((x - box.left) / box.width * width).toInt(), ((1 - (z - box.bottom) / box.height) * height).toInt())
 
     @Test
     fun everythingThatACardCanHave() =
@@ -124,11 +132,34 @@ class WholeCardTest {
             val drawn = NORMAL.map { async { pictures.draw(card(it), index, WIDTH) } }.awaitAll()
             Phone.report("${drawn.size} whole cards in ${(System.nanoTime() - start) / 1_000_000} ms with ${asked.size} downloads")
             sheet(drawn, "40-whole-cards-large")
+            Phone.report(NORMAL.zip(drawn).joinToString { (id, picture) -> "$id ${squares(picture)}" })
             for ((id, picture) in NORMAL zip drawn) {
                 assertEquals(id, listOf(WIDTH, Math.round(WIDTH / CardBox.RATIO)), listOf(picture.width, picture.height))
                 assertEquals("$id has something in the corner", 0, picture.getPixel(0, 0))
                 assertEquals("$id has a hole", 255, Color.alpha(picture.at(0f, 0.3f)))
             }
+        }
+
+    @Test
+    fun withoutBlizzardsServersThereIsAReadyMadePicture() =
+        runBlocking {
+            val broken = pictures { throw IOException("No connection") }
+            val loader =
+                ImageLoader
+                    .Builder(app)
+                    .components {
+                        add(OkHttpNetworkFetcherFactory())
+                        add(WholeCardFetcher.Factory { broken })
+                    }.build()
+
+            suspend fun load(id: String) = loader.execute(ImageRequest.Builder(app).data(WholeCard(card(id), index)).size(WIDTH).build())
+            val image = checkNotNull(load("EX1_562").image)
+            assertTrue("${image.width}", image.width > 100)
+            assertTrue(asked.isNotEmpty())
+            // If there is none either, it says why the card couldn't be drawn.
+            val nothing = load("HERO_01a") as? ErrorResult
+            Phone.report("Without a connection to Blizzard, a hero skin gives ${nothing?.throwable}")
+            loader.shutdown()
         }
 
     @Test
@@ -150,7 +181,7 @@ class WholeCardTest {
         val size = Size(picture.width.toFloat(), picture.height.toFloat())
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, size) { paint(painter) }
         picture.endRecording()
-        return Bitmap.createBitmap(picture)
+        return Bitmap.createBitmap(picture, picture.width, picture.height, Bitmap.Config.ARGB_8888)
     }
 
     private fun DrawScope.paint(painter: Painter) = with(painter) { draw(size) }
@@ -166,8 +197,8 @@ class WholeCardTest {
                     // The art can be seen where the opening is, and nothing can where neither of them is.
                     assertEquals(id, listOf(0, 255), listOf(frame.picture, frame.opening).map { if (Color.alpha(it.at(0f, 0.6f)) > 100) 255 else 0 })
                     assertEquals(id, listOf(0, 0), listOf(frame.picture.getPixel(0, 0), frame.opening.getPixel(0, 0)))
-                    val across = frame.art.width() * CardBox.WIDTH
-                    assertEquals("$id: the art is square", across, frame.art.height() * CardBox.HEIGHT, 0.03f)
+                    val across = frame.art.width() * box.width
+                    assertEquals("$id: the art is square", across, frame.art.height() * box.height, 0.03f)
                     assertTrue("$id: $across", across in 1.2f..1.9f)
                     val art = LookPainter(app.art.load(card(id), ArtVersion.GOLDEN, index).getOrThrow(), withBars = true)
                     art.seconds = 1.0

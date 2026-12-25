@@ -82,10 +82,11 @@ class CardPictures(
                 val kit = kit(index)
                 val face = card.face(kit.list.look(card.id))
                 val layer = kit.list.layers(face, golden = true).first { it.first == CardLayer.ART }
+                val box = CardBox.of(face.kind)
                 GoldenFrame(
                     picture = kit.draw(face, golden = true, width, art = null),
-                    opening = kit.shape(layer, width / 2),
-                    art = kit.window(layer),
+                    opening = kit.shape(layer, box, width / 2),
+                    art = kit.window(layer, box),
                 )
             }
         }
@@ -147,7 +148,8 @@ class CardPictures(
             val layers = list.layers(face, golden)
             val texts = list.frame(face.kind, golden).texts.mapNotNull { (name, room) -> face.texts[name]?.let { room to it } }
             val meshes = loadAll((layers.map { it.mesh } + texts.map { (room) -> room.mesh ?: CardLayer.SQUARE }).distinct(), ::mesh)
-            val density = width / CardBox.WIDTH * SHARPER
+            val box = CardBox.of(face.kind)
+            val density = width / box.width * SHARPER
             val written = coroutineScope { texts.map { async { it.first to write(it.second, it.first, density) } }.awaitAll() }
             while (true) {
                 val textures = loadAll(layers.flatMap { it.textures }.distinct(), ::texture)
@@ -161,7 +163,7 @@ class CardPictures(
                                 val texture = painter.texture(picture).also { pictures += it }
                                 GlLayer(meshes.getValue(room.mesh ?: CardLayer.SQUARE), 0, room.place(), Brush.TEXT, texture)
                             }
-                        painter.paint(painted + writing, width)
+                        painter.paint(painted + writing, box, width)
                     } finally {
                         pictures.forEach(painter::delete)
                     }
@@ -205,14 +207,18 @@ class CardPictures(
         /** What can be seen of the art. */
         suspend fun shape(
             layer: CardLayer,
+            box: CardBox,
             width: Int,
         ): Bitmap {
-            val mesh = mesh(layer.mesh)
-            return withContext(thread) { checkNotNull(painter.paint(listOf(GlLayer(mesh, layer.piece, layer.at, Brush.SHAPE)), width)) }
+            val shape = GlLayer(mesh(layer.mesh), layer.piece, layer.at, Brush.SHAPE)
+            return withContext(thread) { checkNotNull(painter.paint(listOf(shape), box, width)) }
         }
 
         /** Where the corners of the art would be. It lies flat and isn't turned, so the outermost points are enough. */
-        suspend fun window(layer: CardLayer): RectF {
+        suspend fun window(
+            layer: CardLayer,
+            box: CardBox,
+        ): RectF {
             val mesh = list.mesh(layer.mesh)
             val points = ByteBuffer.wrap(piece(mesh.pointsPiece)).order(ByteOrder.LITTLE_ENDIAN)
             val corners = ByteBuffer.wrap(piece(mesh.cornersPiece)).order(ByteOrder.LITTLE_ENDIAN)
@@ -247,10 +253,10 @@ class CardPictures(
             val (left, right) = ends(0, 1)
             val (bottom, top) = ends(2, 3)
             return RectF(
-                (left - CardBox.LEFT) / CardBox.WIDTH,
-                (CardBox.TOP - top) / CardBox.HEIGHT,
-                (right - CardBox.LEFT) / CardBox.WIDTH,
-                (CardBox.TOP - bottom) / CardBox.HEIGHT,
+                (left - box.left) / box.width,
+                1 - (top - box.bottom) / box.height,
+                (right - box.left) / box.width,
+                1 - (bottom - box.bottom) / box.height,
             )
         }
     }

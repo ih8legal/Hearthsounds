@@ -16,13 +16,18 @@ import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import kotlinx.coroutines.CancellationException
 
-/** Asks Coil for the picture of a whole card. */
+/**
+ * Asks Coil for the picture of a whole card.
+ *
+ * @param large if it should be good enough for the full screen. All the places that need such a one share it.
+ */
 class WholeCard(
     val card: Card,
     val index: CardIndex,
+    val large: Boolean = false,
 ) {
     /** Another picture has another key. */
-    val key: String get() = "card ${card.id} ${index.built}"
+    val key: String get() = "card ${card.id} ${index.built}${if (large) " large" else ""}"
 
     override fun equals(other: Any?): Boolean = other is WholeCard && other.key == key
 
@@ -45,7 +50,7 @@ class WholeCardFetcher(
 ) : Fetcher {
     override suspend fun fetch(): FetchResult =
         try {
-            val width = options.size.width.pxOrElse { LARGE }.coerceIn(SMALLEST, LARGE)
+            val width = if (data.large) LARGE else options.size.width.pxOrElse { LARGE }.coerceIn(SMALLEST, LARGE)
             val picture = pictures.draw(data.card, data.index, width)
             // It counts as made smaller, so that Coil asks again when it's needed larger.
             ImageFetchResult(picture.asImage(), isSampled = true, DataSource.DISK)
