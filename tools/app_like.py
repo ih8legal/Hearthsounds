@@ -23,7 +23,7 @@ void main() {
   else if (paint == 2) { vec4 s = texture(second, b); o = vec4(t.rgb * color.rgb * mix(vec3(1.0), s.rgb * color2.rgb * 2.0, s.a * color2.a), 1.0); }
   else if (paint == 3) o = vec4(t.rgb * (two && x >= 0.0 ? color2.rgb : color.rgb), 1.0);
   else if (paint == 4) o = vec4(t.rgb + t.a * 0.8 * color.rgb, 1.0);
-  else if (paint == 5) o = vec4(mix(t.rgb, vec3(1.0), color.rgb), 1.0);
+  else if (paint == 5) o = vec4(mix(vec3(1.0), min(t.rgb + color.rgb, 1.0), t.a), 1.0);
   else if (paint == 6) o = vec4(mix(vec3(1.0), t.rgb * color.rgb, t.a), 1.0);
   else o = t * color;
 }

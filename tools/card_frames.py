@@ -32,12 +32,15 @@ A text has:
 - at: like a part's. The text is in the middle of its place.
 - width, height: how much room it has.
 - size, smallest: how high its letters are, and how small they may become so that it fits.
+- fills: its letters are as large as they can be in this room, but not larger than "size".
 - lines: the distance between lines, compared with the usual one.
 - font, color
 - outline: [its width compared with the size, its color].
 - wraps: whether it can have more than one line.
 - cut: [width, height, at the top] of the two corners it stays out of, as shares of its room.
 - mesh: the text is painted on this mesh instead of a flat place, because its line is bent. "at" is the mesh's then.
+
+Some of a text's numbers differ by language. These are for English.
 """
 
 import math
@@ -78,8 +81,8 @@ TEXTS = {
 # - two: the second texture darkens or lightens the first.
 # - tint: the texture times the color of the card's class.
 # - gem: the texture, and some light in this color where the texture's alpha says so.
-# - shadow: darkens what is behind it. The color is how much light it leaves at least.
-# - stain: darkens what is behind it, where the texture's alpha says so.
+# - shadow: darkens what is behind it where the texture's alpha says so, down to the texture plus the color.
+# - stain: the same, but down to the texture times the color.
 # - clear: the texture with holes.
 PAINTS = {
     "Custom/Card/UnlitTexture": "plain",
@@ -108,6 +111,7 @@ OWN_TEXTURES = [
 # A letter's size in the game is the product of two numbers, of which TextMesh takes a tenth and the game's own text
 # script another hundredth.
 LETTER = 0.1 * 0.01
+ENGLISH = 0  # the game's number for this language, as it is spoken in the US
 SMALLER = 0.95  # what the game multiplies the size by until a text fits
 NOWHERE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
 
@@ -200,7 +204,7 @@ def frame(tree, materials, classes, marks):
     for node, at, only, drawn in things:
         for field, name in TEXTS.items():
             if is_the(field, node):
-                texts[name] = _text(name, next(f for n, f in node["scripts"] if n == "UberText"), at, places)
+                texts[name] = _text(next(f for n, f in node["scripts"] if n == "UberText"), at, places)
         if not node["mesh"] or not drawn:
             continue
         for piece, key in enumerate(node["materials"]):
@@ -251,10 +255,10 @@ def texture_of(material, slot="_MainTex"):
     return [found[0], *rounded((*found[1], *found[2]))] if found else None
 
 
-def _text(name, fields, at, places):
+def _text(fields, at, places):
     size = fields["m_FontSize"] * fields["m_CharacterSize"] * LETTER
     text = {
-        "at": rounded(at),
+        "at": at,
         "width": fields["m_Width"],
         "height": fields["m_Height"],
         "size": size,
@@ -264,22 +268,27 @@ def _text(name, fields, at, places):
     }
     if fields["m_ResizeToFit"]:
         text["smallest"] = size * fields["m_MinFontSize"] / fields["m_FontSize"]
+    if fields["m_ResizeToFitAndGrow"]:
+        text["fills"] = True
     if fields["m_RenderToTexture"]:
         text["size"] *= SMALLER  # They always come out one step smaller. That's from Blizzard's own pictures of cards.
         mesh, place = places.get(fields["m_RenderOnObject"]["m_PathID"], (None, None))
         if mesh:
-            text |= {"mesh": mesh, "at": rounded(place)}
+            text |= {"mesh": mesh, "at": place}
     if fields["m_WordWrap"]:
         text["wraps"] = True
     if fields["m_Outline"]:
         text["outline"] = [fields["m_OutlineSize"] / fields["m_FontSize"], _color(fields["m_OutlineColor"])]
     if fields["m_Underwear"]:
         text["cut"] = [fields["m_UnderwearWidth"], fields["m_UnderwearHeight"], bool(fields["m_UnderwearFlip"])]
-    if name == "kinds":
-        # The game fits two lines into this place in a way of its own. These are from Blizzard's own pictures too.
-        text |= {"size": size * 0.92, "lines": 0.75}
-        text["at"][11] = rounded([at[11] - 0.01])[0]
-        text.pop("smallest", None)
+    for own in fields["m_LocalizedSettings"]["m_LocaleAdjustments"]:
+        if own["m_Locale"] == ENGLISH:
+            text["width"] = (own["m_Width"] or text["width"]) * own["m_ResizeToFitWidthModifier"]
+            text["height"] = own["m_Height"] or text["height"]
+            text["size"] *= own["m_FontSizeModifier"]
+            text["lines"] *= own["m_LineSpaceModifier"]
+            x, y, z = own["m_PositionOffset"].values()
+            text["at"] = times(text["at"], [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z])
 
     def short(value):
         if isinstance(value, list):

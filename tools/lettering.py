@@ -35,19 +35,26 @@ def parse(t):
 def layout(T, face, lines, fixed):
     """(the size of a letter, lines of words)"""
     space = face.advance(" "); wide = lambda w: sum(face.width(t) for t, _, _ in w); cut = T.get("cut"); em = T["size"]; low = T.get("smallest")
+    if T.get("fills"):
+        widest = max(sum(map(wide, l)) + space * (len(l) - 1) for l in lines if l); return min(em, T["height"] / (((len(lines) - 1) * T["lines"] + 1) * face.high), T["width"] / widest), lines
+    def wrap(w, h, top):
+        out = []
+        for l in lines:
+            now, x, first = [], 0, True
+            for word in l:
+                room = w * (1 - cut[0]) if cut and (not out if cut[2] and top else not cut[2] and (len(out) + 1) * face.high > h * (1 - cut[1])) else w - (0 if first else space); y = wide(word)
+                if now and x + space + y > room: out.append(now); now, x, first = [], 0, False
+                x += (space if now else 0) + y; now.append(word)
+            out.append(now)
+        return out
     while True:
         w, h = T["width"] / em, T["height"] / em; out = []; fits = True
         if fixed or not T.get("wraps"):
             out = lines
-            if low: fits = max(sum(map(wide, l)) + space * (len(l) - 1) for l in lines if l) <= w
+            if low: fits = 0.992 * max(sum(map(wide, l)) + space * (len(l) - 1) for l in lines if l) <= w
         else:
-            for l in lines:
-                now, x, first = [], 0, True
-                for word in l:
-                    room = w * (0.8 if cut and not cut[2] and (len(out) + 1) * face.high > h * (1 - cut[1]) else 1) - (0 if first else space); y = wide(word)
-                    if now and x + space + y > room: out.append(now); now, x, first = [], 0, False
-                    x += (space if now else 0) + y; now.append(word)
-                out.append(now)
+            out = wrap(w, h, False)
+            if cut and cut[2] and ((len(out) - 1) * T["lines"] + 1) * face.high > h * (1 - cut[1]): out = wrap(w, h, True)
         if low and T.get("wraps"): fits = fits and ((len(out) - 1) * T["lines"] + 1) * face.high <= h * ROOM
         if not low or fits or em < low * 0.5: return em, out
         em *= STEP
