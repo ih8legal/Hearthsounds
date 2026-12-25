@@ -32,7 +32,19 @@ def main():
             print("MODEL", card, f["m_Name"], n, "points stride", stride, "vertexcount", va["VertexCount"], "frames", va["RecordedFrameCount"], "tex", W, H, img.shape, "aabb", {k: list(x.values()) for k, x in m["m_LocalAABB"].items()})
             print("UV2", uv2[:12].tolist(), uv2.min(0), uv2.max(0), "unique", len(np.unique(uv2.round(6), axis=0))); print("POS", pos[:12].tolist())
             print("UV", uv.min(0), uv.max(0))
-            for r in (0, 1, 2, 3): print("PIXELS", r, img[r * va["VertexCount"]: r * va["VertexCount"] + 10].tolist())
-            used = np.nonzero(img.any(1))[0]; print("USED", used.min(), used.max(), "of", W * H, "per frame", (used.max() + 1) / va["VertexCount"] / va["RecordedFrameCount"]); print("ALPHA", np.unique(img[:, 3])[:20], "MEAN", img[: va["VertexCount"]].mean(0), img[va["VertexCount"]: 2 * va["VertexCount"]].mean(0))
-            np.savez_compressed(f"/tmp/cache/vat-{card}.npz", pos=pos, uv=uv, uv2=uv2, img=img)
+            N, F = va["VertexCount"], va["RecordedFrameCount"]; td = img.reshape(H, W, 4)[::-1]; rows = -(-N * F // W); print("ROWS", rows, "total", 2 * rows + 1)
+            for r in (0, 1, 2, rows, rows + 1, rows + 2, 2 * rows, 2 * rows + 1): print("ROW", r, td[r, :14].tolist(), "nonzero", int(td[r].any(1).sum()))
+            idx = np.round(uv2[:, 0] * N - 0.5).astype(int); best = []
+            for flip in (False, True):
+                T2 = td[:, ::-1] if flip else td
+                for first in (0, 1):
+                    A, B = (T2[first + k * rows: first + (k + 1) * rows].reshape(-1, 4)[: N * F].astype(float) for k in (0, 1))
+                    for order, hi, lo in (("hl", A, B), ("lh", B, A)):
+                        val = (hi * 256 + lo)[:, :3].reshape(F, N, 3)
+                        for f in list(range(0, F, max(F // 8, 1))):
+                            q = val[f][idx]; res = 0; fit = []
+                            for ax in range(3):
+                                M = np.c_[q[:, ax], np.ones(n)]; sol, *_ = np.linalg.lstsq(M, pos[:, ax], rcond=None); res += np.abs(M @ sol - pos[:, ax]).mean(); fit.append(sol)
+                            best.append((res, flip, first, order, f, [x.tolist() for x in fit]))
+            best.sort(key=lambda b: b[0]); print("BEST", best[:4])
 main()
