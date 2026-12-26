@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -139,39 +140,46 @@ fun FlyingCard(
         Modifier
             .fillMaxSize()
             // The second of two quick taps isn't meant for the page that is there by then.
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
-            // Whoever listens to the screen only finds the card on its page.
-            .clearAndSetSemantics { testTag = "flying card" },
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
         contentAlignment = AbsoluteAlignment.TopLeft,
     ) {
-        val place = Modifier.absoluteOffset { to.topLeft.round() }.size(with(density) { to.size.toDpSize() })
-        Image(
-            shadow,
-            contentDescription = null,
-            place.graphicsLayer {
-                fly(LIGHT)
-                val now = Flight.at(seconds)
-                // The more a card is tilted, the less light it stops.
-                scaleX *= cos(now.roll * PI.toFloat() / 180)
-                scaleY *= cos(now.pitch * PI.toFloat() / 180)
-                alpha = (now.height / 6).coerceAtMost(0.4f)
-            },
-            contentScale = ContentScale.FillBounds,
-        )
-        WholeCardImage(
-            arrival.card,
-            index,
-            place.graphicsLayer {
-                fly(Offset.Zero)
-                val now = Flight.at(seconds)
-                scaleX *= EYE / (EYE - now.height)
-                scaleY = scaleX
-                rotationX = -now.pitch
-                rotationY = now.roll
-                cameraDistance = EYE * unit / 72 // Android counts it in 72 pixels.
-            },
-            large = true,
-        )
+        Box(
+            Modifier
+                .absoluteOffset { to.topLeft.round() }
+                // The card is higher than the screen when the phone lies on its side.
+                .wrapContentSize(AbsoluteAlignment.TopLeft, unbounded = true)
+                .size(with(density) { to.size.toDpSize() })
+                // Whoever listens to the screen only finds the card on its page.
+                .clearAndSetSemantics { testTag = "flying card" },
+        ) {
+            Image(
+                shadow,
+                contentDescription = null,
+                Modifier.fillMaxSize().graphicsLayer {
+                    fly(LIGHT)
+                    val now = Flight.at(seconds)
+                    // The more a card is tilted, the less light it stops.
+                    scaleX *= cos(now.roll * PI.toFloat() / 180)
+                    scaleY *= cos(now.pitch * PI.toFloat() / 180)
+                    alpha = (now.height / 6).coerceAtMost(0.4f)
+                },
+                contentScale = ContentScale.FillBounds,
+            )
+            WholeCardImage(
+                arrival.card,
+                index,
+                Modifier.fillMaxSize().graphicsLayer {
+                    fly(Offset.Zero)
+                    val now = Flight.at(seconds)
+                    scaleX *= EYE / (EYE - now.height)
+                    scaleY = scaleX
+                    rotationX = -now.pitch
+                    rotationY = now.roll
+                    cameraDistance = EYE * unit / 72 // Android counts it in 72 pixels.
+                },
+                large = true,
+            )
+        }
     }
 }
 
