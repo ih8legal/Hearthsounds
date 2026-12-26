@@ -9,8 +9,8 @@ the ones that show. The app does them in this order:
 - effect: another texture that is painted over the main one, and pushes it too. See below.
 - fade: [height, share]. The texture has two pictures of this height, one above the other. The share is of the upper
   one.
-- with: a second texture that is added to the main one ("adds"), or that it is multiplied with, or that moves its place
-  about like push does ("by": [right, up]).
+- with: a second texture whose colors are added to the main one ("adds"), or that it is multiplied with, or that moves
+  its place about like push does ("by": [right, up]).
 - ramp: three colors one after the other, for dark, for the place "at", and for light. The main texture's red says
   which.
 - color: what all of that is multiplied with.
@@ -32,6 +32,7 @@ the ones that show. The app does them in this order:
 - darkens: how much it darkens what is behind it: from white for no alpha to the color for all of it.
 - bright: that hides as much of what is behind it as its brightest color says, whatever the texture's alpha is.
 - shades: that is painted on something see-through, so the alpha has to say how much darker it gets.
+- shines: the same for light that hides as much of what is behind it as it shines.
 - even: how much can be seen through it is only up to the color's alpha, and the same everywhere. The main texture's
   alpha has another purpose then, such as where the effect shows.
 - solid: nothing can be seen through it, whatever the alpha says.

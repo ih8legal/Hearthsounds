@@ -73,7 +73,7 @@ ONLY_TRAILS = 5  # Unity's number for particles that aren't painted themselves
 AROUND = [0, 0, 0], [1, 1, 1]  # of particles
 LOCAL_SCALE = 1
 # Unity's numbers for ways of blending: how much of the new color, and how much of the one that is there.
-ZERO, ONE, OLD_COLOR, NEW_COLOR, ONE_MINUS_ALPHA = 0, 1, 2, 3, 10
+ZERO, ONE, OLD_COLOR, NEW_COLOR, ONE_MINUS_NEW_COLOR, ONE_MINUS_ALPHA = 0, 1, 2, 3, 6, 10
 DARKENING = [[OLD_COLOR, ZERO], [ZERO, NEW_COLOR], [OLD_COLOR, NEW_COLOR]]
 
 
@@ -351,6 +351,8 @@ def on_board(made):
     source, target = made["blend"][:2]
     if [source, target] in DARKENING:
         made["paint"]["shades"] = True
+    if target == ONE_MINUS_NEW_COLOR:
+        made["paint"]["shines"] = True
     made["blend"] = [source, target, *([ZERO, ONE] if target == ONE else [ONE, ONE_MINUS_ALPHA])]
 
 

@@ -61,6 +61,8 @@ class Shower:
                     piece, start, size = m["corners"]; total = max(a + c for a, c in m["pieces"]); self.points[n] = got, np.frombuffer(self.piece(piece), "<u4" if size == 4 else "<u2", total, start).astype("u4"), m["pieces"]
             got, idx, _ = self.points[n]
             if "holders" in got and "weights" not in got: got["weights"] = np.ones((len(got["at"]), 1), "f4")
+            for f, usual in (("tint", (1, 1, 1, 1)), ("normal", (0, 1, 0))):
+                if f not in got: got[f] = np.tile(np.array(usual, 'f4'), (len(got['at']), 1))
             bufs = [(self.gl.buffer(np.ascontiguousarray(got[f]).tobytes()), f"{got[f].shape[1]}f", f) for f in got if f in prog]
             self.vaos[key] = self.gl.vertex_array(prog, bufs, self.gl.buffer(idx.tobytes())); self.has[key] = set(got)
         return self.vaos[key], self.points[n][2]
