@@ -75,6 +75,24 @@ class Casts(unittest.TestCase):
         )
         self.assertEqual(found, [["hum", 0, 1], ["bang", s.AIMS, 1]])
 
+    def test_the_effect_at_the_caster_is_over_when_the_missile_leaves(self):
+        hum = "AudioPlaythroughAction", {"m_GameObject": 5}
+        ends = "AudioVolumeFadeAction", {"m_GameObject": 5, "m_TargetVolume": 0, "m_FadeTime": 0.4}
+        hands = machine(
+            Birth=([STATE, hum, waits(1)], {"FINISHED": "Idle"}),
+            Idle=([STATE], {}),
+            Action=([STATE, plays("whoosh")], {}),
+            Death=([STATE, ends], {}),
+        )
+        ball = machine(Birth=([STATE, waits(0.5)], {"FINISHED": "Action"}), Action=([STATE], {}))
+        sounds = {5: {"clips": ["song"], "loud": 1, "volume": 1}}
+        spell = effect(start=("hands", {}), missile=("ball", {}))
+        for length, over in ((5, [1.9]), (1.5, [])):
+            heard = self.heard(
+                spell, {"song": length}, hands=effect(machine=hands, sounds=sounds), ball=effect(machine=ball)
+            )
+            self.assertEqual(heard, [["song", 0, 1, *over], ["whoosh", 1, 1]])
+
     def test_a_machine_takes_the_first_way_that_is_there(self):
         own = machine(
             Action=(

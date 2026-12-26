@@ -119,6 +119,8 @@ class GameSoundsTest {
             val index = index()
             val cast = checkNotNull(index.cards.first { it.id == "CS2_029" }.entrance)
             assertEquals(1.4f, checkNotNull(cast.starts["Shared_Fire_Impact"]).seconds)
+            // The fire in the hands would burn for longer than the fireball flies.
+            assertTrue(checkNotNull(checkNotNull(cast.starts["Shared_Fire_Precast_1"]).lasts) < 3)
             val (whole, bang) = store().let { store -> listOf(cast, sound("Shared_Fire_Impact")).map { store.load(it, index).getOrThrow() } }
             assertEquals(1_400f + bang.durationMs, whole.durationMs.toFloat(), 60f)
         }

@@ -123,14 +123,19 @@ class CardSounds(unittest.TestCase):
         clip = {sound[0]: number for number, sound in found["sounds"].items()}
         del found["sounds"][clip["Lost"]][1:]
         found["casts"] = {
-            "A": [[clip["whoosh"], 0, 1], [clip["Lost"], 0.5, 1], [clip["bang"], 1.4, 0.7], [clip["A_Effect"], 2, 1]]
+            "A": [
+                [clip["whoosh"], 0, 1],
+                [clip["Lost"], 0.5, 1],
+                [clip["bang"], 1.4, 0.7],
+                [clip["A_Effect"], 2, 1, 0.5],
+            ]
         }
         card = {"id": "A", "name": "A", "type": "SPELL"}
         sounds = b.Sounds(found, [card])
         rows = sounds.of(card)
         self.assertEqual([label for _, label, _ in rows], ["Cast", "Music"])
         self.assertEqual(rows[0][2], ["Horns", "whoosh", "bang", "A_Effect"])
-        self.assertEqual(sounds.starts(card, rows), {"bang": [1.4, 0.7], "A_Effect": [2, 1]})
+        self.assertEqual(sounds.starts(card, rows), {"bang": [1.4, 0.7], "A_Effect": [2, 1, 0.5]})
 
     def test_what_belongs_to_the_same_moment_plays_together(self):
         found = game({"A": [one("attack", "VO_Attack"), one("attack", "1H_Staff_Underlay_Attack")]})
