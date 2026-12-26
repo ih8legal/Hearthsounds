@@ -29,10 +29,14 @@ import org.junit.runner.Description
  * Opens the app the way a new person sees it, with the real card list and real downloads.
  *
  * @param details what was chosen when the app first opened, or null if that is still to come
+ * @param slams if cards slam down on their pages. That takes a while, because Compose's tests wait for the last of the dust.
+ * @param entrances if cards can be heard when they open. The screen also keeps changing while something plays.
  */
 @OptIn(ExperimentalTestApi::class)
 abstract class ScreenTest(
     details: Boolean?,
+    slams: Boolean = false,
+    entrances: Boolean = false,
 ) {
     init {
         // Before the app opens.
@@ -43,6 +47,8 @@ abstract class ScreenTest(
             .edit(commit = true) {
                 clear()
                 if (details != null) putBoolean("details", details)
+                putBoolean("slams", slams)
+                putBoolean("entrances", entrances)
             }
     }
 
@@ -88,9 +94,12 @@ abstract class ScreenTest(
         Phone.screenshot(name)
     }
 
-    /** Scrolls the list that is on top. The library's pages and the list below an open sheet can scroll as well. */
+    /** The list that is on top. The one below an open sheet can scroll as well, and so can pages, but not up and down. */
+    protected fun list(): SemanticsNodeInteraction =
+        compose.onAllNodes(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onLast()
+
     protected fun scrollTo(text: String) {
-        compose.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(text, substring = true))
+        list().performScrollToNode(hasText(text, substring = true))
     }
 
     protected val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
@@ -103,21 +112,27 @@ abstract class ScreenTest(
     /** The pages next to this one are made ahead of time, so what is on them can be found before it has a place. */
     protected val isOnScreen = SemanticsMatcher("is on the screen") { it.layoutInfo.isPlaced && !it.boundsInRoot.isEmpty }
 
-    protected fun chooseAllCards() {
+    protected fun chooseSet(name: String) {
         button("change set").performClick()
-        text("All cards").performClick()
+        text("Choose a set")
+        scrollTo(name)
+        text(name).performClick()
         // The pages change a moment later, together with the name at the top.
-        button("All cards, change set")
+        button("$name, change set")
         compose.waitForIdle()
     }
 
-    protected fun openCard(name: String) {
-        chooseAllCards()
+    protected fun findCard(name: String): SemanticsNodeInteraction {
+        button("All cards, change set")
         compose.onNode(hasSetTextAction()).performTextReplacement(name)
         // Whole cards have their name in the picture.
         val card = (hasText(name) or hasContentDescription(name)) and !hasSetTextAction()
         compose.waitUntilAtLeastOneExists(card, WAIT_MS)
-        compose.onAllNodes(card).onFirst().performClick()
+        return compose.onAllNodes(card).onFirst()
+    }
+
+    protected fun openCard(name: String) {
+        findCard(name).performClick()
         button("Back")
     }
 

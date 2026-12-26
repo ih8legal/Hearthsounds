@@ -1,3 +1,5 @@
+import contextlib
+import io
 import struct
 import unittest
 
@@ -7,6 +9,7 @@ import sound_places as s
 from game_parts import Listing, Parts
 from test_game_art import StoredFile
 from test_sound_places import bundle, container
+from unity_file import UnityFile
 
 NONE = {"m_FileID": 0, "m_PathID": 0}
 
@@ -17,6 +20,8 @@ def link(place, file=0):
 
 class Things:
     """Stands in for UnityFile. `things` is {place: (kind, fields)}."""
+
+    _components, parts, children = UnityFile._components, UnityFile.parts, UnityFile.children
 
     def __init__(self, things, outside=(), raw=(), inside=()):
         self.things, self.outside, self._raw, self.inside = things, list(outside), dict(raw), dict(inside)
@@ -144,6 +149,44 @@ def thing(name, *components, active=1):
         "m_IsActive": active,
         "m_Component": [{"component": link(c)} for c in components],
     }
+
+
+class Landings(unittest.TestCase):
+    def setUp(self):
+        def material(texture):
+            slots = {"_SecondTex": link(99, 1), "_MainTex": link(texture, 1)}
+            return "Material", {"m_SavedProperties": {"m_TexEnvs": [(n, {"m_Texture": t}) for n, t in slots.items()]}}
+
+        def drawn(kind, material, on):
+            return kind, {"m_Enabled": on, "m_Materials": [link(material), NONE]}
+
+        things = {1: thing("landing", 2), 2: placed(1, 5, 8, 11)}
+        things |= {4: thing("motes", 5, 6), 5: placed(4), 6: drawn("ParticleSystemRenderer", 20, 0), 20: material(40)}
+        things |= {7: thing("dust", 8, 9), 8: placed(7), 9: drawn("ParticleSystemRenderer", 21, 1), 21: material(41)}
+        things |= {10: thing("RingCracks", 11, 12), 11: placed(10), 12: drawn("MeshRenderer", 22, 0), 22: material(42)}
+        board = {1: thing("STW", 2), 2: placed(1, 5, 8), 4: thing("Frame", 5, 6), 5: placed(4)}
+        board |= {6: drawn("MeshRenderer", 20, 1), 7: thing("PlaySurface1", 8, 9), 8: placed(7)}
+        board |= {9: drawn("MeshRenderer", 21, 1), 20: material(50), 21: material(51)}
+        files = {"landing": Things(things, ["textures"]), "board": Things(board, ["textures"], inside={"a" * 32: 1})}
+        self.parts, self.landing = some_parts(files, inner={"textures": "textures"}), things
+        self.parts.where = {"a" * 32: "board"}
+        self.parts._reader = type("Reader", (), {"names": files})
+
+    def test_the_dust_is_what_the_first_particles_that_show_are_made_of(self):
+        self.assertEqual(g.dust_of(self.parts, ("landing", 1)), ("textures", 41))
+        self.landing[9][1]["m_Enabled"] = 0
+        with self.assertRaises(ValueError):
+            g.dust_of(self.parts, ("landing", 1))
+
+    def test_the_cracks_dont_show_at_first(self):
+        self.assertEqual(g.cracks_of(self.parts, ("landing", 1)), ("textures", 42))
+
+    def test_a_set_without_a_board_that_can_be_found_gets_none(self):
+        rows = [{"m_prefab": "STW.prefab:" + "a" * 32}, {"m_prefab": "ICC.prefab:" + "b" * 32}, {"m_prefab": None}]
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            boards = g.boards_of(self.parts, rows, {"ICECROWN": "ICC", "LEGACY": "STW", "TITANS": "TTN"})
+        self.assertEqual(boards, {"": ("textures", 51), "LEGACY": ("textures", 51)})
+        self.assertEqual(said.getvalue().split("\n")[:2], ["The game has no board ICC", "The game has no board TTN"])
 
 
 class Trees(unittest.TestCase):

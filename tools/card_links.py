@@ -13,7 +13,8 @@ The result for each card is a list of [moment, lines], one for each sound prefab
 same moment plays together, and of a prefab's lines the game uses only one.
 
 - moment: play, attack, death or music, or one of these with a number: trigger, announcer, and emote,
-  where it is the game's own number for what a hero says
+  where it is the game's own number for what a hero says. Music that isn't for when the card is played has
+  its moment too, such as "music trigger 1".
 - lines: [clips] or [clips, condition]. The one without a condition is used if no condition is met.
 - clips: the numbers of audio clips. If there are more than one, the game picks one at random.
 - condition: [side, kind, value]. It asks for a certain card, character (number), class (number) or tag
@@ -25,7 +26,8 @@ import collections
 import re
 
 NUMBER = re.compile(r":([0-9a-f]{32})$")
-COLLECTIBLE, CHARACTER = 321, 2839
+COLLECTIBLE, CHARACTER, TYPE = 321, 2839, 202
+SPELL = 5
 RUNES = {2196: "Blood", 2197: "Frost", 2198: "Unholy"}
 SIDES = {1: "same", 2: "other", 3: "same", 4: "other"}
 
@@ -60,12 +62,12 @@ def read_manifest(file):
     )
 
 
-Tables = collections.namedtuple("Tables", "collectible heroes characters names runes")
+Tables = collections.namedtuple("Tables", "collectible heroes characters names runes spells")
 
 
 def read_tables(file):
-    """Which cards are collectible, {hero: number of its character}, the names of characters and cards, and
-    {card: {rune: how many of it the card needs}}."""
+    """Which cards are collectible, {hero: number of its character}, the names of characters and cards,
+    {card: {rune: how many of it the card needs}}, and which cards are spells."""
     tables = {}
     for tree in file.scripts({"CARD", "CARD_TAG", "CHARACTER"}):
         tables[tree["m_Name"]] = next(rows for rows in tree.values() if isinstance(rows, list))
@@ -81,6 +83,7 @@ def read_tables(file):
         {str(who["m_characterTagId"]): who["m_name"].strip() for who in tables["CHARACTER"]},
         {card["m_noteMiniGuid"]: card["m_name"]["m_locValues"][0].strip() for card in tables["CARD"]},
         dict(runes),
+        {ids[t["m_cardId"]] for t in tags if t["m_tagId"] == TYPE and t["m_tagValue"] == SPELL},
     )
 
 
@@ -150,6 +153,12 @@ def read_definition(file, card):
     return [(moment, sound) for moment, sound in out if sound]
 
 
+def read_effect(file, card):
+    """The number of the effect that a card's definition names for when it is played, or None."""
+    scripts = [tree for tree in file.parts(card) if "m_PlayEffectDef" in tree]
+    return number(scripts[0]["m_PlayEffectDef"].get("m_SpellPath")) if scripts else None
+
+
 def read_sound(file, prefab):
     """(is it music, lines) from a sound prefab."""
     parts = file.parts(prefab)
@@ -159,6 +168,20 @@ def read_sound(file, prefab):
         return music, [line for tree in scripts for line in _lines(file, tree, {})]
     # The announcer's lines and a few effects have no script that says what to play.
     return music, [[clips] for clips in _clips_below(file, prefab)]
+
+
+def read_starts(file, prefab):
+    """{clip: [seconds, volume]} for what a sound prefab usually plays, if it waits first or is turned down."""
+    out = {}
+    for tree in file.parts(prefab):
+        data = tree.get("m_CardSoundData") or {}
+        source = data.get("m_AudioSource") or {}
+        if source.get("m_PathID") and not source["m_FileID"]:
+            start = [round(data.get("m_DelaySec", 0), 3), round(file.tree(source["m_PathID"])["m_Volume"], 3)]
+            if start != [0, 1]:
+                clips = _clips(file.parts(file.owner(source["m_PathID"])))
+                out |= {clip: start for choices in clips for clip in choices}
+    return out
 
 
 def _lines(file, node, around):

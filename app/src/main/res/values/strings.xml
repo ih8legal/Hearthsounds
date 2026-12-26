@@ -30,6 +30,12 @@
     <string name="has_armor">%1$d armor</string>
 
     <string name="what_to_show">What do you want to see?</string>
+    <string name="opening_a_card">When a card opens</string>
+    <string name="only_whole_cards">Only whole cards do this, so it needs \"All the details\".</string>
+    <string name="slam_cards">Slam it down on its page</string>
+    <string name="slam_cards_help">Minions and locations do this, like in the game. Other cards just go there.</string>
+    <string name="play_entrance">Play its entrance</string>
+    <string name="play_entrance_help">Its music and voice, or how a spell sounds when it is cast. If it slams, with a thud.</string>
     <string name="art_only">Art only</string>
     <string name="art_only_help">The card\'s picture and sounds, with a few facts.</string>
     <string name="all_details">All the details</string>
@@ -38,10 +44,6 @@
     <string name="change_later">You can change this later in the settings.</string>
 
     <string name="all_classes">All</string>
-    <plurals name="cards">
-        <item quantity="one">%1$,d card</item>
-        <item quantity="other">%1$,d cards</item>
-    </plurals>
 
     <string name="sort">Sort</string>
     <string name="sort_by">Sort by</string>
@@ -83,6 +85,7 @@
     <string name="whole_card">Card</string>
     <string name="golden_card">Golden card</string>
     <string name="diamond_card">Diamond card</string>
+    <string name="hero">Hero</string>
     <string name="art">Art</string>
     <string name="golden_art">Golden art</string>
     <string name="signature_art">Signature art</string>
@@ -113,10 +116,10 @@
     <string name="share_failed">That didn\'t work. Check your connection and try again.</string>
     <string name="saved_to_phone">Saved in Music/%1$s</string>
 
-    <string name="notice">Unofficial fan app, not affiliated with or endorsed by Blizzard Entertainment®. Hearthstone® and its card art and sounds belong to Blizzard Entertainment, Inc.</string>
+    <string name="notice">Unofficial fan app, not affiliated with or endorsed by Blizzard Entertainment®. Hearthstone® and its card art and sounds belong to Blizzard Entertainment, Inc. We host none of them. They load from Blizzard\'s and HearthstoneJSON\'s servers.</string>
     <string name="about_unofficial">A free, unofficial fan app. It isn\'t affiliated with, sponsored by or endorsed by Blizzard Entertainment®.</string>
     <string name="about_content">All card art, sounds, names and texts from Hearthstone® are © Blizzard Entertainment, Inc.</string>
     <string name="about_trademarks">Hearthstone and Blizzard Entertainment are trademarks or registered trademarks of Blizzard Entertainment, Inc. in the U.S. and/or other countries.</string>
-    <string name="about_sources">Card details and normal art come from HearthstoneJSON. Sounds, golden and signature art, the frames around the cards and the figures on diamond cards come from the game\'s own files on Blizzard\'s server.</string>
+    <string name="about_sources">We host none of the art or sounds. They load when you look at a card: normal art from HearthstoneJSON, and the sounds, golden and signature art, the frames around the cards and the figures on diamond cards from the game\'s own files on Blizzard\'s server. The list of cards with their texts comes from HearthstoneJSON and those files too, and is part of the app.</string>
     <string name="about_version">Version %1$s, cards from %2$s</string>
 </resources>

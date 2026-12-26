@@ -71,11 +71,16 @@ class Parts:
             return None
         if not file:
             return name, place
-        inner = self.file(name).outside[file - 1].lower()
+        other = self.beside(name, self.file(name).outside[file - 1])
+        return (other, place) if other else None
+
+    def beside(self, name, inner):
+        """The name of the file with this inner name, which a file refers to, or None."""
+        inner = inner.lower()
         if inner not in self._inner:
             needs = self._needs.get(name, [])
             self._open([self._names[n] if isinstance(n, int) else n for n in needs])
-        return (self._inner[inner], place) if inner in self._inner else None
+        return self._inner.get(inner)
 
     def tree(self, thing):
         name, place = thing

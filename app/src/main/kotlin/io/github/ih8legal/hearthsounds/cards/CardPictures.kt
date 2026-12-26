@@ -106,19 +106,34 @@ class CardPictures(
     /** The full screen shows the same one as the card's page. */
     private val goldenFrames = Loads<String, GoldenFrame>(scope, most = 2)
 
+    /** What is being drawn for more than one place. It isn't kept here, because Coil does that. */
+    private val shared = Loads<String, Bitmap>(scope, most = 0)
+
     /** More at once would push each other's textures out. */
     private val drawing = Semaphore(MOST_AT_ONCE)
 
-    /** @throws IOException if something for it can't be loaded */
+    /**
+     * @param asHero see [face]
+     * @throws IOException if something for it can't be loaded
+     */
     suspend fun draw(
         card: Card,
         index: CardIndex,
         width: Int,
+        asHero: Boolean = false,
     ): Bitmap =
         withKit(index) { kit ->
             val art = artOf(index.artUrl(card.id)) ?: throw IOException("The art of ${card.id} can't be loaded")
-            kit.draw(card.face(kit.list.look(card.id)), ArtVersion.NORMAL, width, art)
+            kit.draw(card.face(kit.list.look(card.id), asHero), ArtVersion.NORMAL, width, art)
         }
+
+    /** The same, but only once if two places want it at the same time. A card on its way to its page is there as well. */
+    suspend fun drawOnce(
+        card: Card,
+        index: CardIndex,
+        width: Int,
+        asHero: Boolean = false,
+    ): Bitmap = shared.get("${card.id} ${index.built} $width $asHero") { draw(card, index, width, asHero) }
 
     /** @throws IOException if something for it can't be loaded */
     suspend fun goldenFrame(
@@ -183,7 +198,7 @@ class CardPictures(
     private suspend fun kitFor(index: CardIndex): Kit {
         val last = kit?.takeIf { it.mark == index.frames }
         if (last?.isGood == true) return last
-        val list = lists.get(FRAMES, index.frames, index.schema)
+        val list = lists.of(index)
         if (last != null && !list.isRight) return last.also { it.asked = TimeSource.Monotonic.markNow() }
         // It could be that nobody needs the parts for an older list any longer.
         scope.launch(Dispatchers.IO) { parts.makeRoom() }
@@ -444,7 +459,6 @@ class CardPictures(
         /** This is what the game has behind some scenes that cover everything there. */
         val BLACK = listOf(0f, 0f, 0f, 1f)
 
-        const val FRAMES = "frames"
         const val MOST_AT_ONCE = 3
 
         /** How long to wait until the right list is asked for again, if only an older one could be had. */

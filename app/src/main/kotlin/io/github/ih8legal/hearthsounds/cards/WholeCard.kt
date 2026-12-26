@@ -20,14 +20,16 @@ import kotlinx.coroutines.CancellationException
  * Asks Coil for the picture of a whole card.
  *
  * @param large if it should be good enough for the full screen. All the places that need such a one share it.
+ * @param asHero see [face]
  */
 class WholeCard(
     val card: Card,
     val index: CardIndex,
     val large: Boolean = false,
+    val asHero: Boolean = false,
 ) {
     /** Another picture has another key. */
-    val key: String get() = "card ${card.id} ${index.built}${if (large) " large" else ""}"
+    val key: String get() = "${if (asHero) "hero" else "card"} ${card.id} ${index.built}${if (large) " large" else ""}"
 
     override fun equals(other: Any?): Boolean = other is WholeCard && other.key == key
 
@@ -51,13 +53,16 @@ class WholeCardFetcher(
     override suspend fun fetch(): FetchResult =
         try {
             val width = if (data.large) LARGE else options.size.width.pxOrElse { LARGE }.coerceIn(SMALLEST, LARGE)
-            val picture = pictures.draw(data.card, data.index, width)
+            val picture =
+                with(pictures) {
+                    if (data.large) drawOnce(data.card, data.index, width, data.asHero) else draw(data.card, data.index, width, data.asHero)
+                }
             // If it counts as made smaller, Coil asks again when it's needed larger.
             ImageFetchResult(picture.asImage(), isSampled = width < LARGE, DataSource.DISK)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            readyMade(e)
+            if (data.asHero) throw e else readyMade(e)
         }
 
     /** The normal versions of cards also exist as finished pictures. They aren't as sharp, but better than nothing. */

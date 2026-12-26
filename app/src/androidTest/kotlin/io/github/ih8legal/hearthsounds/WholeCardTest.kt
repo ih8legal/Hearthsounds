@@ -29,7 +29,7 @@ import io.github.ih8legal.hearthsounds.cards.GoldenCardPainter
 import io.github.ih8legal.hearthsounds.cards.WholeCard
 import io.github.ih8legal.hearthsounds.cards.WholeCardFetcher
 import io.github.ih8legal.hearthsounds.cards.face
-import io.github.ih8legal.hearthsounds.cards.hasGoldenFrame
+import io.github.ih8legal.hearthsounds.cards.isSkin
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.DrawingLists
@@ -48,6 +48,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Response
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -163,6 +164,15 @@ class WholeCardTest {
             loader.shutdown()
         }
 
+    /** The server has none for this card, but for the one that was printed again. */
+    @Test
+    fun aReprintHasTheArtOfTheOriginal() =
+        runBlocking {
+            val (reprint, original) = listOf("LEG_RLK_079", "RLK_079").map { id -> loadArt(app, index.artUrl(id), whole = true) }
+            assertTrue(checkNotNull(reprint).sameAs(original))
+            assertNull(loadArt(app, index.artUrl("LEG_NO_SUCH_CARD"), whole = true))
+        }
+
     @Test
     fun cardsOfEveryKindAndClass() =
         runBlocking {
@@ -247,7 +257,7 @@ class WholeCardTest {
         for (card in index.cards) {
             val face = card.face(list.look(card.id))
             for (version in listOf(ArtVersion.NORMAL, ArtVersion.GOLDEN, ArtVersion.DIAMOND)) {
-                if (version == ArtVersion.GOLDEN && !card.hasGoldenFrame || version == ArtVersion.DIAMOND && version !in ArtVersion.of(card)) continue
+                if (version == ArtVersion.GOLDEN && card.isSkin || version == ArtVersion.DIAMOND && version !in ArtVersion.of(card)) continue
                 for (layer in list.layers(face, version)) {
                     layer.textures.forEach(list::texture)
                     if (layer.mesh >= 0) list.mesh(layer.mesh)

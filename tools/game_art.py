@@ -27,9 +27,8 @@ import sys
 from art_looks import Material, look
 from card_links import number, read_manifest, read_tables
 from game_files import Game, check, unpack
-from game_sounds import Reader
 from sound_places import PIECE, contents, find, pieces_start, read_bundle, without_marks
-from unity_file import UnityFile
+from unity_file import Reader, UnityFile
 
 HEAD = 400_000
 VERSIONS = {

@@ -16,4 +16,6 @@ Card details and normal art: [HearthstoneJSON](https://hearthstonejson.com). Sou
 
 Hearthsounds is a fan project. It isn't affiliated with, sponsored by or endorsed by Blizzard Entertainment®. All card art, sounds, names and texts from Hearthstone® are © Blizzard Entertainment, Inc.
 
+None of the art or sounds are hosted here. The app loads them from Blizzard's and HearthstoneJSON's servers. This repo only has a list of the cards, with their texts and with where their art and sounds are.
+
 Hearthstone and Blizzard Entertainment are trademarks or registered trademarks of Blizzard Entertainment, Inc. in the U.S. and/or other countries.

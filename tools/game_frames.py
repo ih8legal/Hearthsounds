@@ -12,6 +12,9 @@ Like game_art.py, this reads the game's own files and saves none of their pictur
 - factions, runes, gems: what else depends on the card. [texture, width, height, right, up], and a color for gems.
 - ribbons: the color of each class's ribbon on golden and diamond cards.
 - cards: for each collectible card its "mark", the texture with its set's icon, and its "traits". See card_links.py.
+- dust: the texture with the clouds of dust that a minion stirs up when it lands. It has four pictures.
+- cracks: the texture with the glowing cracks that an expensive one leaves in the board.
+- boards: {set: the texture of its board}. The one of the first board is under "", for sets without a board of their own.
 - textures: [file, width, height, format, sideways, up, *place], like in game_art.py.
 - meshes: for each mesh its "points": [piece, start, how many, bytes for each], where in a point its texture places
   are ("uv" and maybe "uv2": [start, size of a number]), its "corners": [piece, start, size of a number], and its
@@ -30,7 +33,7 @@ from card_frames import NOWHERE, actor_of, everything, frame, matrix, texture_of
 from card_links import RUNES, number, read_looks
 from game_files import Game
 from game_parts import UV, UV3, Lists, Parts
-from game_sounds import Reader
+from unity_file import Reader
 
 # The game's code names these with their numbers.
 PREFABS = {
@@ -46,6 +49,10 @@ PREFABS = {
     "SKIN": {"normal": "ed2af57fa6b571741ab047c2c3e0e663"},
 }
 COLOR_SWITCHER = "b30c8322821f1524d9e08a59e78e2c85"
+# What is seen when a minion comes into play, and when an expensive one does.
+LANDING, HEAVY_LANDING = "786da6b44c25c46d39459e873d237292", "513cb0dd369e94392a07ca635673e08d"
+SETS_FILE = pathlib.Path(__file__).with_name("sets.json")  # It says which board came with a set.
+FIRST_BOARD = "STW"
 CLASS_TEXTURES = {
     "MINION": "minionCardTextures",
     "SPELL": "spellCardTextures",
@@ -191,6 +198,44 @@ def with_schools(tree, name, parts):
     return tree
 
 
+def texture_on(parts, root, kind, fits):
+    """The texture of the first thing below another that has a renderer of this kind and fits. `fits` gets the thing's
+    name, and whether its renderer is switched on."""
+    name, thing = root
+    file, todo = parts.file(name), [thing]
+    while todo:
+        thing = todo.pop(0)
+        for renderer in file.parts(thing, kind):
+            if fits(file.tree(thing)["m_Name"], renderer["m_Enabled"]):
+                material = parts.follow(name, renderer["m_Materials"][0])
+                slots = dict(parts.tree(material)["m_SavedProperties"]["m_TexEnvs"])
+                return parts.follow(material[0], slots["_MainTex"]["m_Texture"])
+        todo += file.children(thing)
+    raise ValueError(f"nothing in {file.tree(root[1])['m_Name']} has the texture that was expected")
+
+
+def dust_of(parts, landing):
+    """The game also has other particles here, which are switched off."""
+    return texture_on(parts, landing, "ParticleSystemRenderer", lambda _, on: on)
+
+
+def cracks_of(parts, landing):
+    return texture_on(parts, landing, "MeshRenderer", lambda name, _: "Cracks" in name)
+
+
+def boards_of(parts, rows, sets):
+    """{set: the texture of the place on its board where the minions are}. `rows` is the game's table of boards."""
+    prefabs = {row["m_prefab"].split(".prefab")[0]: number(row["m_prefab"]) for row in rows if row.get("m_prefab")}
+    found = {}
+    for name in dict.fromkeys([FIRST_BOARD, *sets.values()]):
+        thing = parts.numbered(prefabs.get(name), "GameObject")
+        try:
+            found[name] = texture_on(parts, thing, "MeshRenderer", lambda part, _: part.startswith("PlaySurface"))
+        except (TypeError, ValueError):
+            print(f"The game has no board {name}")
+    return {"": found[FIRST_BOARD]} | {of: found[name] for of, name in sets.items() if name in found}
+
+
 def read_frames(game):
     reader = Reader(game)
     parts = Parts(game, reader)
@@ -257,7 +302,8 @@ def read_frames(game):
                 gatherer.material(referred(colors[f][i])) for f in ("factionBannerMaterials", "factionIconMaterials")
             ]
             factions[name] = [part_of(material) for material in pair]
-    looks = read_looks(reader.one("dbf.unity3d"))
+    tables = reader.one("dbf.unity3d")
+    looks = read_looks(tables)
     marks = {
         reference: referred(reference) for reference in {look["mark"] for look in looks.values() if look.get("mark")}
     }
@@ -267,6 +313,8 @@ def read_frames(game):
         cards[card] = {"mark": lists.texture(thing)} if thing else {}
         if look["traits"]:
             cards[card]["traits"] = look["traits"]
+    boards = {of: about["board"] for of, about in json.loads(SETS_FILE.read_text()).items() if "board" in about}
+    rows = next(rows for table in tables.scripts({"BOARD"}) for rows in table.values() if isinstance(rows, list))
     return {
         "frames": frames,
         "classes": {k: {c: [*map(lists.texture, pair)] for c, pair in v.items()} for k, v in classes.items()},
@@ -275,6 +323,9 @@ def read_frames(game):
         "gems": GEMS,
         "ribbons": RIBBONS,
         "cards": cards,
+        "dust": lists.texture(dust_of(parts, parts.numbered(LANDING, "GameObject"))),
+        "cracks": lists.texture(cracks_of(parts, parts.numbered(HEAVY_LANDING, "GameObject"))),
+        "boards": {of: lists.texture(texture) for of, texture in boards_of(parts, rows, boards).items()},
         "textures": lists.textures,
         "meshes": lists.meshes,
         "fonts": lists.fonts,

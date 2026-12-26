@@ -22,7 +22,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,23 +47,37 @@ import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.Stat
 
-/** A card in the library, as it is in the game. */
+/**
+ * A card in the library, as it is in the game.
+ *
+ * @param onClick gets the card's place on the whole screen
+ * @param isGone if it can be seen somewhere else at the moment
+ */
 @Composable
 fun WholeCardTile(
     card: Card,
     index: CardIndex,
-    onClick: () -> Unit,
+    onClick: (Rect?) -> Unit,
     enabled: Boolean = true,
+    isGone: () -> Boolean = { false },
 ) {
+    val place = remember { Place() }
     WholeCardImage(
         card,
         index,
         Modifier
             .fillMaxWidth()
             .aspectRatio(CardBox.RATIO)
+            .onGloballyPositioned { place.of = it }
+            .graphicsLayer { alpha = if (isGone()) 0f else 1f }
             .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled, role = Role.Button, onClick = onClick),
+            .clickable(enabled, role = Role.Button) { onClick(place.of?.place()) },
     )
+}
+
+/** Remembers where something is, for when someone asks. */
+private class Place {
+    var of: LayoutCoordinates? = null
 }
 
 /**
@@ -90,22 +108,27 @@ fun CardTile(
     }
 }
 
-/** A card in the library, as a line in a list. With [details] it says what the card does. */
+/**
+ * A card in the library, as a line in a list. With [details] it says what the card does.
+ *
+ * @param onClick gets the place of its art on the whole screen
+ */
 @Composable
 fun CardRow(
     card: Card,
     art: String,
     stat: Stat,
     details: Boolean,
-    onClick: () -> Unit,
+    onClick: (Rect?) -> Unit,
 ) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = extraColors.card) {
+    val place = remember { Place() }
+    Surface(onClick = { onClick(place.of?.place()) }, shape = RoundedCornerShape(12.dp), color = extraColors.card) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 6.dp, end = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Art(art, Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)), thumbnail = true)
+            Art(art, Modifier.size(48.dp).onGloballyPositioned { place.of = it }.clip(RoundedCornerShape(8.dp)), thumbnail = true)
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                 CardName(card.name, Modifier, lines = 1)
                 val text = card.plainText

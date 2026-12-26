@@ -1,6 +1,40 @@
 """Opens the game's Unity files. It needs UnityPy, so only the job that reads the game can use it."""
 
+import collections
+import concurrent.futures
+import re
+import sys
 import warnings
+
+UNITY_VERSION = re.compile(rb"\d{4}\.\d+\.\d+[abfp]\d+")
+AT_ONCE = 16
+
+
+class Reader:
+    """Opens the game's Unity files, one by one or many at a time."""
+
+    def __init__(self, game):
+        self._game = game.open("Windows", "enUS", "Production")
+        self.names = {file[0].rsplit("/", 1)[-1]: file for file in game.files}
+        self.unity = UNITY_VERSION.search(game.read(self.names["level0"])).group().decode()
+
+    def one(self, name):
+        return UnityFile(self._game.read(self.names[name]), self.unity)
+
+    def many(self, what, numbers, where, work):
+        """Runs `work` on each file that has things with these numbers. Gives (file, what it returned)."""
+        wanted = collections.defaultdict(list)
+        for number in sorted(numbers):
+            if where.get(number) in self.names:
+                wanted[where[number]].append(number)
+        files = sorted((self.names[name] for name in wanted), key=lambda file: -file[2])
+        print(f"{what}: {len(files)} files, {sum(f[2] for f in files) / 1e6:.0f} MB", file=sys.stderr, flush=True)
+        with concurrent.futures.ThreadPoolExecutor(8) as net, concurrent.futures.ProcessPoolExecutor() as cpu:
+            for i in range(0, len(files), AT_ONCE):
+                part = files[i : i + AT_ONCE]
+                stored = net.map(self._game.download, part)
+                jobs = [(f, s, wanted[f[0].rsplit("/", 1)[-1]], self.unity) for f, s in zip(part, stored)]
+                yield from zip(part, cpu.map(work, jobs))
 
 
 class UnityFile:
@@ -58,9 +92,9 @@ class UnityFile:
             return []
         return [c["component"]["m_PathID"] for c in self.tree(place)["m_Component"]]
 
-    def parts(self, place):
-        """The fields of the scripts on a thing."""
-        return [self.tree(c) for c in self._components(place) if self.kind(c) == "MonoBehaviour"]
+    def parts(self, place, kind="MonoBehaviour"):
+        """The fields of the scripts on a thing, or of its other components of one kind."""
+        return [self.tree(c) for c in self._components(place) if self.kind(c) == kind]
 
     def children(self, place):
         """The things below a thing."""

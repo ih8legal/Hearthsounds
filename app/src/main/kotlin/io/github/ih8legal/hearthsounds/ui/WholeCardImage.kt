@@ -34,12 +34,13 @@ import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 
 /** Where a card's body is in its picture. What sticks out of it, such as the mana gem, has the rest of the room. */
-private const val EDGE = 0.08f
+const val CARD_EDGE = 0.08f
 
 /**
  * A whole card, as large as there is room.
  *
  * @param large see [WholeCard]. The small picture from the library is shown until this one is there.
+ * @param asHero if it should look like the hero that one becomes with it
  */
 @Composable
 fun WholeCardImage(
@@ -47,14 +48,15 @@ fun WholeCardImage(
     index: CardIndex,
     modifier: Modifier,
     large: Boolean = false,
+    asHero: Boolean = false,
     onSize: (Size) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val whole = WholeCard(card, index, large)
+    val whole = WholeCard(card, index, large, asHero)
     val small =
         remember(whole) {
             context.imageLoader.memoryCache
-                ?.get(MemoryCache.Key(WholeCard(card, index).key))
+                ?.get(MemoryCache.Key(WholeCard(card, index, asHero = asHero).key))
                 ?.image
                 ?.asPainter(context)
         }
@@ -90,7 +92,7 @@ private data class BlankCard(
     override val intrinsicSize = Size(CardBox.RATIO * 1000, 1000f)
 
     override fun DrawScope.onDraw() {
-        val edge = size.width * EDGE
+        val edge = size.width * CARD_EDGE
         drawRoundRect(color, Offset(edge, edge * 2), Size(size.width - 2 * edge, size.height - edge * 3), CornerRadius(edge))
     }
 }

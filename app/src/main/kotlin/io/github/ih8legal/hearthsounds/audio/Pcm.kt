@@ -1,10 +1,12 @@
 package io.github.ih8legal.hearthsounds.audio
 
+import io.github.ih8legal.hearthsounds.data.SoundStart
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** Decoded 16-bit audio, with the channels interleaved. */
@@ -18,20 +20,43 @@ class Pcm(
 }
 
 object PcmMixer {
-    /** Plays several sounds at once as one: as long as the longest, turned down only if they would clip. */
-    fun mix(sounds: List<Pcm>): Pcm {
+    /** In seconds. */
+    private const val FADES = 0.25f
+
+    /**
+     * Plays several sounds together as one, which is only turned down if it would clip. Nobody has to wait for the first
+     * one.
+     */
+    fun mix(sounds: List<Pair<Pcm, SoundStart>>): Pcm {
         require(sounds.isNotEmpty())
-        if (sounds.size == 1) return sounds.single()
-        val rate = sounds.maxOf { it.sampleRate }
-        val channels = sounds.maxOf { it.channels }
-        val aligned = sounds.map { resample(it, rate, channels) }
-        val sum = IntArray(aligned.maxOf { it.size })
-        for (samples in aligned) {
-            for (i in samples.indices) sum[i] += samples[i]
+        sounds.singleOrNull()?.let { (pcm, start) -> if (start.volume == 1f && start.lasts == null) return pcm }
+        val rate = sounds.maxOf { it.first.sampleRate }
+        val channels = sounds.maxOf { it.first.channels }
+        val first = sounds.minOf { it.second.seconds }
+        val aligned =
+            sounds.map { (pcm, start) ->
+                val waits = ((start.seconds - first) * rate).roundToInt() * channels
+                val samples = resample(pcm, rate, channels)
+                Triple(start.lasts?.let { samples.until((it * rate).roundToInt(), channels, rate) } ?: samples, waits, start.volume)
+            }
+        val sum = IntArray(aligned.maxOf { (samples, waits) -> samples.size + waits })
+        for ((samples, waits, volume) in aligned) {
+            for (i in samples.indices) sum[waits + i] += (samples[i] * volume).toInt()
         }
         val loudest = sum.maxOfOrNull(::abs) ?: 0
         val divisor = max(loudest, Short.MAX_VALUE.toInt())
         return Pcm(ShortArray(sum.size) { (sum[it].toLong() * Short.MAX_VALUE / divisor).toShort() }, channels, rate)
+    }
+
+    /** The start of a sound. It isn't cut off, but gets quieter until it is over. */
+    private fun ShortArray.until(
+        frames: Int,
+        channels: Int,
+        rate: Int,
+    ): ShortArray {
+        if (frames * channels >= size) return this
+        val fades = (rate * FADES).toInt().coerceIn(1, frames.coerceAtLeast(1))
+        return ShortArray(frames * channels) { (this[it] * ((frames - it / channels).toFloat() / fades).coerceAtMost(1f)).toInt().toShort() }
     }
 
     private fun resample(

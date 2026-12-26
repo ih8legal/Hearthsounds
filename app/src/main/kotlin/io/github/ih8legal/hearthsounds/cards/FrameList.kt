@@ -2,6 +2,9 @@ package io.github.ih8legal.hearthsounds.cards
 
 import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.art.TextureSource
+import io.github.ih8legal.hearthsounds.data.CardIndex
+import io.github.ih8legal.hearthsounds.data.DrawingList
+import io.github.ih8legal.hearthsounds.data.DrawingLists
 import io.github.ih8legal.hearthsounds.data.GameFile
 import io.github.ih8legal.hearthsounds.data.GamePlace
 import kotlinx.serialization.SerialName
@@ -31,7 +34,14 @@ class FrameList(
     /** The color of each class's ribbon on golden and diamond cards. */
     private val ribbons: Map<String, List<Float>>,
     private val cards: Map<String, CardLook>,
+    /** The numbers of the textures with what a minion leaves on the board when it lands: clouds of dust, and glowing cracks. */
+    val dust: Int? = null,
+    val cracks: Int? = null,
+    /** The textures of the game's boards, by the card set that each of them came with. "" has the first one. */
+    private val boards: Map<String, Int> = emptyMap(),
 ) {
+    fun board(set: String): Int? = boards[set] ?: boards[""]
+
     fun look(card: String): CardLook = cards[card] ?: CardLook()
 
     fun texture(number: Int): TextureSource = TextureSource(files, textures[number])
@@ -121,6 +131,9 @@ class FrameList(
 
     private fun CardLayer.with(texture: TexturePart) = copy(first = texture.texture, firstPart = texture.part)
 }
+
+/** The one that belongs to a card list. */
+suspend fun DrawingLists<FrameList>.of(index: CardIndex): DrawingList<FrameList> = get("frames", index.frames, index.schema)
 
 private val ALL = listOf(1f, 1f, 0f, 0f)
 private val WHITE = listOf(1f, 1f, 1f, 1f)

@@ -6,13 +6,16 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What is playing or paused. [progress] runs from 0 to 1. */
 data class Playback(
@@ -53,6 +56,32 @@ class SoundPlayer(
     private var player: MediaPlayer? = null
     private var ticker: Job? = null
 
+    /** A sound that can start at once, with its key. */
+    private var ready: Pair<String, MediaPlayer>? = null
+
+    /** Gets a sound ready, so that nobody has to wait when it starts. There is only one at a time. */
+    suspend fun prepare(
+        key: String,
+        sound: LoadedSound,
+    ) {
+        var opened: MediaPlayer? = null
+        try {
+            withContext(NonCancellable + Dispatchers.IO) { opened = open(sound) }
+            val player = opened ?: return
+            letGo()
+            ready = key to player
+            opened = null
+        } finally {
+            // Whoever asked for it may be gone by now. Then nobody else has the player, and it has to be let go here.
+            opened?.release()
+        }
+    }
+
+    private fun letGo() {
+        ready?.second?.release()
+        ready = null
+    }
+
     /** Remembers that this sound should play once it has loaded. */
     fun want(key: String) {
         waitingState.value = key
@@ -86,6 +115,7 @@ class SoundPlayer(
     /** Stops, and drops any request for a sound that is still loading. */
     fun stop() {
         waitingState.value = null
+        letGo()
         end()
     }
 
@@ -102,25 +132,31 @@ class SoundPlayer(
         sound: LoadedSound,
     ): Boolean {
         end()
-        val next = MediaPlayer()
-        try {
-            next.setAudioAttributes(attributes)
-            next.setDataSource(sound.wav.path)
-            next.setOnCompletionListener { end() }
-            next.setOnErrorListener { _, _, _ ->
-                end()
-                true
-            }
-            next.prepare()
-        } catch (_: Exception) {
-            // Besides a missing file, Android's player throws several other kinds when it is in trouble.
-            next.release()
-            return false
-        }
-        player = next
+        val prepared = ready?.takeIf { it.first == key }?.second
+        if (prepared != null) ready = null
+        player = prepared ?: open(sound) ?: return false
         state.value = Playback(key, 0f, playing = false)
         resume()
         return true
+    }
+
+    /** @return null if the file is gone, or if Android's player is in trouble. It has many ways to say that. */
+    private fun open(sound: LoadedSound): MediaPlayer? {
+        val opened = MediaPlayer()
+        try {
+            opened.setAudioAttributes(attributes)
+            opened.setDataSource(sound.wav.path)
+            opened.setOnCompletionListener { end() }
+            opened.setOnErrorListener { broken, _, _ ->
+                if (broken === ready?.second) letGo() else end()
+                true
+            }
+            opened.prepare()
+        } catch (_: Exception) {
+            opened.release()
+            return null
+        }
+        return opened
     }
 
     /** Stays paused if Android says no, for example during a call. */

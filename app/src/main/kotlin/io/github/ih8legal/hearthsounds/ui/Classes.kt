@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
@@ -32,17 +31,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.data.ALL_CLASSES
 import io.github.ih8legal.hearthsounds.data.CardIndex
-import io.github.ih8legal.hearthsounds.data.ClassSection
 import io.github.ih8legal.hearthsounds.data.Names
 
 /** Where to find a face in a card's art. 0 is the left or top edge and 1 the right or bottom one. */
@@ -140,38 +134,6 @@ fun ClassTabs(
 @Composable
 private fun TabName(classId: String) {
     Text(className(classId), style = MaterialTheme.typography.labelMedium, maxLines = 1)
-}
-
-/** Separates the classes where all of them are in one list. It stays in view until the next one arrives. */
-@Composable
-fun ClassHeading(
-    index: CardIndex,
-    section: ClassSection,
-    side: Dp,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = side, vertical = 8.dp)
-            .semantics(mergeDescendants = true) { heading() },
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Portrait(index, section.classId, 32.dp)
-        Text(
-            className(section.classId),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Medium,
-            color = extraColors.heading,
-        )
-        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-        Text(
-            pluralStringResource(R.plurals.cards, section.cards.size, section.cards.size),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
 }
 
 @Composable

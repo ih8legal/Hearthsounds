@@ -66,6 +66,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -97,12 +98,19 @@ private enum class Sheet { SETS, SORT, FILTERS }
 /** On a phone lying on its side, less height than this is left for the whole app. */
 private val SHORT = 480.dp
 
+/**
+ * All the cards.
+ *
+ * @param onCard gets a card that was picked, and its place on the whole screen
+ * @param isFlying if a card is just on its way to its page
+ */
 @Composable
 fun LibraryScreen(
     model: LibraryViewModel,
     details: Boolean,
-    onCard: (Card) -> Unit,
+    onCard: (Card, Rect?) -> Unit,
     onSettings: () -> Unit,
+    isFlying: (Card) -> Boolean,
 ) {
     val state by model.index.collectAsStateWithLifecycle()
     val choice by model.choice.collectAsStateWithLifecycle()
@@ -161,7 +169,11 @@ fun LibraryScreen(
                     pages[it],
                     grid,
                     details,
-                    onCard,
+                    onCard = { card, place ->
+                        focus.clearFocus() // The keyboard would hide where the card lands.
+                        onCard(card, place)
+                    },
+                    isFlying,
                     onAllClasses = { turnTo(0) },
                     onAllCards = {
                         model.choosePage(ALL_CLASSES)
@@ -362,7 +374,7 @@ private fun Chip(
     )
 }
 
-/** One page of cards: those of a class, or of all classes with a heading for each. */
+/** One page of cards: those of a class, or of all classes. */
 @Composable
 private fun Cards(
     index: CardIndex,
@@ -370,12 +382,13 @@ private fun Cards(
     page: String,
     grid: Boolean,
     details: Boolean,
-    onCard: (Card) -> Unit,
+    onCard: (Card, Rect?) -> Unit,
+    isFlying: (Card) -> Boolean,
     onAllClasses: () -> Unit,
     onAllCards: () -> Unit,
 ) {
-    val sections = results.sections(page)
-    if (sections.isEmpty()) {
+    val cards = remember(results, page) { results.cards(page) }
+    if (cards.isEmpty()) {
         NoCards(results, page, onAllClasses, onAllCards)
         return
     }
@@ -394,23 +407,14 @@ private fun Cards(
         horizontalArrangement = Arrangement.spacedBy(gap),
         verticalArrangement = Arrangement.spacedBy(if (grid) gap else 3.dp),
     ) {
-        for (section in sections) {
-            if (page == ALL_CLASSES) {
-                stickyHeader(key = "class ${section.classId}", contentType = "class") { ClassHeading(index, section, 16.dp - side) }
-            }
-            items(
-                section.cards,
-                key = { card -> "${section.classId} ${card.id}" },
-                contentType = { grid },
-            ) { card ->
-                val art = index.artUrl(card.id)
-                val stat = results.choice.sort.stat ?: Stat.MANA
-                val open = { onCard(card) }
-                when {
-                    !grid -> CardRow(card, art, stat, details, open)
-                    details -> WholeCardTile(card, index, open)
-                    else -> CardTile(card, art, stat, open)
-                }
+        items(cards, key = Card::id, contentType = { grid }) { card ->
+            val art = index.artUrl(card.id)
+            val stat = results.choice.sort.stat ?: Stat.MANA
+            val open = { place: Rect? -> onCard(card, place) }
+            when {
+                !grid -> CardRow(card, art, stat, details, open)
+                details -> WholeCardTile(card, index, open, isGone = { isFlying(card) })
+                else -> CardTile(card, art, stat, onClick = { open(null) })
             }
         }
         item(key = "notice", span = wide, contentType = "notice") { Notice(Modifier.padding(top = 24.dp)) }
