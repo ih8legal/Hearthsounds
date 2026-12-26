@@ -20,7 +20,7 @@ private external interface FetchResult : JsAny {
 /** The relay encodes the requested range in its URL and forwards it to Blizzard. */
 @JsFun(
     """async (path, first, last) => {
-        const response = await fetch(`/game/${path}/${first}-${last}`);
+        const response = await fetch('/game/' + path + '/' + first + '-' + last);
         return {
             status: response.status,
             bytes: new Uint8Array(response.ok ? await response.arrayBuffer() : 0)
