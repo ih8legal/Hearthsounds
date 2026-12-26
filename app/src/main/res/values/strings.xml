@@ -31,10 +31,11 @@
 
     <string name="what_to_show">What do you want to see?</string>
     <string name="opening_a_card">When a card opens</string>
+    <string name="only_whole_cards">Only whole cards do this, so it needs \"All the details\".</string>
     <string name="slam_cards">Slam it down on its page</string>
     <string name="slam_cards_help">With some dust, like when you play it in the game.</string>
     <string name="play_entrance">Play its entrance</string>
-    <string name="play_entrance_help">Its music and voice, both at once.</string>
+    <string name="play_entrance_help">Its music and voice at once, with a thud if it slams.</string>
     <string name="art_only">Art only</string>
     <string name="art_only_help">The card\'s picture and sounds, with a few facts.</string>
     <string name="all_details">All the details</string>

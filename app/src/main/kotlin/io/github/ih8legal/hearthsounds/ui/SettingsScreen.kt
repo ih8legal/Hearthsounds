@@ -85,8 +85,14 @@ fun SettingsScreen(
             Spacer(Modifier.height(4.dp))
             SheetHeading(stringResource(R.string.opening_a_card))
             Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                // Art on its own doesn't do any of this.
                 Column(Modifier.padding(8.dp)) {
+                    if (!details) {
+                        Text(
+                            stringResource(R.string.only_whole_cards),
+                            Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
                     SwitchRow(R.string.slam_cards, R.string.slam_cards_help, opening.slams, enabled = details) {
                         onOpening(opening.copy(slams = it))
                     }

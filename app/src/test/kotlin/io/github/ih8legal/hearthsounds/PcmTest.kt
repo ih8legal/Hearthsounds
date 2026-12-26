@@ -58,6 +58,8 @@ class PcmTest {
         val late = pcm(1, 2, 1, 2, channels = 2, rate = 10) to SoundStart(0.7f)
         val later = pcm(5, 6, channels = 2, rate = 10) to SoundStart(1f)
         assertArrayEquals(shortArrayOf(1, 2, 1, 2, 0, 0, 5, 6), PcmMixer.mix(listOf(late, later)).samples)
+        // The others may be missing.
+        assertArrayEquals(shortArrayOf(500, 250), PcmMixer.mix(listOf(pcm(1000, 500) to SoundStart(0.7f, 0.5f))).samples)
     }
 
     @Test

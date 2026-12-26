@@ -53,7 +53,7 @@ Newest first, with the reason, so nobody reopens them by accident.
 - About three in four pictures from HearthstoneJSON have flat bars around them: mostly white, sometimes gray, black or colored, and old ones can be ragged. `ArtTrim` was tuned on 780 cards. 512 px is the largest size they have.
 - Heroes and minions can share a name (Ragnaros the Firelord), so look cards up by id.
 
-- With `mainClock.autoAdvance = false`, a Compose test can stop at any moment of an animation and take a real screenshot. `ArrivalTest` puts several next to each other.
+- With `mainClock.autoAdvance = false`, a Compose test can stop at any moment of an animation and take a real screenshot. `ArrivalTest` puts several next to each other. Compose's test rule doesn't know the phone's animation setting, so things move there even though CI has animations off.
 - Compose's test clicks wait until the screen stops changing. While a sound plays that is only at its end, so tests tap with `input tap`.
 
 ## Build and check
@@ -82,6 +82,6 @@ Live status comes from `python3 .agents/relay.py status`, not this table.
 | T06 | Give each class its own page, add Blizzard's sort orders, and show the unofficial notice. Merged as #5 | |
 | T07 | Let people choose between art only and all the details, with golden and signature art. Merged as #6 | |
 | T08 | Show whole cards, normal and golden, in the library and on a card's page, and turn the About page into settings. In #7 | T07 |
-| T09 | Show diamond cards with their moving scenes. Not the particles, and not the twelve heroes that have one | T08 |
-| T10 | Let a card slam down on its page like in the game, with dust, thud and entrance, and add "Entrance" as a sound | T09 |
+| T09 | Show diamond cards with their moving scenes. Not the particles, and not the twelve heroes that have one. In #8 | T08 |
+| T10 | Let a card slam down on its page like in the game, with dust, thud and entrance, and add "Entrance" as a sound. In #9 | T09 |
 | T03 | Release build and signing | T01, the owner's signing secrets |

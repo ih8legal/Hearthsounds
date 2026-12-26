@@ -84,7 +84,7 @@ class CardSounds(unittest.TestCase):
             one("music", "Drums"),
         ]
         found = game({"A": both})
-        self.assertEqual(self.rows(found)[0], ("Sounds", "Entrance", ["VO_1", "roar", "Horns"]))
+        self.assertEqual(self.rows(found)[0], ("Sounds", "Entrance", ["VO_1", "roar", "Horns", "Drums"]))
         self.assertEqual(self.labels(found).count("Entrance"), 1)
         for alone in (
             [voice],
@@ -93,6 +93,17 @@ class CardSounds(unittest.TestCase):
             [["play", [[["VO_Uther"], ["other", "class", 5]]]], one("music", "Horns")],
         ):
             self.assertNotIn("Entrance", self.labels(game({"A": alone})))
+
+    def test_an_entrance_has_a_voice_and_music_that_can_be_heard(self):
+        music = one("music", "Horns")
+        found = game({"A": [one("play", "NullSilence", "VO_Play"), music]})
+        self.assertEqual(self.rows(found)[0], ("Sounds", "Entrance", ["VO_Play", "Horns"]))
+        found = game({"A": [one("play", "Lost"), music]})
+        for sound in found["sounds"].values():
+            if sound[0] == "Lost":
+                del sound[1:]
+        self.assertEqual(self.labels(found), ["Music"])
+        self.assertEqual(self.labels(game({"A": [one("play", "NullSilence"), music]})), ["Music"])
 
     def test_when_the_parts_of_an_entrance_start(self):
         found = game(

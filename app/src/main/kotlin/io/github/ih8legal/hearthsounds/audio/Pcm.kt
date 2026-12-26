@@ -22,11 +22,11 @@ class Pcm(
 object PcmMixer {
     /**
      * Plays several sounds together as one, which is only turned down if it would clip. Nobody has to wait for the first
-     * one. If there is only one sound, it stays as it is.
+     * one.
      */
     fun mix(sounds: List<Pair<Pcm, SoundStart>>): Pcm {
         require(sounds.isNotEmpty())
-        if (sounds.size == 1) return sounds.single().first
+        sounds.singleOrNull()?.let { (pcm, start) -> if (start.volume == 1f) return pcm }
         val rate = sounds.maxOf { it.first.sampleRate }
         val channels = sounds.maxOf { it.first.channels }
         val first = sounds.minOf { it.second.seconds }

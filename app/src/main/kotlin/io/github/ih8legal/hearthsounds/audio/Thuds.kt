@@ -34,7 +34,9 @@ class Thuds(
         val file = file(landing, index) ?: return
         if (file in numbers) return
         val sound = sounds.load(CardSound(0, "", listOf(file)), index).getOrNull() ?: return
-        numbers.getOrPut(file) { pool.load(sound.wav.path, 1) }
+        if (file in numbers) return // Someone else was faster.
+        val number = pool.load(sound.wav.path, 1)
+        if (number != 0) numbers[file] = number // Otherwise it couldn't be opened, and the next time may be better.
     }
 
     /** @return false if the thud isn't there yet. Then nothing can be heard. */
