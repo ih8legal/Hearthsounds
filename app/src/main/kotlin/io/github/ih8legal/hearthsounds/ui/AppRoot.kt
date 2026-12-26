@@ -14,10 +14,17 @@ import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -38,8 +45,11 @@ fun AppRoot() {
     val library: LibraryViewModel = viewModel()
     val state by library.index.collectAsStateWithLifecycle()
     val chosen by library.details.collectAsStateWithLifecycle()
+    val opening by library.opening.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val index = (state as? IndexState.Ready)?.index
+    var arrival by remember { mutableStateOf<Arrival?>(null) }
+    val phone = rememberCoroutineScope().coroutineContext[MotionDurationScale]
 
     /** Shows a card's screen, or nothing while the list is still loading after the app was restored. */
     @Composable
@@ -64,6 +74,10 @@ fun AppRoot() {
             ButtonShade()
             return@Surface
         }
+        if (index != null && details && opening.slams) {
+            val app = LocalContext.current.applicationContext as App
+            LaunchedEffect(index) { app.prepareLandings(index) }
+        }
         NavHost(
             nav,
             startDestination = "library",
@@ -74,16 +88,27 @@ fun AppRoot() {
                 LibraryScreen(
                     library,
                     details,
-                    onCard = { nav.navigate("card/${it.id}") { launchSingleTop = true } },
+                    onCard = { card, place ->
+                        // Nothing flies while the phone's animations are switched off.
+                        val slams = details && opening.slams && phone?.scaleFactor != 0f
+                        arrival = Arrival(card, place.takeIf { slams })
+                        nav.navigate("card/${card.id}") { launchSingleTop = true }
+                    },
                     onSettings = { nav.navigate("settings") { launchSingleTop = true } },
+                    isFlying = { it.id == arrival?.takeIf(Arrival::isFlying)?.card?.id },
                 )
             }
             composable("card/{id}") { entry ->
                 ForCard(entry.arguments?.getString("id")) { index, card ->
+                    val own = arrival?.takeIf { it.card.id == card.id }
+                    // It only arrives once, and not again when someone comes back to it.
+                    DisposableEffect(own) { onDispose { if (arrival === own) arrival = null } }
                     CardScreen(
                         index,
                         card,
                         details,
+                        own,
+                        hasEntrance = details && opening.sounds,
                         onPicture = { nav.navigate("picture/${card.id}/${it.name}") { launchSingleTop = true } },
                         onBack = { nav.popBackStack() },
                     )
@@ -97,9 +122,17 @@ fun AppRoot() {
                 }
             }
             composable("settings") {
-                SettingsScreen(index?.built?.take(DAY), details, library::showDetails, onBack = { nav.popBackStack() })
+                SettingsScreen(
+                    index?.built?.take(DAY),
+                    details,
+                    library::showDetails,
+                    opening,
+                    library::openLike,
+                    onBack = { nav.popBackStack() },
+                )
             }
         }
+        arrival?.takeIf(Arrival::isFlying)?.let { flying -> index?.let { FlyingCard(flying, it) } }
         val screen by nav.currentBackStackEntryAsState()
         if (screen?.destination?.route != FULL_SCREEN) ButtonShade()
     }

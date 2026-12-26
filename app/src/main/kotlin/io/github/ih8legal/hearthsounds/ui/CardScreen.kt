@@ -46,18 +46,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -76,8 +80,13 @@ import io.github.ih8legal.hearthsounds.art.artRequest
 import io.github.ih8legal.hearthsounds.cards.CardBox
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
+import io.github.ih8legal.hearthsounds.data.CardSound
 import io.github.ih8legal.hearthsounds.data.Names
 import io.github.ih8legal.hearthsounds.share.SharedSound
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** Cards with more sounds than this, mostly heroes, get smaller rows. */
 private const val FEW_SOUNDS = 6
@@ -93,11 +102,19 @@ private const val WHOLE = 0.88f
 /** Faces are mostly in the upper half of the art. */
 private val upperHalf = BiasAlignment(0f, -0.4f)
 
+/**
+ * Everything about a card.
+ *
+ * @param arrival if the card was just picked in the library
+ * @param hasEntrance if its entrance can be heard then
+ */
 @Composable
 fun CardScreen(
     index: CardIndex,
     card: Card,
     details: Boolean,
+    arrival: Arrival?,
+    hasEntrance: Boolean,
     onPicture: (CardView) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -107,9 +124,19 @@ fun CardScreen(
     val view = chosen.takeIf(views::contains) ?: views.first() // A newer list can have fewer of them.
     var sharing by remember { mutableStateOf<SharedSound?>(null) }
     DisposableEffect(card.id) { onDispose { app.player.stop() } }
+    if (arrival != null) {
+        LaunchedEffect(arrival) { arrival.land(app, index) }
+        if (hasEntrance) LaunchedEffect(arrival) { app.playEntrance(arrival, index) }
+    }
 
     Box(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val shake = arrival?.shake ?: Offset.Zero
+                translationX = shake.x.dp.toPx()
+                translationY = shake.y.dp.toPx()
+            }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         contentAlignment = Alignment.TopCenter,
     ) {
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -119,7 +146,7 @@ fun CardScreen(
             state = scroll,
             contentPadding = PaddingValues(bottom = bottom + 24.dp),
         ) {
-            item(contentType = "picture") { Picture(index, card, view, onClick = { onPicture(view) }) }
+            item(contentType = "picture") { Picture(index, card, view, arrival, onClick = { onPicture(view) }) }
             if (views.size > 1) {
                 item(contentType = "views") { Views(views, view, onChoose = { chosen = it }) }
             }
@@ -141,8 +168,7 @@ fun CardScreen(
                 }
                 itemsIndexed(sounds, contentType = { _, _ -> "sound" }) { i, sound ->
                     SoundRow(
-                        // With the files' names, because a newer list can put another sound in this row.
-                        key = "${card.id} $group $i ${sound.files.joinToString()}",
+                        key = card.keyOf(sound),
                         sound = sound,
                         index = index,
                         small = card.sounds.size > FEW_SOUNDS,
@@ -173,6 +199,30 @@ fun CardScreen(
     }
 
     sharing?.let { ShareSheet(it, onDismiss = { sharing = null }) }
+}
+
+/** With the files' names, because a newer list can put another sound in the same row. */
+private fun Card.keyOf(sound: CardSound) = "$id ${sound.group} ${sound.label} ${sound.files.joinToString()}"
+
+/** Plays what the game plays when a card comes into play, as soon as the card has landed. */
+private suspend fun App.playEntrance(
+    arrival: Arrival,
+    index: CardIndex,
+) = coroutineScope {
+    launch { thuds.prepare(arrival.landing, index) }
+    val sound = arrival.card.entrance
+    val loading = sound?.let { async { sounds.load(it, index).getOrNull() } }
+    snapshotFlow { arrival.hasLanded }.first { it }
+    if (arrival.from != null) thuds.play(arrival.landing, index)
+    if (sound == null || loading == null) return@coroutineScope
+    val key = arrival.card.keyOf(sound)
+    player.want(key)
+    val loaded = loading.await()
+    when {
+        player.waiting.value != key -> Unit // Its row was faster, or the person has picked another one.
+        loaded == null -> player.forget(key)
+        else -> player.toggle(key, loaded)
+    }
 }
 
 /** Keeps the clock and battery readable, over light art and over the page when there is no art behind them. */
@@ -210,6 +260,7 @@ private fun Picture(
     index: CardIndex,
     card: Card,
     view: CardView,
+    arrival: Arrival?,
     onClick: () -> Unit,
 ) {
     val moving = movingArt(card, view, index)
@@ -222,7 +273,7 @@ private fun Picture(
     )
     Crossfade(view.isWhole, Modifier.testTag("picture").fillMaxWidth().aspectRatio(proportions)) { isWhole ->
         if (isWhole) {
-            CardItself(index, card, moving.takeIf { view.isWhole }, onClick)
+            CardItself(index, card, moving.takeIf { view.isWhole }, arrival, onClick)
         } else {
             CardArt(index, card, moving.takeIf { !view.isWhole }, onClick)
         }
@@ -234,6 +285,7 @@ private fun CardItself(
     index: CardIndex,
     card: Card,
     moving: MovingArt?,
+    arrival: Arrival?,
     onClick: () -> Unit,
 ) {
     Box(
@@ -244,6 +296,7 @@ private fun CardItself(
             Modifier
                 .fillMaxHeight()
                 .aspectRatio(CardBox.RATIO, matchHeightConstraintsFirst = true)
+                .landingPlace(arrival, index)
                 .clip(RoundedCornerShape(24.dp))
                 .clickable(onClickLabel = stringResource(R.string.view_card), onClick = onClick),
         ) {

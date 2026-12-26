@@ -29,10 +29,13 @@ import org.junit.runner.Description
  * Opens the app the way a new person sees it, with the real card list and real downloads.
  *
  * @param details what was chosen when the app first opened, or null if that is still to come
+ * @param entrances if cards can be heard when they open. While something plays, the screen keeps changing, and Compose's
+ * tests wait for the end of that.
  */
 @OptIn(ExperimentalTestApi::class)
 abstract class ScreenTest(
     details: Boolean?,
+    entrances: Boolean = false,
 ) {
     init {
         // Before the app opens.
@@ -43,6 +46,7 @@ abstract class ScreenTest(
             .edit(commit = true) {
                 clear()
                 if (details != null) putBoolean("details", details)
+                putBoolean("entrances", entrances)
             }
     }
 

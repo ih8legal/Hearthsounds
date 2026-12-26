@@ -1,5 +1,6 @@
 package io.github.ih8legal.hearthsounds.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,11 +23,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -41,6 +46,8 @@ fun SettingsScreen(
     cardsFrom: String?,
     details: Boolean,
     onDetails: (Boolean) -> Unit,
+    opening: Opening,
+    onOpening: (Opening) -> Unit,
     onBack: () -> Unit,
 ) {
     Scaffold(
@@ -76,6 +83,19 @@ fun SettingsScreen(
                 }
             }
             Spacer(Modifier.height(4.dp))
+            SheetHeading(stringResource(R.string.opening_a_card))
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                // Art on its own doesn't do any of this.
+                Column(Modifier.padding(8.dp)) {
+                    SwitchRow(R.string.slam_cards, R.string.slam_cards_help, opening.slams, enabled = details) {
+                        onOpening(opening.copy(slams = it))
+                    }
+                    SwitchRow(R.string.play_entrance, R.string.play_entrance_help, opening.sounds, enabled = details) {
+                        onOpening(opening.copy(sounds = it))
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
             SheetHeading(stringResource(R.string.about))
             Text(stringResource(R.string.about_unofficial), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.about_content), style = MaterialTheme.typography.bodyLarge)
@@ -107,6 +127,36 @@ private fun DetailsChoice(
     ) {
         RadioButton(chosen, onClick = null)
         DetailsWords(details)
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    @StringRes title: Int,
+    @StringRes help: Int,
+    checked: Boolean,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .toggleable(checked, enabled, Role.Switch, onChange)
+            .alpha(if (enabled) 1f else 0.5f)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(help),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

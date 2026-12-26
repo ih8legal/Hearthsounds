@@ -92,6 +92,7 @@ class MovingArtTest {
             .edit(commit = true) {
                 clear()
                 putBoolean("details", true)
+                putBoolean("entrances", false)
                 putString("set", ALL_CARDS)
             }
         ActivityScenario.launch(MainActivity::class.java).use {

@@ -63,6 +63,17 @@ data class Results(
     fun count(page: String): Int = if (page == ALL_CLASSES) total else sections(page).sumOf { it.cards.size }
 }
 
+/**
+ * What happens when a whole card is opened in the library.
+ *
+ * @property slams if it slams down on its page
+ * @property sounds if its entrance can be heard then
+ */
+data class Opening(
+    val slams: Boolean,
+    val sounds: Boolean,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(
     app: Application,
@@ -85,6 +96,9 @@ class LibraryViewModel(
     /** If cards come with everything there is to know about them, or null if the person wasn't asked yet. */
     private val detailsState = MutableStateFlow(if (settings.contains(KEY_DETAILS)) settings.getBoolean(KEY_DETAILS, false) else null)
     val details: StateFlow<Boolean?> = detailsState.asStateFlow()
+
+    private val openingState = MutableStateFlow(Opening(settings.getBoolean(KEY_SLAMS, true), settings.getBoolean(KEY_ENTRANCES, true)))
+    val opening: StateFlow<Opening> = openingState.asStateFlow()
 
     val results: StateFlow<Results?> =
         combine(indexState, choiceState.filterNotNull()) { index, choice -> index to choice }
@@ -165,7 +179,17 @@ class LibraryViewModel(
         detailsState.value = details
     }
 
+    fun openLike(opening: Opening) {
+        settings.edit {
+            putBoolean(KEY_SLAMS, opening.slams)
+            putBoolean(KEY_ENTRANCES, opening.sounds)
+        }
+        openingState.value = opening
+    }
+
     private companion object {
+        const val KEY_SLAMS = "slams"
+        const val KEY_ENTRANCES = "entrances"
         const val KEY_SET = "set"
         const val KEY_GRID = "grid"
         const val KEY_DETAILS = "details"
