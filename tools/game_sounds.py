@@ -8,9 +8,6 @@
 Everything in the list comes from the game's own files. build_index.py makes the app's card list with it.
 
 - cards: for each collectible card with sounds, its moments and their clips. See card_links.py.
-- starts: {card: {clip: [seconds, volume]}} for what is heard when a card is played, if it doesn't start
-  right away or isn't as loud as it could be.
-- landings: the clips that the game plays when a cheap, a dearer and an expensive minion hit the board.
 - heroes, characters, names: which character a hero is, what characters are called, and the names of
   cards that are in a condition.
 - runes: which runes a card needs. This has nothing to do with sounds, but it is in the same table, and
@@ -33,17 +30,10 @@ import re
 import sys
 
 import vorbis_headers
-from card_links import match_case, read_definition, read_manifest, read_sound, read_starts, read_tables
+from card_links import match_case, read_definition, read_manifest, read_sound, read_tables
 from game_files import Game, check, unpack
 from sound_places import PCM_16, VORBIS, find, pieces_start, read_bank, read_bundle, span, take
 from unity_file import UnityFile
-
-# FX_MinionSummon_Drop, FX_MinionSummonMedium_Drop and FX_MinionSummonLarge_Drop.
-LANDINGS = [
-    "2630d970c5e7b3f4ebd2bd88723877ed",
-    "e8156a1774bc01842997caafeda10dff",
-    "6333c47f94721cf47973194066d58cb7",
-]
 
 UNITY_VERSION = re.compile(rb"\d{4}\.\d+\.\d+[abfp]\d+")
 AT_ONCE = 16
@@ -88,7 +78,7 @@ def definitions_in(job):
 
 
 def prefabs_in(job):
-    return _read_all(job, lambda file, prefab: (*read_sound(file, prefab), read_starts(file, prefab)))
+    return _read_all(job, read_sound)
 
 
 def clips_in(job):
@@ -126,11 +116,6 @@ def read_back(stored, first, place):
     return 0, None
 
 
-def music_of(moment):
-    """Most music is for when the card is played, and then it is just "music"."""
-    return "music" if moment == "play" else f"music {moment}"
-
-
 def read_game(game):
     reader = Reader(game)
     cards, where = read_manifest(reader.one("asset_manifest.unity3d"))
@@ -144,25 +129,20 @@ def read_game(game):
     for _, found in reader.many("Sound prefabs", wanted, where, prefabs_in):
         prefabs |= found
 
-    links, starts = {}, {}
+    links = {}
     for card, number in cards.items():
-        entries, own = [], {}
+        entries = []
         for moment, prefab in definitions.get(number, []):
-            music, lines, waits = prefabs.get(prefab, (False, [], {}))
+            music, lines = prefabs.get(prefab, (False, []))
             if lines:
-                entries.append([music_of(moment) if music else moment, lines])
-            if moment == "play":
-                own |= waits
+                entries.append(["music" if music else moment, lines])
         if entries:
             links[card] = entries
-        if own:
-            starts[card] = own
 
     lines = [line for entries in links.values() for _, lines in entries for line in lines]
     match_case(lines, tables.names)
     files, sounds = [], {}
-    wanted = {clip for line in lines for clip in line[0]} | {*LANDINGS}
-    for file, (first, found) in reader.many("Sounds", wanted, where, clips_in):
+    for file, (first, found) in reader.many("Sounds", {c for line in lines for c in line[0]}, where, clips_in):
         key, start, _ = game.where(file)
         for number, (name, *place) in found.items():
             sounds[number] = [name, place[0], len(files), *place[1:]] if place else [name]
@@ -171,8 +151,6 @@ def read_game(game):
     asked = {line[1][2] for line in lines if len(line) > 1 and line[1][1] == "card"}
     return {
         "cards": links,
-        "starts": starts,
-        "landings": LANDINGS,
         "heroes": {card: who for card, who in tables.heroes.items() if card in cards or card in asked},
         "characters": tables.characters,
         "names": {card: tables.names[card] for card in sorted(asked) if card in tables.names},
