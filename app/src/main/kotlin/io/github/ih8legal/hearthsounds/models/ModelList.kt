@@ -25,16 +25,25 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 @Serializable
 class ModelList(
-    val servers: List<String>,
-    private val files: List<GameFile>,
-    private val pieces: List<List<Int>>,
-    private val textures: List<List<Int>>,
-    private val meshes: List<ModelMesh>,
+    override val servers: List<String>,
+    override val files: List<GameFile>,
+    override val pieces: List<List<Int>>,
+    override val textures: List<List<Int>>,
+    override val meshes: List<ModelMesh>,
     private val models: List<Model>,
     /** Which model each card has. */
     private val cards: Map<String, Int>,
-) {
+) : ModelParts {
     fun model(card: String): Model? = cards[card]?.let(models::get)
+}
+
+/** Where Blizzard's servers keep the meshes and textures for something that is painted live. */
+interface ModelParts {
+    val servers: List<String>
+    val files: List<GameFile>
+    val pieces: List<List<Int>>
+    val textures: List<List<Int>>
+    val meshes: List<ModelMesh>
 
     fun texture(number: Int): TextureSource = TextureSource(files, textures[number])
 
@@ -143,13 +152,17 @@ class ModelPaint(
     val ramp: Map<String, Numbers>? = null,
     val color: Numbers? = null,
     val points: Boolean = false,
+    val rim: Rim? = null,
     val glow: PaintTexture? = null,
     val mask: PaintTexture? = null,
     val dissolve: Numbers? = null,
     val dissolvesWithSecond: Boolean = false,
     val light: Numbers? = null,
     val ready: Boolean = false,
+    val mixed: Boolean = false,
+    val bright: Boolean = false,
     val darkens: Boolean = false,
+    val shades: Boolean = false,
     val even: Boolean = false,
     val solid: Boolean = false,
 ) {
@@ -166,6 +179,19 @@ class ModelPaint(
     /** Every texture it takes to paint this. */
     val textures: Set<Int> get() = look?.textures ?: steps.values.flatMapTo(mutableSetOf()) { listOfNotNull(it.texture, it.flow) }
 }
+
+/** What the edges of a mesh look like, where it turns away from us. */
+@Serializable
+class Rim(
+    val color: Numbers,
+    val alpha: Numbers? = null,
+    /** How much of it counts as an edge. */
+    val width: Numbers? = null,
+    /** If there is one, everything is multiplied with a color that goes from this one to the other. */
+    val front: Numbers? = null,
+    /** How it goes there. */
+    val power: Numbers? = null,
+)
 
 /** A texture that a paint uses, and what for. */
 @Serializable
@@ -184,6 +210,9 @@ class PaintTexture(
     val adds: Boolean = false,
     val whole: Boolean = false,
     val fades: Boolean = false,
+    val free: Boolean = false,
+    /** It lies on the board instead of moving with the thing. */
+    val global: Boolean = false,
     // Only effects have these.
     val size: Numbers? = null,
     val move: Numbers? = null,
@@ -208,8 +237,13 @@ class ModelMesh(
     val uv: List<Int>? = null,
     val uv2: List<Int>? = null,
     val tint: List<Int>? = null,
+    /** Which way it faces. */
+    val normal: List<Int>? = null,
     /** Which point of a recording it is, as a share of all of them. */
     val number: List<Int>? = null,
+    /** How much each of the bones moves it that hold it, and which ones these are. There is a fourth number: how many. */
+    val weights: List<Int>? = null,
+    val holders: List<Int>? = null,
 ) {
     val pointsPiece get() = points[0]
     val pointsStart get() = points[1]

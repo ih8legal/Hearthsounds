@@ -17,6 +17,7 @@ __pycache__/
 # Made by CI from public card data, never committed
 app/src/main/assets/index.json
 app/src/main/assets/art/
+app/src/main/assets/entrances/
 shots/
 game-sounds.json
 game-art.json

@@ -88,7 +88,7 @@ class ArrivalTest : ScreenTest(details = true, slams = true) {
     }
 
     @Test
-    fun anExpensiveCardLandsHard() = film("Ragnaros, Lightlord", "47-heavy-landing")
+    fun anExpensiveCardLandsHard() = film("War Golem", "47-heavy-landing")
 
     @Test
     fun aCheapCardLandsLightly() = film("Leper Gnome", "48-light-landing")
@@ -96,7 +96,7 @@ class ArrivalTest : ScreenTest(details = true, slams = true) {
     @Test
     fun aCardInBetweenAtNight() {
         Phone.shell("cmd uimode night yes")
-        film("Loatheb", "49-medium-landing")
+        film("Chillwind Yeti", "49-medium-landing")
     }
 
     @Test
@@ -119,7 +119,7 @@ class ArrivalTest : ScreenTest(details = true, slams = true) {
             }
 
         fun start(waits: Boolean): Arrival {
-            val new = Arrival(index.cards.first { it.name == "Loatheb" }, Rect(0f, 900f, 300f, 1_320f), waits)
+            val new = Arrival(index.cards.first { it.name == "Chillwind Yeti" }, Rect(0f, 900f, 300f, 1_320f), waits)
             new.to = Rect(200f, 100f, 800f, 940f)
             change { arrival = new }
             return new
@@ -133,7 +133,7 @@ class ArrivalTest : ScreenTest(details = true, slams = true) {
         val waiting = start(waits = true)
         compose.mainClock.advanceTimeBy(LANDS)
         assertFalse(waiting.hasLanded)
-        change { waiting.mayLand = true }
+        change { waiting.hasSound = true }
         compose.mainClock.advanceTimeBy(FALLS)
         assertTrue(waiting.hasLanded)
 
@@ -151,9 +151,9 @@ class ArrivalTest : ScreenTest(details = true, slams = true) {
         Phone.turn(UiAutomation.ROTATION_FREEZE_90)
         button("change set") // Now the list is there.
         val search = compose.onNode(hasSetTextAction())
-        search.performTextReplacement("Loatheb")
+        search.performTextReplacement("Chillwind Yeti")
         search.performImeAction() // The keyboard leaves no room for any cards.
-        val tile = button("Loatheb")
+        val tile = button("Chillwind Yeti")
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         tile.performClick()
@@ -161,7 +161,7 @@ class ArrivalTest : ScreenTest(details = true, slams = true) {
         val flying = compose.onNodeWithTag("flying card").getUnclippedBoundsInRoot()
         compose.mainClock.autoAdvance = true
         button("Back")
-        val landed = compose.onNode(hasContentDescription("Loatheb") and hasClickAction()).getUnclippedBoundsInRoot()
+        val landed = compose.onNode(hasContentDescription("Chillwind Yeti") and hasClickAction()).getUnclippedBoundsInRoot()
         val screen = compose.onRoot().getUnclippedBoundsInRoot()
         assertTrue("$landed on $screen", landed.height > screen.height)
         assertEquals(landed, flying)

@@ -77,7 +77,7 @@ class CardFaceTest {
     fun `a hero card also has the frame that its hero has on the board`() {
         val hero = card("HERO", armor = 5)
         assertTrue(hero.becomesHero)
-        assertEquals(listOf("HERO", "SKIN"), listOf(false, true).map { hero.face(CardLook(), asHero = it).kind })
+        assertEquals(listOf("HERO", "SKIN"), listOf(false, true).map { hero.face(CardLook(), onBoard = it).kind })
         assertFalse(card().becomesHero)
     }
 

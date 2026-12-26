@@ -118,6 +118,22 @@ class CardSounds(unittest.TestCase):
             [sounds.starts(card, sounds.of(card)) for card in cards], [{"VO_Play": [0.25, 1], "Horns": [0, 0.8]}, {}]
         )
 
+    def test_a_minion_that_comes_into_play_in_its_own_way(self):
+        found = game({"A": [one("play", "VO_Play"), one("music", "Horns")], "B": []}, "crash", "roar")
+        clip = {sound[0]: number for number, sound in found["sounds"].items()}
+        found["starts"] = {"A": {clip["VO_Play"]: [0.25, 0.9]}}
+        found["entrances"] = {
+            "A": {"voice": 1.5, "heard": [[clip["crash"], 0, 1], [clip["roar"], 0.7, 0.5, 2]]},
+            "B": {"voice": 0, "heard": [[clip["crash"], 0, 1]]},
+        }
+        cards = [{"id": card, "name": card, "type": "MINION"} for card in "AB"]
+        sounds = b.Sounds(found, cards)
+        rows = [sounds.of(card) for card in cards]
+        self.assertEqual(rows[0][0][1:], ("Entrance", ["VO_Play", "Horns", "crash", "roar"]))
+        self.assertEqual(rows[1][0][1:], ("Entrance", ["crash"]))
+        starts = [sounds.starts(card, own) for card, own in zip(cards, rows)]
+        self.assertEqual(starts, [{"VO_Play": [1.75, 0.9], "Horns": [1.5, 1], "roar": [0.7, 0.5, 2]}, {}])
+
     def test_a_spell_has_what_is_heard_when_it_is_cast(self):
         found = game({"A": [one("music", "Horns")]}, "whoosh", "bang", "Lost", "A_Effect")
         clip = {sound[0]: number for number, sound in found["sounds"].items()}

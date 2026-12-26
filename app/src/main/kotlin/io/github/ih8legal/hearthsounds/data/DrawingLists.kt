@@ -64,7 +64,7 @@ class DrawingLists<T>(
         val found = onPhone.mapNotNull { open -> runCatching { open().use { it.readBytes() } }.getOrNull() }
         val right = found.find { mark.isNotEmpty() && sha1(it).startsWith(mark) }
         return try {
-            val bytes = right ?: download("$PUBLISHED/art-$schema/$name.json.gz")
+            val bytes = right ?: client.unpacked("$PUBLISHED/art-$schema/$name.json.gz")
             DrawingList(read(bytes), isRight = true).also { list ->
                 last = mark to list
                 if (right == null) saved.keep(bytes)
@@ -75,12 +75,6 @@ class DrawingLists<T>(
         }
     }
 
-    private fun download(url: String): ByteArray =
-        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-            if (response.code != HTTP_OK) throw IOException("$url answered ${response.code}")
-            GZIPInputStream(response.body.byteStream()).use { it.readBytes() }
-        }
-
     private fun read(bytes: ByteArray): T =
         try {
             make(bytes.decodeToString())
@@ -88,3 +82,10 @@ class DrawingLists<T>(
             throw IOException("The list can't be read", e)
         }
 }
+
+/** What is in a file that was published with gzip. */
+internal fun OkHttpClient.unpacked(url: String): ByteArray =
+    newCall(Request.Builder().url(url).build()).execute().use { response ->
+        if (response.code != HTTP_OK) throw IOException("$url answered ${response.code}")
+        GZIPInputStream(response.body.byteStream()).use { it.readBytes() }
+    }

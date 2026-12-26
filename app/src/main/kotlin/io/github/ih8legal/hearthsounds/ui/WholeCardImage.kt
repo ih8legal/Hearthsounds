@@ -40,7 +40,7 @@ const val CARD_EDGE = 0.08f
  * A whole card, as large as there is room.
  *
  * @param large see [WholeCard]. The small picture from the library is shown until this one is there.
- * @param asHero if it should look like the hero that one becomes with it
+ * @param onBoard if it should look like it does on the board of the game, once it was played
  */
 @Composable
 fun WholeCardImage(
@@ -48,15 +48,15 @@ fun WholeCardImage(
     index: CardIndex,
     modifier: Modifier,
     large: Boolean = false,
-    asHero: Boolean = false,
+    onBoard: Boolean = false,
     onSize: (Size) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val whole = WholeCard(card, index, large, asHero)
+    val whole = WholeCard(card, index, large, onBoard)
     val small =
         remember(whole) {
             context.imageLoader.memoryCache
-                ?.get(MemoryCache.Key(WholeCard(card, index, asHero = asHero).key))
+                ?.get(MemoryCache.Key(WholeCard(card, index, onBoard = onBoard).key))
                 ?.image
                 ?.asPainter(context)
         }
