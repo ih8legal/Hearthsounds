@@ -43,15 +43,15 @@ def work(job):
                     if f(swap): slides.append((P.tree(which)["m_Name"], [round(x, 2) for x in st], {k: round(float(one(q)), 2) for k, q in ways(st).items()}))
                     else: plain.append((P.tree(which)["m_Name"], [round(x, 2) for x in st], round(float(one(np.array(st[:2]) * G + np.array(st[2:]))), 2)))
     except Exception: slides.append(("BAD", traceback.format_exc()[-300:], {}))
-    P.forget(25)
+    P.forget(12); D._tex.clear(); pictures.clear() if 'pictures' in dir() else None
     return card, mask, slides, plain
 def main():
     global P, U, D
     t0 = time.time(); D = Dia(); P = D.parts; U = D.reader.unity; collectible = read_tables(D.reader.one("dbf.unity3d")).collectible; by = {n: c for c, n in P.cards.items() if c in collectible}; wanted = {}
     for _, found in D.reader.many("Card definitions", set(by), P.where, summons_in):
         for n, x in found.items(): wanted.setdefault(x, []).append(by[n])
-    jobs = sorted(((x, sorted(c)[0]) for x, c in wanted.items()), key=lambda j: P.where.get(j[0]) or ""); masks = collections.Counter(); cards = collections.defaultdict(set); slides, plain = [], []
-    with multiprocessing.get_context("fork").Pool(4) as pool:
+    jobs = sorted(((x, sorted(c)[0]) for x, c in wanted.items()), key=lambda j: P.where.get(j[0]) or "")[::2]; masks = collections.Counter(); cards = collections.defaultdict(set); slides, plain = [], []
+    with multiprocessing.get_context("fork").Pool(3) as pool:
         for card, mask, a, b in pool.imap(work, jobs, chunksize=4):
             masks += mask; [cards[k].add(card) for k in mask]; slides += [(card, *x) for x in a]; plain += [(card, *x) for x in b]
     for k, v in masks.most_common(): print("MASK", v, len(cards[k]), "cards", k, sorted(cards[k])[:8])
