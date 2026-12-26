@@ -79,6 +79,12 @@ class Frames(unittest.TestCase):
         around, _ = draw(portrait, m_portraitMesh=2, around_art=True)["parts"]
         self.assertEqual(around["use"], ["class"])
 
+    def test_a_diamond_card_brings_what_is_behind_its_scene(self):
+        behind = thing("behind", 2, mesh="oval", materials=["plate"])
+        (part,) = draw(behind, marks=(), m_portraitMeshRTT_background=2)["parts"]
+        self.assertEqual((part["use"], part["only"]), (["backdrop"], ["model"]))
+        self.assertEqual([texture[0] for texture in part["textures"]], [-1, "default mark"])
+
     def test_the_icon_of_the_set_is_the_second_texture(self):
         (part,) = draw(thing("plate", mesh="plate", materials=["plate"]))["parts"]
         self.assertEqual((part["use"], [t[0] for t in part["textures"]]), (["mark"], ["stone", -1]))

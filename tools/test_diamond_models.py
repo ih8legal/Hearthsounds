@@ -140,6 +140,24 @@ class Paints(unittest.TestCase):
         self.assertEqual([round(abs(n), 5) for n in back], [0, 0, 0, 1])
 
 
+class Models(unittest.TestCase):
+    def test_what_is_in_and_behind_the_opening(self):
+        """Few cards have meshes of their own for that, and not all have a texture for what is behind the scene."""
+        things = {1: thing("root", 2), 2: placed(1), 3: thing("plane", 4, 5), 4: placed(3)}
+        things[5] = ("MeshFilter", {"m_Mesh": link(6)})
+        models = d.Models(some_parts({"one": Things(things)}), "6000")
+        models.parts.numbered = lambda number, kind: ("one", {"a": 3, "b": 3, "c": 7}[number[0]])
+        models.lists = types.SimpleNamespace(
+            meshes=[{"at": [0, 4, 48], "uv": [12, 4, 48]}] * 2,
+            model=lambda mesh, fields: (mesh, fields["uv"]) == (("one", 6), 6),
+            texture=lambda texture: texture,
+        )
+        own = {"plane": "in.fbx:" + "a" * 32, "wall": "behind.fbx:" + "b" * 32, "backdrop": "sky.png:" + "c" * 32}
+        found = models.model(("one", 1), own)
+        self.assertEqual([found[name] for name in own], [0, 1, ("one", 7)])
+        self.assertFalse(own.keys() & models.model(("one", 1), dict.fromkeys(own, "")).keys())
+
+
 class Meshes(unittest.TestCase):
     COUNT = 3
 
@@ -189,9 +207,9 @@ class Meshes(unittest.TestCase):
         with self.assertRaises(ValueError):
             models._recording(made | {"frames": 3}, 0)
         models.lists.meshes = [{"at": [0, 4, 24], "uv": [12, 4, 24]}, {"at": [0, 4, 12], "uv": [48, 4, 24]}]
-        self.assertEqual(models._for_frame(0), 0)
+        self.assertEqual(models._for_frame(0, d.POINTS), 0)
         with self.assertRaises(ValueError):
-            models._for_frame(1)
+            models._for_frame(1, d.POINTS)
 
     def test_where_the_numbers_of_the_points_are(self):
         self.assertEqual([d.point_numbers(*self.tree(numbered)) for numbered in ((6,), (5,), (5, 6))], [6, 5, 5])

@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.RectF
 import android.util.Half
 import io.github.ih8legal.hearthsounds.art.ArtVersion
+import io.github.ih8legal.hearthsounds.art.TextureSource
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.DrawingList
@@ -51,6 +52,12 @@ class DiamondFrame(
      * picture. Both go from 0 to 1, to the right and up.
      */
     val window: FloatArray,
+)
+
+/** A texture's pixels, the lowest row first. */
+class LoadedPixels(
+    val source: TextureSource,
+    val pixels: ByteBuffer,
 )
 
 /** A mesh with the bytes of its points and corners, just like they are in the game's files. */
@@ -146,7 +153,7 @@ class CardPictures(
         }
 
     /**
-     * @param backdrop the color behind the scene
+     * @param backdrop what is behind the scene, if that can be seen
      * @param window the mesh that the scene's picture is painted on, if it isn't the one of the frame
      * @param wall the same for what is behind the scene
      * @throws IOException if something for it can't be loaded
@@ -155,7 +162,7 @@ class CardPictures(
         card: Card,
         index: CardIndex,
         width: Int,
-        backdrop: List<Float>,
+        backdrop: LoadedPixels?,
         window: LoadedMesh?,
         wall: LoadedMesh?,
     ): DiamondFrame = withKit(index) { kit -> kit.diamondFrame(card.face(kit.list.look(card.id)), width, backdrop, window, wall) }
@@ -312,19 +319,22 @@ class CardPictures(
         suspend fun diamondFrame(
             face: CardFace,
             width: Int,
-            backdrop: List<Float>,
+            backdrop: LoadedPixels?,
             window: LoadedMesh?,
             wall: LoadedMesh?,
         ): DiamondFrame {
             val box = CardBox.DIAMOND
-            val (scene, others) = list.layers(face, ArtVersion.DIAMOND, backdrop).partition { it.first == CardLayer.MODEL }
-            val opening = scene.single().let { if (window == null) it else it.copy(mesh = OWN_WINDOW, piece = 0) }
-            val layers = others.map { if (it.isBackdrop && wall != null) it.copy(mesh = OWN_WALL, piece = 0) else it }
-            val own = mapOf(OWN_WINDOW to window, OWN_WALL to wall)
+            // Meshes that a scene brings along get the number of what they are for.
+            val own = mapOf(CardLayer.MODEL to window, CardLayer.BACKDROP to wall)
+            val (inside, frame) = list.layers(face, ArtVersion.DIAMOND).partition { it.first in own }
+            val (opening, behind) =
+                own.map { (what, mesh) ->
+                    inside.single { it.first == what }.let { if (mesh == null) it else it.copy(mesh = what, piece = 0) }
+                }
             return DiamondFrame(
-                behind = draw(layers, emptyList(), box, width, own = own),
+                behind = draw(listOf(behind) + frame, emptyList(), box, width, backdrop = backdrop, own = own),
                 // What the scene can hide isn't there once more, because the opening comes first.
-                front = draw(listOf(opening) + layers, texts(face, ArtVersion.DIAMOND), box, width, own = own),
+                front = draw(listOf(opening) + frame, texts(face, ArtVersion.DIAMOND), box, width, own = own),
                 window =
                     places(window ?: loaded(opening.mesh), opening)
                         .flatMap { (right, up, u, v) ->
@@ -340,6 +350,7 @@ class CardPictures(
             box: CardBox,
             width: Int,
             art: Bitmap? = null,
+            backdrop: LoadedPixels? = null,
             own: Map<Int, LoadedMesh?> = emptyMap(),
         ): Bitmap {
             val numbers = layers.map { it.mesh } + texts.map { (room) -> room.mesh ?: CardLayer.SQUARE }
@@ -353,8 +364,12 @@ class CardPictures(
                     val ownMeshes = own.filterKeys(numbers::contains).mapValues { (_, loaded) -> mesh(checkNotNull(loaded)) }
                     val meshes = listed + ownMeshes
                     try {
-                        val ownArt = art?.let(::texture)?.also { pictures += it }
-                        val painted = layers.map { it.on(meshes.getValue(it.mesh), textures, ownArt) }
+                        val given =
+                            mapOf(
+                                CardLayer.ART to art?.let(::texture)?.also { pictures += it },
+                                CardLayer.BACKDROP to backdrop?.let { texture(it.source, it.pixels.duplicate()) }?.also { pictures += it },
+                            )
+                        val painted = layers.map { it.on(meshes.getValue(it.mesh), textures[it.first] ?: given[it.first], textures) }
                         val writing =
                             written.map { (room, picture) ->
                                 val texture = texture(picture).also { pictures += it }
@@ -377,8 +392,8 @@ class CardPictures(
 
         private fun CardLayer.on(
             mesh: GlMesh,
+            texture: GlTexture?,
             textures: Map<Int, GlTexture>,
-            art: GlTexture?,
         ): GlLayer =
             GlLayer(
                 mesh = mesh,
@@ -387,15 +402,15 @@ class CardPictures(
                 brush =
                     when {
                         first == CardLayer.MODEL -> Brush.WINDOW
-                        first == CardLayer.ART && art == null -> Brush.HOLE
+                        first == CardLayer.ART && texture == null -> Brush.HOLE
                         else -> Brush.entries[paint.ordinal]
                     },
-                first = if (first == CardLayer.ART) art else textures[first],
+                first = texture,
                 firstPart = firstPart,
                 second = textures[second],
                 secondPart = secondPart,
                 right = right?.let(textures::get),
-                color = color,
+                color = if (first == CardLayer.BACKDROP && texture == null) BLACK else color,
                 secondColor = secondColor,
                 split = split,
                 halves = right != null || paint == PartPaint.TINT,
@@ -461,9 +476,8 @@ class CardPictures(
     }
 
     private companion object {
-        /** The meshes that a scene has instead of the frame's. */
-        const val OWN_WINDOW = -2
-        const val OWN_WALL = -3
+        /** This is what the game has behind some scenes that cover everything there. */
+        val BLACK = listOf(0f, 0f, 0f, 1f)
 
         /** How much of its red, green and blue is left in the light on the game's board. */
         val DUST = floatArrayOf(0.8f, 0.73f, 0.65f)

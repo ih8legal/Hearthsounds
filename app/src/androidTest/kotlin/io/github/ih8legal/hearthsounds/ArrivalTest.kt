@@ -1,14 +1,24 @@
 package io.github.ih8legal.hearthsounds
 
+import android.app.UiAutomation
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -71,6 +81,25 @@ class ArrivalTest : ScreenTest(details = true, slams = true) {
     fun aCardInBetweenAtNight() {
         Phone.shell("cmd uimode night yes")
         film("Loatheb", "49-medium-landing")
+    }
+
+    @Test
+    fun aCardThatIsHigherThanTheScreenKeepsItsSize() {
+        Phone.turn(UiAutomation.ROTATION_FREEZE_90)
+        val tile = findCard("Loatheb")
+        // The keyboard leaves no room for any cards.
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        tile.performClick()
+        compose.mainClock.advanceTimeBy(FLIES)
+        val flying = compose.onNodeWithTag("flying card").getUnclippedBoundsInRoot()
+        compose.mainClock.autoAdvance = true
+        button("Back")
+        val landed = compose.onNode(hasContentDescription("Loatheb") and hasClickAction()).getUnclippedBoundsInRoot()
+        val screen = compose.onRoot().getUnclippedBoundsInRoot()
+        assertTrue("$landed on $screen", landed.height > screen.height)
+        assertEquals(landed, flying)
     }
 
     private companion object {
