@@ -155,6 +155,9 @@ class ModelPaint(
     val rim: Rim? = null,
     val glow: PaintTexture? = null,
     val mask: PaintTexture? = null,
+    val window: Window? = null,
+    /** It fades where it comes close to the board: how high it is gone, and how much higher all of it is there. */
+    val sinks: Numbers? = null,
     val dissolve: Numbers? = null,
     val dissolvesWithSecond: Boolean = false,
     val light: Numbers? = null,
@@ -191,6 +194,16 @@ class Rim(
     val front: Numbers? = null,
     /** How it goes there. */
     val power: Numbers? = null,
+)
+
+/** Only what is in the middle of it can be seen. It can be moved over a mesh, so that one end appears first and goes first. */
+@Serializable
+class Window(
+    /** How wide and high it is, and how far to the right and up. */
+    val part: Numbers,
+    val by: Numbers,
+    /** How much of the mesh can be seen in each corner of its texture. */
+    val corners: Numbers? = null,
 )
 
 /** A texture that a paint uses, and what for. */
