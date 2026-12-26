@@ -81,11 +81,11 @@ Commit and push after each one. The Android app has to build after every step.
 
 ## Handoff
 
-**Done:** steps 1, 2 and 3. Step 4 is implemented in this commit: browser card/drawing-list repositories use Cache Storage; game range downloads and decoded WAV sounds are cached; browser audio uses Web Audio with FMOD Vorbis packets wrapped as Ogg; browser sharing uses the Web Share API for audio files and falls back to downloads. Android and browser now share service contracts for card indexes, sound loading/playback, sharing, and library settings. Android adapters preserve the existing OkHttp transport, Media3 player, and native share/export behavior. The Android library model now implements the common library-model contract, and the browser has its own implementation.
+**Done:** steps 1, 2 and 3. Step 4 platform services are implemented and pushed. The browser has Cache Storage-backed card/drawing lists, game ranges and decoded WAV sounds, Web Audio playback, Web Share/download support, and browser implementations of the shared platform interfaces. Android adapters preserve the existing OkHttp transport, Media3 player and native sharing.
 
-**Build status:** Android build and unit tests passed on the preceding commit. The emulator/screenshot job is still running; do not push until it finishes because a new push cancels it. The web job exposed a Kotlin/Wasm promise interop issue, and the SHA-1 bridge has been corrected to return a JavaScript object. The next push will verify these services together.
+**Build status:** CI found one Android compile error: `App.kt` imported `AndroidShareService` from the wrong package. This commit corrects that import. The Android unit tests and emulator suite have not yet run against the platform-services commit; the previous emulator job on the preceding commit reached its 45-minute limit and was cancelled. The browser SHA-1 promise interop issue was also corrected in the platform-services commit.
 
-**Next step:** move the library, card-art tiles, class and filter sheets, and settings UI into `shared`; add the browser card page and hash navigation; then complete the browser screenshot and interaction matrix.
+**Next step:** run CI again after this import fix. Once the platform-services commit builds, push the prepared shared UI and browser-navigation step.
 
 **Tried and failed:** a local clone still fails because this environment cannot resolve `github.com`; use the GitHub connection to push and CI as the compiler.
 

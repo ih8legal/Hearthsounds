@@ -11,6 +11,7 @@ import io.github.ih8legal.hearthsounds.art.ArtStore
 import io.github.ih8legal.hearthsounds.art.loadArt
 import io.github.ih8legal.hearthsounds.audio.AndroidSoundPlayback
 import io.github.ih8legal.hearthsounds.audio.AndroidSoundRepository
+import io.github.ih8legal.hearthsounds.audio.AndroidShareService
 import io.github.ih8legal.hearthsounds.audio.SoundPlayback
 import io.github.ih8legal.hearthsounds.audio.SoundRepository
 import io.github.ih8legal.hearthsounds.audio.SoundPlayer
@@ -31,7 +32,6 @@ import io.github.ih8legal.hearthsounds.models.ModelList
 import io.github.ih8legal.hearthsounds.platform.CardIndexRepository
 import io.github.ih8legal.hearthsounds.platform.HearthsoundsPlatform
 import io.github.ih8legal.hearthsounds.ui.AndroidLibrarySettings
-import io.github.ih8legal.hearthsounds.share.AndroidShareService
 import io.github.ih8legal.hearthsounds.share.ShareService
 import io.github.ih8legal.hearthsounds.share.Sharing
 import kotlinx.coroutines.CoroutineScope
