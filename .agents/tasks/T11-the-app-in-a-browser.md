@@ -1,8 +1,8 @@
 ---
 id: T11
 title: The app in a browser
-agent: antigravity
-status: working
+agent: codex
+status: ready
 ---
 
 # T11: The app in a browser
@@ -89,3 +89,4 @@ Commit and push after each one. The Android app has to build after every step.
 ## Log
 
 - 2026-12-25 created for antigravity
+- 2026-12-26 antigravity -> codex: Antigravity's free limit is used up
