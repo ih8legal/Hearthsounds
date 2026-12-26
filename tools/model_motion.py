@@ -24,7 +24,7 @@ STEEP = 1e8  # a slope that means a jump
 PLACE, TURN, SIZE, DEGREES = 1, 2, 3, 4
 WIDTHS = {PLACE: 3, TURN: 4, SIZE: 3, DEGREES: 3}
 TRANSFORM, THING = 4, 1  # Unity's numbers for what an animation can change
-RENDERERS = {23, 137}
+RENDERERS = {23, 137, 199}  # what paints a mesh, one with bones, and particles
 HOLD = 1  # stays like it was at the end of a clip
 
 
@@ -96,6 +96,10 @@ class Animation:
 
     def paths(self):
         return {path for path, *_ in self._curves}
+
+    def moved(self):
+        """(path, kind, what) for everything that this changes."""
+        return list(self._curves)
 
     def at(self, path, kind, what, time):
         """The numbers of something at a time, or None if this doesn't change it."""

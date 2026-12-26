@@ -51,7 +51,6 @@ import collections
 import json
 import math
 import pathlib
-import struct
 import sys
 import traceback
 
@@ -60,6 +59,7 @@ from card_frames import times as put_in
 from card_links import number, read_tables
 from game_files import Game, check, unpack
 from game_parts import UV, UV2, UV3, Lists, Parts
+from mesh_points import HOLDERS, NORMAL, WEIGHTS, columns, corners_of
 from model_machine import read_machine
 from model_motion import (
     DEGREES,
@@ -90,11 +90,13 @@ SCENE = "PortraitScene"  # what heroes have
 # The camera that takes the picture: where it looks at, and how much it sees. From drawing all models with the frame.
 VIEW = [-0.005, 0.11, 2.575]
 QUEUES = {"Background": 1000, "Geometry": 2000, "AlphaTest": 2450, "Transparent": 3000, "Overlay": 4000}
+OTHER_PASSES = ("ShadowCaster", "Glow", "Depth", "Motion")
 OPAQUE, SRC_ALPHA = [1, 0, 1, 0], 5
 FRONT_ONLY = 2
 POINTS = {"at": 0, "uv": UV}  # what the app needs to know of every mesh, with Unity's numbers for that
 BEHIND = {"at": 0, "uv": UV3, "uv2": UV2}  # and of the one behind the scene, see game_frames.py
 COLORS = 3
+BONES = {"weights": WEIGHTS, "holders": HOLDERS}  # how much each bone moves a point, and which ones these are
 MIDDLE = 128 / 255  # what the second number is where the first one says which point of the recording it is
 TOLERANCES = {"part": 0.0004, "fade": 0.002, "size": 0.002, "move": 0.0005, "turn": 0.002, "push": 0.002, "by": 0.0002}
 TOLERANCE = 0.004  # for colors and everything else
@@ -167,6 +169,7 @@ class Node:
         self.name, self.above, self.path, self.active = name, above, path, active
         self.at = None  # its place, turn and size
         self.mesh, self.drawn, self.order, self.materials = None, False, 0, []
+        self.bones = []
         self.recording = self.controller = self.director = self.machine = None
         self.animates = False  # whether its controller starts on its own
 
@@ -195,7 +198,7 @@ class Scene:
     def _walk(self, place, above, path):
         file = self.parts.file(self.file)
         fields = file.tree(place)
-        node = Node(fields["m_Name"], above, path, bool(fields["m_IsActive"]))
+        node = self._node(fields["m_Name"], above, path, bool(fields["m_IsActive"]))
         here = len(self.nodes)
         self.nodes.append(node)
         below = []
@@ -226,10 +229,17 @@ class Scene:
             elif kind == "PlayableDirector":
                 tree = file.tree(component)
                 node.director = tree if tree["m_Enabled"] else None
+            self._component(node, kind, component)
         self._by_place[place] = here
         for child in below:
             name = file.tree(child)["m_Name"]
             self._walk(child, here, f"{path}/{name}" if path else name)
+
+    def _node(self, *about):
+        return Node(*about)
+
+    def _component(self, node, kind, place):
+        """Reads what models don't have but other scenes do."""
 
     def _is_on(self, node):
         while node:
@@ -238,7 +248,7 @@ class Scene:
             node = self.nodes[node.above] if node.above is not None else None
         return True
 
-    def _read_timeline(self, director):
+    def _read_timeline(self, director, begins=0):
         asset = self.parts.follow(self.file, director["m_PlayableAsset"])
         if not asset:
             return
@@ -260,19 +270,24 @@ class Scene:
                 played = self.parts.follow(track[0], clip["m_Asset"])
                 fields = self.parts.tree(played) if played else {}
                 animation = self.parts.follow(played[0], fields["m_Clip"]) if fields.get("m_Clip") else None
-                clips.append((Clip(clip), fields, animation and Animation(self.parts.tree(animation))))
+                clip = Clip(clip | {"m_Start": begins + clip["m_Start"]})
+                clips.append((clip, fields, animation and Animation(self.parts.tree(animation))))
             own = tree.get("m_InfiniteClip") or tree.get("m_AnimClip")
             own = self.parts.follow(track[0], own) if own else None
             if own:  # A track can also have been recorded without any clips.
                 animation = Animation(self.parts.tree(own))
-                all_of_it = {"m_Start": 0, "m_Duration": animation.ends, "m_TimeScale": 1, "m_ClipIn": 0}
+                all_of_it = {"m_Start": begins, "m_Duration": animation.ends, "m_TimeScale": 1, "m_ClipIn": 0}
                 clips.append((Clip(all_of_it | {"m_PostExtrapolationMode": 1}), {}, animation))
-            self.timeline.add(script, tree["m_Name"], bound.get(track), clips)
+            self._track(script, tree, bound.get(track), clips, director)
             for child in tree.get("m_Children", []):
                 read(child)
 
         for track in self.parts.tree(asset)["m_Tracks"]:
             read(track)
+
+    def _track(self, script, tree, thing, clips, director):
+        """Adds a track of a timeline: the class of its script, its fields, what it is for, and its clips."""
+        self.timeline.add(script, tree["m_Name"], thing, clips)
 
     def _read_machine(self, i):
         def thing(meant):
@@ -285,8 +300,8 @@ class Scene:
         recordings = {n: node.recording for n, node in enumerate(self.nodes) if node.recording and self._is_on(node)}
         read_machine(self.nodes[i].machine, thing, recordings, self._animation, self.timeline)
 
-    def _animation(self, i, state=None):
-        """What the animator on a thing plays in its state with this name, or else first."""
+    def _animation(self, i, state=None, number=None):
+        """What the animator on a thing plays in its state with this name or number, or else first."""
         controller = self.nodes[i].controller
         if not controller:
             return None
@@ -296,7 +311,9 @@ class Scene:
         which = 0
         if machine:
             states, first = machine[0]["data"]["m_StateConstantArray"], machine[0]["data"]["m_DefaultState"]
-            if state:
+            if number is not None:
+                first = number
+            elif state:
                 names = [one["data"]["m_NameID"] for one in states]
                 first = names.index(crc(state)) if crc(state) in names else len(states)
             blends = states[first]["data"]["m_BlendTreeConstantArray"] if first < len(states) else []
@@ -379,14 +396,18 @@ class Materials:
     def __getitem__(self, thing):
         if thing not in self._known:
             tree = self._parts.tree(thing)
-            saved = tree["m_SavedProperties"]
-            shader = self._shader(self._parts.follow(thing[0], tree["m_Shader"]))
+            saved, program = tree["m_SavedProperties"], self._parts.follow(thing[0], tree["m_Shader"])
+            if not program:
+                raise ValueError(f"the material {tree['m_Name']} has no program")
+            shader = self._shader(program)
             slots = {}
             for name, slot in saved["m_TexEnvs"]:
                 found = self._parts.follow(thing[0], slot["m_Texture"])
                 if found:
                     slots[name] = (found, [*slot["m_Scale"].values()], [*slot["m_Offset"].values()])
             floats, colors = dict(saved["m_Floats"]), {k: [*v.values()] for k, v in saved["m_Colors"]}
+            # An animation can also change what only the program has a number for.
+            usual = {name: isinstance(value, list) for name, value in shader["defaults"].items()}
 
             def follow(reference):
                 return self._parts.follow(thing[0], {"m_FileID": reference[0], "m_PathID": reference[1]})
@@ -400,7 +421,9 @@ class Materials:
                 "colors": colors,
                 "textures": slots,
                 # Whether each has one number or several that belong together
-                "names": dict.fromkeys(floats, False) | dict.fromkeys([*colors, *(f"{s}_ST" for s in slots)], True),
+                "names": usual
+                | dict.fromkeys(floats, False)
+                | dict.fromkeys([*colors, *(f"{slot}_ST" for slot in slots)], True),
                 "follow": follow,
             }
         return self._known[thing]
@@ -418,8 +441,9 @@ class Materials:
                 values = [prop[f"m_DefValue[{i}]"] for i in range(4)]
                 defaults[prop["m_Name"]] = values if prop["m_Type"] in (0, 1) else values[0]
                 empty[prop["m_Name"]] = prop["m_DefTexture"]["m_DefaultName"]
-            # Of a program with several passes, the last one has the picture. The others are for outlines.
-            state = [p["m_State"] for p in first["m_Passes"]][-1 if form["m_Name"] == "FX/CommonFX" else 0]
+            # Other passes are for shadows, for the glow around bright things and the like.
+            passes = [p["m_State"] for p in first["m_Passes"] if not p.get("m_Type")]
+            state = next(s for s in passes if not str(s.get("m_Name")).startswith(OTHER_PASSES))
             blend = state["rtBlend0"]
             self._shaders[thing] = {
                 "shader": form["m_Name"],
@@ -508,6 +532,14 @@ def windows(shows, length):
     return [rounded([a * length / count, b * length / count], 3) for a, b in zip(edges[::2], edges[1::2])]
 
 
+def corners_with(bounds, at):
+    """Where a matrix puts the middle of something, and how far it goes in each direction then."""
+    middle, extent = bounds
+    rows = [at[row * 4 : row * 4 + 4] for row in range(3)]
+    out = [sum(n * m for n, m in zip(row, middle)) + row[3] for row in rows]
+    return out + [n * wide for row in rows for n, wide in zip(row, extent)]
+
+
 class Models:
     """Makes the list."""
 
@@ -515,6 +547,7 @@ class Models:
         self.parts, self.lists, self.materials = parts, Lists(parts, unity), Materials(parts)
         self._bounds = {}
         self.unknown = set()  # paint programs that aren't in model_paints.py
+        self.ambient = None  # the color of the light, if the scene isn't in a light of its own
 
     def model(self, thing, about):
         scene = Scene(self.parts, thing)
@@ -539,7 +572,7 @@ class Models:
             places = [scene.at(i, time) for time in times]
             at = changes(times, places, ONE_PIXEL, [self._corners(node.mesh, place) for place in places])
             for piece, key in enumerate(node.materials):
-                made = key and self._thing(scene, i, piece, self.materials[key], length)
+                made = key and self._thing(scene, i, piece, self.materials[key], moments(length))
                 if made:
                     thing = {"mesh": made.pop("mesh"), "piece": piece, "at": digits(at)} | made
                     if i in numbers:
@@ -594,26 +627,21 @@ class Models:
         across, high = ((max(uv) - min(uv)) / (max(at) - min(at)) for uv, at in zip(places, (right, up)))
         if abs(across / high - 1) > MOST_STRETCH:
             return False
-        kind = "I" if tree["m_IndexFormat"] else "H"
-        corners = [at for (at,) in struct.iter_unpack(f"<{kind}", bytes(tree["m_IndexBuffer"]))]
-        return not covers(list(zip(*places)), corners, UNDER_THE_NAME)
+        return not covers(list(zip(*places)), corners_of(tree), UNDER_THE_NAME)
 
     def _corners(self, mesh, at):
         """The middle of a mesh, and how far it goes in each direction, with this matrix."""
         if mesh not in self._bounds:
             around = self.parts.tree(mesh)["m_LocalAABB"]
             self._bounds[mesh] = [[*around[field].values()] for field in ("m_Center", "m_Extent")]
-        middle, extent = self._bounds[mesh]
-        rows = [at[row * 4 : row * 4 + 4] for row in range(3)]
-        out = [sum(n * m for n, m in zip(row, middle)) + row[3] for row in rows]
-        return out + [n * wide for row in rows for n, wide in zip(row, extent)]
+        return corners_with(self._bounds[mesh], at)
 
-    def _thing(self, scene, i, piece, material, length):
-        times = moments(length)
+    def _thing(self, scene, i, piece, material, times):
         numbers = [scene.material(i, piece, material, time) for time in times]
         if all(now == numbers[0] for now in numbers):
             times, numbers = times[:1], numbers[:1]
-        made = [paint(material, now) for now in numbers]
+        is_clear = [setting(material, state) for state in material["blend"]] != OPAQUE
+        made = [paint(material, now, is_clear, self.ambient) for now in numbers]
         if made[0] is None:
             return None
         if not is_known(material["shader"]):
@@ -621,16 +649,18 @@ class Models:
         made = self._listed(tidy(moving(made, times)))
         if "color" in made and is_always(made["color"], 0):
             return None
-        fields = dict(POINTS)
+        fields = POINTS | (BONES if scene.nodes[i].bones else {})
         if '"second":' in json.dumps(made):
             fields["uv2"] = UV2
+        if "rim" in made:
+            fields["normal"] = NORMAL
         mesh = scene.nodes[i].mesh
-        if made.pop("points", False) and COLORS in Lists.layout(self.parts.tree(mesh)):
+        if made.pop("points", False) and self._has_colors(mesh):
             made["points"] = True
             fields["tint"] = COLORS
         if scene.nodes[i].recording:
             fields["number"] = self._numbers(mesh)
-        out = {"mesh": self.lists.model(mesh, fields), "paint": made}
+        out = {"mesh": self._mesh(mesh, fields), "paint": made}
         if not made.get("cuts"):
             blend = [setting(material, state) for state in material["blend"]]
             if blend != OPAQUE:
@@ -646,6 +676,13 @@ class Models:
         if not setting(material, material["writes"]) and not made.get("cuts"):
             out["flat"] = True
         return out
+
+    def _mesh(self, mesh, fields):
+        """The number of a mesh in our list."""
+        return self.lists.model(mesh, fields)
+
+    def _has_colors(self, mesh):
+        return COLORS in Lists.layout(self.parts.tree(mesh))
 
     def _listed(self, made):
         """The same with the numbers of the textures in our list."""
@@ -673,10 +710,7 @@ class Models:
 
 def column(tree, points, channel, which):
     """One of the numbers that all points of a mesh have there."""
-    start, kind, each, _ = Lists.layout(tree)[channel]
-    form, size = ("<f", 4) if kind == 0 else ("<e", 2)
-    first = start + size * which
-    return [struct.unpack_from(form, points, first + each * i)[0] for i in range(tree["m_VertexData"]["m_VertexCount"])]
+    return [row[which] for row in columns(tree, points, channel)]
 
 
 def covers(places, corners, spot):

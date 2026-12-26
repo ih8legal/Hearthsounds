@@ -1,5 +1,5 @@
 name: Make the card list
-description: Makes app/src/main/assets/index.json, and art/ next to it, from today's card data and the current Hearthstone version.
+description: Makes app/src/main/assets/index.json, with art/ and entrances/ next to it, from today's card data and the current Hearthstone version.
 
 outputs:
   version:
@@ -14,10 +14,10 @@ runs:
       shell: bash
       run: echo "version=$(python3 tools/game_sounds.py --version || echo unknown)" >> "$GITHUB_OUTPUT"
 
-    # These four lists stay the same until the game or these tools change. If new ones can't be made, the
-    # last ones are used: most of the game's files don't change. The number in the key goes up when one of
-    # them gets a new layout, or when there is one more.
-    - name: Find the lists of the game's sounds, art, card frames and models
+    # These lists stay the same until the game or these tools change. If new ones can't be made, the last
+    # ones are used: most of the game's files don't change. The number in the key goes up when one of them
+    # gets a new layout, or when there is one more.
+    - name: Find the lists of the game's sounds, art, card frames, models and entrances
       id: lists
       uses: actions/cache/restore@v4
       with:
@@ -26,22 +26,24 @@ runs:
           game-art.json
           game-frames.json
           game-models.json
-        key: game-6-${{ hashFiles('tools/*.py') }}-${{ steps.game.outputs.version }}
-        restore-keys: game-6-
+          game-entrances
+        key: film-2-${{ hashFiles('tools/*.py') }}-${{ steps.game.outputs.version }}
+        restore-keys: film-2-
 
     - uses: actions/setup-python@v5
       if: steps.lists.outputs.cache-hit != 'true' && steps.game.outputs.version != 'unknown'
       with:
         python-version: "3.12"
 
-    - name: List the game's sounds, art, card frames and models
+    - name: List the game's sounds, art, card frames, models and entrances
       id: make
       if: steps.lists.outputs.cache-hit != 'true' && steps.game.outputs.version != 'unknown'
       continue-on-error: true
       shell: bash
       run: |
         pip install -q UnityPy==1.25.4
-        timeout 10m python tools/game_sounds.py --out game-sounds.json
+        timeout 20m python tools/entrances.py --out game-entrances --only CATA_153 TOY_357 TTN_960 CATA_720 TRL_542 FP1_013
+        timeout 10m python tools/game_sounds.py --entrances game-entrances/entrances.json --out game-sounds.json
         timeout 10m python tools/game_art.py --out game-art.json
         timeout 10m python tools/game_frames.py --out game-frames.json
         timeout 10m python tools/diamond_models.py --out game-models.json
@@ -55,18 +57,20 @@ runs:
           game-art.json
           game-frames.json
           game-models.json
-        key: game-6-${{ hashFiles('tools/*.py') }}-${{ steps.game.outputs.version }}
+          game-entrances
+        key: film-2-${{ hashFiles('tools/*.py') }}-${{ steps.game.outputs.version }}
 
     # Every sound comes from the game, so it's better to stop here than to make a list without any.
     - name: Make the card list
       shell: bash
       run: |
-        for list in sounds art frames models; do
-          if [ ! -f "game-$list.json" ]; then
-            echo "::error::The game couldn't be read, and there is no earlier list of its $list to use."
+        for list in game-sounds.json game-art.json game-frames.json game-models.json game-entrances/entrances.json; do
+          if [ ! -f "$list" ]; then
+            echo "::error::The game couldn't be read, and there is no earlier $list to use."
             exit 1
           fi
         done
         python3 tools/build_index.py --game-sounds game-sounds.json --game-art game-art.json \
-          --game-frames game-frames.json --game-models game-models.json --out app/src/main/assets/index.json
+          --game-frames game-frames.json --game-models game-models.json --game-entrances game-entrances \
+          --out app/src/main/assets/index.json
         ls -l app/src/main/assets

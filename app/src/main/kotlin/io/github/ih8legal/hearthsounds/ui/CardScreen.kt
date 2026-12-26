@@ -145,6 +145,7 @@ fun CardScreen(
     DisposableEffect(card.id) { onDispose { app.player.stop() } }
     if (arrival != null) {
         LaunchedEffect(arrival) { arrival.land(app, index) }
+        LaunchedEffect(arrival) { app.prepareEntrance(arrival, index) }
         if (hasEntrance) LaunchedEffect(arrival) { app.playEntrance(arrival, index) }
     }
 
@@ -238,10 +239,10 @@ private suspend fun App.playEntrance(
     val loading = async { if (sound == null || key == null) null else sounds.load(sound, index).getOrNull()?.also { player.prepare(key, it) } }
     launch {
         loading.join()
-        arrival.mayLand = true
+        arrival.hasSound = true
     }
     snapshotFlow { arrival.hasLanded }.first { it }
-    arrival.landing?.let { thuds.play(it, index) }
+    if (arrival.own == null) arrival.landing?.let { thuds.play(it, index) }
     if (key == null) return@coroutineScope
     player.want(key)
     // Without a landing it can come at any time.
@@ -291,18 +292,19 @@ private fun Pictures(
 ) {
     Box(Modifier.testTag("picture").fillMaxWidth().fitting(views, pager).clip(pictureShape)) {
         // The cards change, but the board stays.
-        if (views.any(CardView::isWhole)) Board(card, index, Modifier.asHighAsForACard())
-        HorizontalPager(pager, Modifier.fillMaxSize(), key = views::get, userScrollEnabled = arrival?.hasLanded != false) { page ->
+        if (views.any(CardView::isWhole)) Board(card, index, Modifier.asHighAsForACard().shadedBy(arrival))
+        HorizontalPager(pager, Modifier.fillMaxSize(), key = views::get, userScrollEnabled = arrival?.isOver != false) { page ->
             val view = views[page]
             // The next one is made ahead of time, but it shouldn't load something that nobody may want to see.
             val isShown by remember(pager, page) { derivedStateOf { pager.layoutInfo.visiblePagesInfo.any { it.index == page } } }
             val moving = if (isShown) movingArt(card, view, index) else null
             if (view.isWhole) {
-                CardItself(index, card, moving, asHero = view == CardView.HERO, arrival.takeIf { page == 0 }) { onClick(view) }
+                CardItself(index, card, moving, onBoard = view == CardView.HERO, arrival.takeIf { page == 0 }) { onClick(view) }
             } else {
                 CardArt(index, card, moving) { onClick(view) }
             }
         }
+        if (arrival != null) EntranceOnBoard(arrival, Modifier.asHighAsForACard())
     }
 }
 
@@ -336,7 +338,7 @@ private fun CardItself(
     index: CardIndex,
     card: Card,
     moving: MovingArt?,
-    asHero: Boolean,
+    onBoard: Boolean,
     arrival: Arrival?,
     onClick: () -> Unit,
 ) {
@@ -347,14 +349,14 @@ private fun CardItself(
                 .padding(top = 8.dp, bottom = 6.dp)
                 .fillMaxHeight()
                 .aspectRatio(CardBox.RATIO, matchHeightConstraintsFirst = true)
-                .landingPlace(arrival, isPortrait = asHero || card.isSkin)
+                .landingPlace(arrival, isPortrait = onBoard || card.isSkin)
                 .clip(RoundedCornerShape(24.dp))
                 .clickable(onClickLabel = stringResource(R.string.view_card), onClick = onClick),
         ) {
             // The normal card stays until the other one is there.
             Crossfade(moving?.shown) { shown ->
                 when (shown) {
-                    null -> WholeCardImage(card, index, Modifier.fillMaxSize(), large = true, asHero = asHero)
+                    null -> WholeCardImage(card, index, Modifier.fillMaxSize(), large = true, onBoard = onBoard)
                     is MovingPicture -> Image(shown.painter, card.name, Modifier.testTag("moving art").fillMaxSize())
                     is MovingScene -> Unit
                 }

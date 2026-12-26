@@ -2,16 +2,18 @@
 """Make the small card index that the app reads.
 
     python3 tools/build_index.py --game-sounds game-sounds.json --game-art game-art.json \\
-        --game-frames game-frames.json --game-models game-models.json --out app/src/main/assets/index.json
+        --game-frames game-frames.json --game-models game-models.json --game-entrances game-entrances \\
+        --out app/src/main/assets/index.json
 
 Cards and their normal art come from HearthstoneJSON. Which sounds a card has, how its golden and signature
-art, the whole card and the model on its diamond version are drawn, and where Blizzard's server keeps all
-that comes from the game itself, in the lists from game_sounds.py, game_art.py, game_frames.py and
-diamond_models.py. The app only ever reads what this makes, so a source can be swapped here without touching
-it.
+art, the whole card and the model on its diamond version are drawn, how the best minions come into play, and
+where Blizzard's server keeps all that comes from the game itself, in the lists from game_sounds.py,
+game_art.py, game_frames.py, diamond_models.py and entrances.py. The app only ever reads what this makes, so
+a source can be swapped here without touching it.
 
 Next to the index it makes a folder "art", with a file for each set that says how to draw its golden and
-signature art, one for whole cards and one for the models. The app only gets the ones it needs.
+signature art, one for whole cards and one for the models. The folder "entrances" has a file for each way to
+come into play. The app only gets the ones it needs.
 """
 
 import argparse
@@ -129,6 +131,8 @@ SILENCED = 188
 # What the game plays where nothing should be heard.
 SILENCE = "NullSilence"
 
+NO_ENTRANCE = {"voice": 0, "heard": []}
+
 # One row of a card's page while it is being made. Rows are sorted by group and place. `clips` are the
 # numbers of the clips that play together.
 Row = collections.namedtuple("Row", "group place label clips")
@@ -170,7 +174,9 @@ class Sounds:
         self.unknown = collections.Counter()  # emotes that nobody has given a name here yet
 
         linked = {clip for card in game["cards"].values() for _, lines in card for line in lines for clip in line[0]}
-        linked |= {clip for heard in game["casts"].values() for clip, *_ in heard}
+        self._entrances = game.get("entrances", {})
+        played = [*game["casts"].values(), *(own["heard"] for own in self._entrances.values())]
+        linked |= {clip for heard in played for clip, *_ in heard}
         self._unlinked = collections.defaultdict(list)
         for clip, name in sorted(self.names.items(), key=lambda item: item[1]):
             if clip not in linked:
@@ -223,14 +229,15 @@ class Sounds:
 
     def _together(self, card, voice, music):
         """A row with all that is heard at once when the card is played: the voice and the music of a minion if it has
-        both, and what a spell sounds like."""
+        both, what it sounds like when it comes into play in its own way, and what a spell sounds like."""
         voice, music = self._usual("play", voice), self._usual("music", music)
         cast = [clip for clip, *_ in self._game["casts"].get(card["id"], []) if clip in self.names]
-        if not cast and not (voice and music):
+        own = [clip for clip, *_ in self._entrances.get(card["id"], NO_ENTRANCE)["heard"] if clip in self.names]
+        if not cast and not own and not (voice and music):
             return []
         name = "cast" if cast else "entrance"
         group, label = ROWS[name]
-        return [Row(group, list(ROWS).index(name), label, unique(voice + music + cast))]
+        return [Row(group, list(ROWS).index(name), label, unique(voice + music + own + cast))]
 
     def _usual(self, moment, sounds):
         """The clips that are heard at a moment if nobody special is there. The game picks one of several versions, and
@@ -241,11 +248,16 @@ class Sounds:
     def starts(self, card, rows):
         """{file: [seconds, volume, maybe how long]} for what is heard together when the card is played, if not
         everything starts right away and as loud as it can."""
-        starts = dict(self._game.get("starts", {}).get(card["id"], {}))
-        starts |= {clip: start for clip, *start in self._game["casts"].get(card["id"], []) if start != [0, 1]}
+        entrance = self._entrances.get(card["id"], NO_ENTRANCE)
+        waits = entrance["voice"]
+        starts = self._game.get("starts", {}).get(card["id"], {}).items()
+        starts = {clip: [round(seconds + waits, 3), *more] for clip, (seconds, *more) in starts}
+        for clip, *start in [*self._game["casts"].get(card["id"], []), *entrance["heard"]]:
+            starts[clip] = start
         own = {self.names[clip]: start for clip, start in starts.items() if clip in self.names}
         labels = {ROWS[name][1] for name in ("entrance", "cast")}
-        return {file: own[file] for _, label, files in rows if label in labels for file in files if file in own}
+        files = [file for _, label, files in rows if label in labels for file in files]
+        return {file: start for file in files if (start := own.get(file, [waits, 1])) != [0, 1]}
 
     def _by_name(self, card, voice):
         """Rows for sounds that are played by an animation, where nothing looked. Their names tell whose they are."""
@@ -515,9 +527,9 @@ def game_files(game, names, used):
     }
 
 
-def build(cards, table, now, game, art):
-    """The whole index, the codes of new sets, and the emotes without a name. `game` is from game_sounds.py, and
-    `art` from game_art.py."""
+def build(cards, table, now, game, art, scenes=None):
+    """The whole index, the codes of new sets, and the emotes without a name. `game` is from game_sounds.py, `art` from
+    game_art.py, and `scenes` is {card: name of the file with its entrance}."""
     cards = [{"type": "MINION"} | c for c in cards]
     ids = {c["id"] for c in cards}
     sounds = Sounds(game, cards)
@@ -556,6 +568,7 @@ def build(cards, table, now, game, art):
             ("flavor", clean(c.get("flavor"))),
             ("artist", c.get("artist")),
             ("versions", list(art["cards"].get(c["id"], ()))),
+            ("scene", (scenes or {}).get(c["id"])),
         ):
             if value:
                 entry[key] = value
@@ -667,6 +680,22 @@ def check_models(index):
     return [] if diamonds >= 100 else [f"only {diamonds} diamond cards"]
 
 
+def check_scenes(index):
+    """The same for minions that come into play in their own way."""
+    scenes = sum("scene" in c for c in index["cards"])
+    return [] if scenes >= 1 else [f"only {scenes} cards with an entrance of their own"]
+
+
+def copy_scenes(index, source, folder):
+    """Gives the app the files for the entrances that its cards have. The result is how large each of them is."""
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    names = sorted({c["scene"] for c in index["cards"] if "scene" in c})
+    for name in names:
+        shutil.copyfile(source / f"{name}.json", folder / f"{name}.json")
+    return [(folder / f"{name}.json").stat().st_size for name in names]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, type=pathlib.Path)
@@ -674,6 +703,7 @@ def main():
     parser.add_argument("--game-art", required=True, type=pathlib.Path, help="made by game_art.py")
     parser.add_argument("--game-frames", required=True, type=pathlib.Path, help="made by game_frames.py")
     parser.add_argument("--game-models", required=True, type=pathlib.Path, help="made by diamond_models.py")
+    parser.add_argument("--game-entrances", required=True, type=pathlib.Path, help="a folder made by entrances.py")
     args = parser.parse_args()
 
     cards = fetch(CARDS_URL)
@@ -681,13 +711,14 @@ def main():
     game = json.loads(args.game_sounds.read_text())
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     art = json.loads(args.game_art.read_text())
-    index, unknown, emotes = build(cards, table, now, game, art)
+    scenes = json.loads((args.game_entrances / "entrances.json").read_text())["cards"]
+    index, unknown, emotes = build(cards, table, now, game, art, scenes)
     files = add_art(index, art)
     frames = json.loads(args.game_frames.read_text())
     files[FRAMES] = add_frames(index, frames)
     files[MODELS] = add_models(index, json.loads(args.game_models.read_text()))
 
-    problems = check(index) + check_frames(index, frames) + check_models(index)
+    problems = check(index) + check_frames(index, frames) + check_models(index) + check_scenes(index)
     if problems:
         sys.exit("Index not written: " + "; ".join(problems))
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -697,6 +728,7 @@ def main():
     folder.mkdir()
     for code, text in files.items():
         (folder / f"{code}.json").write_text(text)
+    scenes = copy_scenes(index, args.game_entrances, args.out.with_name("entrances"))
 
     with_sounds = sum(1 for c in index["cards"] if c.get("sounds"))
     rows = sum(len(c["sounds"].splitlines()) for c in index["cards"] if "sounds" in c)
@@ -708,6 +740,7 @@ def main():
     versions = collections.Counter(version for c in index["cards"] for version in c.get("versions", ()))
     sizes = [file.stat().st_size for file in folder.iterdir()]
     print(f"{dict(versions)}, {len(sizes)} files with {sum(sizes) / 1e6:.1f} MB on how to draw them")
+    print(f"{sum('scene' in c for c in index['cards'])} cards with {len(scenes)} entrances, {sum(scenes) / 1e6:.1f} MB")
     traits = collections.Counter(name for look in frames["cards"].values() for name in look.get("traits", ()))
     pairs = sum(len(c["classes"]) == 2 for c in index["cards"])
     print(

@@ -1,8 +1,13 @@
 package io.github.ih8legal.hearthsounds
 
+import android.os.SystemClock
+
+/** Scratch: notes for the tests. */
 object Moves {
-    private val start = System.nanoTime()
-    val lines = java.util.concurrent.CopyOnWriteArrayList<String>()
-    @Volatile var frames = 0
-    fun say(what: String) { lines += "${(System.nanoTime() - start) / 1_000_000} ms: $what" }
+    val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
+    private val start = SystemClock.uptimeMillis()
+
+    fun say(what: String) {
+        lines += "${SystemClock.uptimeMillis() - start} $what"
+    }
 }

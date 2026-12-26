@@ -149,9 +149,7 @@ private fun loadedArt(
     var tries by remember { mutableIntStateOf(0) }
     LaunchedEffect(card.id, view, index, tries) {
         loading = true
-        io.github.ih8legal.hearthsounds.Moves.say("loading ${card.name} $view")
         val loaded = runCatching { app.load(card, view, index) }
-        io.github.ih8legal.hearthsounds.Moves.say("loaded $view ${loaded.exceptionOrNull()}")
         currentCoroutineContext().ensureActive() // If nobody waits for it any longer, it didn't fail.
         val next = loaded.getOrNull()
         // If the same scene is still there, it just goes on.

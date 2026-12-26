@@ -13,9 +13,12 @@ import java.nio.ByteOrder
  * OpenGL for the thread that makes it.
  *
  * @param window where to show what is drawn, or null if it isn't for the screen
+ * @param isDeep if things are drawn right there that can be behind each other. Their edges are smooth where the phone can
+ * do that.
  */
 internal class GlContext(
     private val window: Surface? = null,
+    private val isDeep: Boolean = false,
 ) {
     private val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
     private var context = EGL14.EGL_NO_CONTEXT
@@ -33,6 +36,24 @@ internal class GlContext(
     private fun start() {
         val numbers = IntArray(2)
         checkEgl(EGL14.eglInitialize(display, numbers, 0, numbers, 1))
+        val config = (if (isDeep) choose(SMOOTH) else null) ?: checkNotNull(choose(0)) { "OpenGL has no format for this" }
+        val version = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE)
+        context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, version, 0)
+        checkEgl(context != EGL14.EGL_NO_CONTEXT)
+        // Cards are drawn into buffers of their own. If they aren't shown, this one is only here because there has to be one.
+        val tiny = intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE)
+        surface =
+            if (window == null) {
+                EGL14.eglCreatePbufferSurface(display, config, tiny, 0)
+            } else {
+                EGL14.eglCreateWindowSurface(display, config, window, intArrayOf(EGL14.EGL_NONE), 0)
+            }
+        checkEgl(surface != EGL14.EGL_NO_SURFACE)
+        use()
+    }
+
+    /** @param samples how many times each pixel is drawn */
+    private fun choose(samples: Int): EGLConfig? {
         val wanted =
             intArrayOf(
                 EGL14.EGL_RENDERABLE_TYPE,
@@ -47,23 +68,16 @@ internal class GlContext(
                 8,
                 EGL14.EGL_ALPHA_SIZE,
                 8,
+                EGL14.EGL_DEPTH_SIZE,
+                if (isDeep) DEEP else 0,
+                EGL14.EGL_SAMPLES,
+                samples,
                 EGL14.EGL_NONE,
             )
-        val configs = arrayOfNulls<EGLConfig>(1)
-        checkEgl(EGL14.eglChooseConfig(display, wanted, 0, configs, 0, 1, numbers, 0) && numbers[0] > 0)
-        val version = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE)
-        context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, version, 0)
-        checkEgl(context != EGL14.EGL_NO_CONTEXT)
-        // Cards are drawn into buffers of their own. If they aren't shown, this one is only here because there has to be one.
-        val tiny = intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE)
-        surface =
-            if (window == null) {
-                EGL14.eglCreatePbufferSurface(display, configs[0], tiny, 0)
-            } else {
-                EGL14.eglCreateWindowSurface(display, configs[0], window, intArrayOf(EGL14.EGL_NONE), 0)
-            }
-        checkEgl(surface != EGL14.EGL_NO_SURFACE)
-        use()
+        val found = arrayOfNulls<EGLConfig>(1)
+        val count = IntArray(1)
+        checkEgl(EGL14.eglChooseConfig(display, wanted, 0, found, 0, 1, count, 0))
+        return found[0].takeIf { count[0] > 0 }
     }
 
     /** Makes everything that comes next go here, and not to another one of this thread. */
@@ -77,6 +91,11 @@ internal class GlContext(
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
         if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
+    }
+
+    private companion object {
+        const val SMOOTH = 4
+        const val DEEP = 24
     }
 }
 

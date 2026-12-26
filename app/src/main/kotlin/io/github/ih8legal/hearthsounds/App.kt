@@ -21,6 +21,9 @@ import io.github.ih8legal.hearthsounds.data.CardRepository
 import io.github.ih8legal.hearthsounds.data.DrawingLists
 import io.github.ih8legal.hearthsounds.data.GameServers
 import io.github.ih8legal.hearthsounds.data.PartStore
+import io.github.ih8legal.hearthsounds.data.unpacked
+import io.github.ih8legal.hearthsounds.entrances.Entrance
+import io.github.ih8legal.hearthsounds.entrances.Entrances
 import io.github.ih8legal.hearthsounds.landing.LandingPictures
 import io.github.ih8legal.hearthsounds.models.DiamondCards
 import io.github.ih8legal.hearthsounds.models.ModelList
@@ -63,6 +66,9 @@ class App :
     val cards by lazy { CardPictures(frames, gameParts, { loadArt(this, it, whole = true) }, scope) }
     val landings by lazy { LandingPictures(frames, gameParts, scope) }
     val diamonds by lazy { DiamondCards(lists { json.decodeFromString<ModelList>(it) }, gameParts, cards, scope) }
+    val entrances by lazy {
+        Entrances(assets::open, File(cacheDir, "entrances"), client::unpacked, { json.decodeFromString<Entrance>(it) }, gameParts, cards, scope)
+    }
     val player by lazy { SoundPlayer(this, scope) }
     val thuds by lazy { Thuds(sounds) }
     val sharing by lazy { Sharing(this) }

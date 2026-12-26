@@ -81,6 +81,8 @@ data class Card(
     val copy: Boolean = false,
     /** Its other versions, "golden", "signature" or "diamond". */
     val versions: List<String> = emptyList(),
+    /** The name of the file that says how it comes into play, if it does that in its own way. */
+    val scene: String? = null,
     /** A line for each row on the card's page, with tabs in it. */
     @SerialName("sounds") private val rows: String = "",
     /**

@@ -5,7 +5,7 @@ import io.github.ih8legal.hearthsounds.data.Names
 
 /** What is on a card, in the words of the [FrameList]. */
 class CardFace(
-    /** Which frame it has: its type, or [PORTRAIT]. */
+    /** Which frame it has: its type, or [PORTRAIT], or [TOKEN]. */
     val kind: String,
     val has: Set<String>,
     /** One class, or two from left to right. */
@@ -22,6 +22,9 @@ class CardFace(
         /** The kind of frame that heroes have on the game's board. */
         const val PORTRAIT = "SKIN"
 
+        /** The same for minions. */
+        const val TOKEN = "TOKEN"
+
         /** What a card has that shows a scene with a figure instead of its art. */
         const val MODEL = "model"
     }
@@ -33,10 +36,10 @@ val Card.isSkin: Boolean get() = set == "HERO_SKINS"
 /** Whether someone who plays this card becomes another hero. */
 val Card.becomesHero: Boolean get() = type == "HERO" && !isSkin
 
-/** @param asHero what it looks like once it was played, if it [becomesHero] */
+/** @param onBoard what it looks like once it was played. Only minions and heroes look different then. */
 fun Card.face(
     look: CardLook,
-    asHero: Boolean = false,
+    onBoard: Boolean = false,
 ): CardFace {
     val runes = runes.orEmpty().split(", ").filter(String::isNotEmpty).flatMap { rune -> List(rune.substringBefore(' ').toInt()) { rune.substringAfter(' ') } }
     // The game names its factions in capitals.
@@ -61,7 +64,12 @@ fun Card.face(
             }
         }
     return CardFace(
-        kind = if (isSkin || asHero) CardFace.PORTRAIT else type,
+        kind =
+            when {
+                isSkin || (onBoard && type == "HERO") -> CardFace.PORTRAIT
+                onBoard && type == "MINION" -> CardFace.TOKEN
+                else -> type
+            },
         has = has,
         classes = if (several) listOf("NEUTRAL") else classes,
         rarity = rarity,

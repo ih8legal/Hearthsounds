@@ -61,14 +61,12 @@ fun DiamondCard(
     ) {
         onSurface { surface, width, height ->
             var size by mutableStateOf(IntSize(width, height))
-            io.github.ih8legal.hearthsounds.Moves.say("surface $width x $height")
             surface.onChanged { nowWide, nowHigh -> size = IntSize(nowWide, nowHigh) }
             // Android can take away what is on the graphics chip. Then it starts again, and until then the last picture stays.
             repeat(MOST_STARTS) {
                 try {
                     play(card.scene, surface, { size }) { card.isDrawn.value = true }
-                } catch (e: IllegalStateException) {
-                    io.github.ih8legal.hearthsounds.Moves.say("stopped by $e")
+                } catch (_: IllegalStateException) {
                     currentCoroutineContext().ensureActive() // Without its part of the screen it is no wonder.
                 }
             }
@@ -97,16 +95,13 @@ private suspend fun play(
             // It stands still while the phone's animations are switched off.
             val stands = snapshotFlow { phone?.scaleFactor == 0f }
             combine(stands, snapshotFlow(size)) { still, now -> still to now }.collectLatest { (still, now) ->
-                io.github.ih8legal.hearthsounds.Moves.say("still $still size $now after ${io.github.ih8legal.hearthsounds.Moves.frames} frames")
                 do {
                     checkNotNull(stage).draw(thread, scene, now)
-                    io.github.ih8legal.hearthsounds.Moves.frames++
                     onDrawn()
                     if (!still) withInfiniteAnimationFrameNanos(scene.clock::goTo)
                 } while (!still)
             }
         } finally {
-            io.github.ih8legal.hearthsounds.Moves.say("closed after ${io.github.ih8legal.hearthsounds.Moves.frames} frames")
             withContext(NonCancellable + thread) { stage?.close() }
         }
     }

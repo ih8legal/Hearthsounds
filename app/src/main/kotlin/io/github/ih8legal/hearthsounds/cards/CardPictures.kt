@@ -113,18 +113,18 @@ class CardPictures(
     private val drawing = Semaphore(MOST_AT_ONCE)
 
     /**
-     * @param asHero see [face]
+     * @param onBoard see [face]
      * @throws IOException if something for it can't be loaded
      */
     suspend fun draw(
         card: Card,
         index: CardIndex,
         width: Int,
-        asHero: Boolean = false,
+        onBoard: Boolean = false,
     ): Bitmap =
         withKit(index) { kit ->
             val art = artOf(index.artUrl(card.id)) ?: throw IOException("The art of ${card.id} can't be loaded")
-            kit.draw(card.face(kit.list.look(card.id), asHero), ArtVersion.NORMAL, width, art)
+            kit.draw(card.face(kit.list.look(card.id), onBoard), ArtVersion.NORMAL, width, art)
         }
 
     /** The same, but only once if two places want it at the same time. A card on its way to its page is there as well. */
@@ -132,8 +132,8 @@ class CardPictures(
         card: Card,
         index: CardIndex,
         width: Int,
-        asHero: Boolean = false,
-    ): Bitmap = shared.get("${card.id} ${index.built} $width $asHero") { draw(card, index, width, asHero) }
+        onBoard: Boolean = false,
+    ): Bitmap = shared.get("${card.id} ${index.built} $width $onBoard") { draw(card, index, width, onBoard) }
 
     /** @throws IOException if something for it can't be loaded */
     suspend fun goldenFrame(
