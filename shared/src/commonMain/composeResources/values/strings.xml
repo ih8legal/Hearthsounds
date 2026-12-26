@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hearthsounds</string>
+
+    <string name="all_cards">All cards</string>
+    <string name="search_cards">Search %1$s cards</string>
+    <plurals name="search_class">
+        <item quantity="one">Search %1$s %2$s card</item>
+        <item quantity="other">Search %1$s %2$s cards</item>
+    </plurals>
+    <string name="clear_search">Clear search</string>
+    <string name="change_set">%1$s, change set</string>
+    <string name="show_list">Switch to list view</string>
+    <string name="show_grid">Switch to card view</string>
+    <string name="settings">Settings</string>
+    <string name="about">About</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="couldnt_load">Couldn't load. Tap to try again.</string>
+
+    <string name="mana">Mana</string>
+    <string name="attack">Attack</string>
+    <string name="health">Health</string>
+    <string name="durability">Durability</string>
+    <string name="armor">Armor</string>
+    <string name="costs_mana">Costs %1$d mana</string>
+    <string name="has_attack">%1$d attack</string>
+    <string name="has_health">%1$d health</string>
+    <string name="has_durability">%1$d durability</string>
+    <string name="has_armor">%1$d armor</string>
+
+    <string name="what_to_show">What do you want to see?</string>
+    <string name="opening_a_card">When a card opens</string>
+    <string name="only_whole_cards">Only whole cards do this, so it needs "All the details".</string>
+    <string name="slam_cards">Slam it down on its page</string>
+    <string name="slam_cards_help">Minions and locations do this, like in the game. Other cards just go there.</string>
+    <string name="play_entrance">Play its entrance</string>
+    <string name="play_entrance_help">Its music and voice, or how a spell sounds when it is cast. If it slams, with a thud.</string>
+    <string name="art_only">Art only</string>
+    <string name="art_only_help">The card's picture and sounds, with a few facts.</string>
+    <string name="all_details">All the details</string>
+    <string name="all_details_help">Whole cards as they are in the game, with their golden and diamond versions and signature art.</string>
+    <string name="all_details_help_still">Whole cards as they are in the game, with their diamond versions.</string>
+    <string name="change_later">You can change this later in the settings.</string>
+
+    <string name="all_classes">All</string>
+
+    <string name="sort">Sort</string>
+    <string name="sort_by">Sort by</string>
+    <string name="mana_up">Mana: low to high</string>
+    <string name="mana_down">Mana: high to low</string>
+    <string name="name_up">Name: A to Z</string>
+    <string name="name_down">Name: Z to A</string>
+    <string name="attack_up">Attack: low to high</string>
+    <string name="attack_down">Attack: high to low</string>
+    <string name="health_up">Health: low to high</string>
+    <string name="health_down">Health: high to low</string>
+    <string name="newest">Newest first</string>
+
+    <string name="choose_a_set">Choose a set</string>
+    <string name="standard">Standard</string>
+    <string name="wild">Wild</string>
+    <string name="heroes">Heroes</string>
+    <string name="set_info">%1$d, %2$d cards</string>
+    <string name="cards_count">%1$d cards</string>
+    <string name="selected">Selected</string>
+
+    <string name="filters">Filters</string>
+    <string name="clear_all">Clear all</string>
+    <string name="filter_mana_cost">Mana cost</string>
+    <string name="filter_type">Type</string>
+    <string name="filter_rarity">Rarity</string>
+    <string name="show_cards">Show %1$s cards</string>
+    <string name="show_one_card">Show 1 card</string>
+    <string name="no_matches">No cards match</string>
+    <string name="no_class_matches">No %1$s cards match</string>
+    <string name="no_matches_help">Try another word, or clear the filters.</string>
+    <string name="look_in_all_classes">Look in all classes</string>
+    <string name="search_all">Search all cards</string>
+    <string name="load_failed">The card list couldn't be opened</string>
+    <string name="load_failed_help">Install the app again. If that doesn't help, this build was made without its card list.</string>
+
+    <string name="view_art">View art full screen</string>
+    <string name="view_card">View card full screen</string>
+    <string name="whole_card">Card</string>
+    <string name="golden_card">Golden card</string>
+    <string name="diamond_card">Diamond card</string>
+    <string name="hero">Hero</string>
+    <string name="art">Art</string>
+    <string name="golden_art">Golden art</string>
+    <string name="signature_art">Signature art</string>
+    <string name="about_this_card">About this card</string>
+    <string name="card_class">Class</string>
+    <string name="card_type">Type</string>
+    <string name="card_minion_type">Minion type</string>
+    <string name="card_school">School</string>
+    <string name="card_runes">Runes</string>
+    <string name="card_rarity">Rarity</string>
+    <string name="card_set">Set</string>
+    <string name="card_artist">Artist</string>
+    <string name="type_and_mana">%1$s, %2$d mana</string>
+    <string name="sounds">Sounds</string>
+    <string name="no_sounds">No sounds for this card yet.</string>
+    <string name="play_sound">Play %1$s</string>
+    <string name="pause_sound">Pause %1$s</string>
+    <string name="share_sound">Share %1$s</string>
+
+    <string name="share_card">Share %1$s</string>
+    <string name="share_info">%1$s, %2$s seconds</string>
+    <string name="clip_with_art">Clip with art</string>
+    <string name="clip_help">A short video that plays in the chat</string>
+    <string name="sound_file">Sound file</string>
+    <string name="sound_help">Just the audio, to keep or use as a ringtone</string>
+    <string name="save_to_phone">Save to phone</string>
+    <string name="making_file">Getting it ready…</string>
+    <string name="share_failed">That didn't work. Check your connection and try again.</string>
+    <string name="saved_to_phone">Saved in Music/%1$s</string>
+
+    <string name="notice">Unofficial fan app, not affiliated with or endorsed by Blizzard Entertainment®. Hearthstone® and its card art and sounds belong to Blizzard Entertainment, Inc. We host none of them. They load from Blizzard's and HearthstoneJSON's servers.</string>
+    <string name="about_unofficial">A free, unofficial fan app. It isn't affiliated with, sponsored by or endorsed by Blizzard Entertainment®.</string>
+    <string name="about_content">All card art, sounds, names and texts from Hearthstone® are © Blizzard Entertainment, Inc.</string>
+    <string name="about_trademarks">Hearthstone and Blizzard Entertainment are trademarks or registered trademarks of Blizzard Entertainment, Inc. in the U.S. and/or other countries.</string>
+    <string name="about_sources">We host none of the art or sounds. They load when you look at a card: normal art from HearthstoneJSON, and the sounds, golden and signature art, the frames around the cards and the figures on diamond cards from the game's own files on Blizzard's server. The list of cards with their texts comes from HearthstoneJSON and those files too, and is part of the app.</string>
+    <string name="about_version">Version %1$s, cards from %2$s</string>
+    <string name="notice_web">Unofficial fan app, not affiliated with or endorsed by Blizzard Entertainment®. Hearthstone® and its card art and sounds belong to Blizzard Entertainment, Inc. We host none of them. They load from Blizzard's and HearthstoneJSON's servers through our relay, which keeps none of them.</string>
+    <string name="about_sources_web">We host none of the art or sounds. They load when you look at a card, through our relay which keeps none of them: normal art from HearthstoneJSON, and the sounds from the game's own files on Blizzard's server. The list of cards with their texts comes from HearthstoneJSON and those files too, and is part of the app.</string>
+    <string name="load_failed_web">Refresh the page. If that doesn't help, this build was made without its card list.</string>
+    <string name="save_to_device">Save sound file</string>
+</resources>

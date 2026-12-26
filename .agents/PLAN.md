@@ -8,7 +8,7 @@ A free, unofficial Android app for browsing Hearthstone card art, hearing each c
 
 ## Out of scope
 
-Battlegrounds, tokens, other languages, favorites, accounts, in-app messages, iPhone.
+Battlegrounds, tokens, other languages, favorites, accounts, in-app messages, an app for iPhone.
 
 ## Decisions
 
@@ -17,6 +17,8 @@ Newest first, with the reason, so nobody reopens them by accident.
 - Only minions and locations slam, because the game doesn't put anything else on its board. Whole cards lie on the board that came with their set, by day and by night: the owner didn't like the dust on a dark page. A new set needs its board in `tools/sets.json`, or it gets the first one.
 - Spells have a sound "Cast" that is put together like the game does it, with every whoosh and bang at its time. It also plays when a spell opens, under the same switch as the entrances of minions.
 - A card that is played to become another hero also has the view "Hero", with the frame that heroes have on the board and the card's own art.
+- The website is made from the same code as the app, with Compose Multiplatform. The owner wants both to stay in sync by themselves, and a second set of screens would have to be changed by hand every time. What both need goes into `shared`.
+- The website gets the game's files and the art through a relay of ours (`relay/`), because their servers don't let web pages read them. It only passes them on. Where the website and its relay will run isn't decided. Cloudflare's free plan would do for both (100,000 files a day through the relay), but the owner needs an account there and hasn't said yes.
 - A card from the library slams down on its page like a minion in the game, and its music and voice can be heard then. The owner wanted both, with a way to turn them off, so there is a switch for each. Only whole cards do this, so nothing changes with "Art only".
 - The app and the README say that none of the art or sounds are hosted by us. That is only true as long as nothing of Blizzard's is in this repo, so change those texts if T04 is ever needed.
 - The app paints the scenes on diamond cards itself too, with OpenGL. Films of them would have to be made and kept in this repo, and they are Blizzard's art.
@@ -73,6 +75,8 @@ Newest first, with the reason, so nobody reopens them by accident.
 | Agent | Smoke test passed | Notes (limits, reset time) |
 |---|---|---|
 | Claude | yes | Manager |
+| Antigravity | yes | Free plan. Runs in Google's cloud, started by the owner at antigravity.google.com with the task's branch. How much it can do is counted per week. On December 26, 2026, that was enough for two steps of T11. |
+| Codex | yes | Comments on pull requests can't start it at the moment, so the owner does, with the task's branch. It only has internet and can only build in an environment of Codex Cloud where that is switched on. |
 
 ## Tasks
 
@@ -89,4 +93,8 @@ Live status comes from `python3 .agents/relay.py status`, not this table.
 | T08 | Show whole cards, normal and golden, in the library and on a card's page, and turn the About page into settings. In #7 | T07 |
 | T09 | Show diamond cards with their moving scenes. Not the particles, and not the twelve heroes that have one. In #8 | T08 |
 | T10 | Let a card slam down on its page like in the game, with dust, thud and entrance, and add "Entrance" as a sound. In #9 | T09 |
+| T11 | The website: library, card pages with art, and sounds, from the same code as the app | T10 |
+| T12 | The website: whole, golden, signature and diamond cards, and what happens when one is opened | T11 |
+| T13 | The website: a layout for large screens, mouse and keyboard | T11 |
+| T14 | Publish the website and its relay, and again after every change on `main`. Set a limit per visitor for the relay | T11, and the owner's word on where |
 | T03 | Release build and signing | T01, the owner's signing secrets |

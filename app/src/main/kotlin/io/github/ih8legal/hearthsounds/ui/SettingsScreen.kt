@@ -1,6 +1,11 @@
 package io.github.ih8legal.hearthsounds.ui
 
-import androidx.annotation.StringRes
+import io.github.ih8legal.hearthsounds.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,13 +37,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.ih8legal.hearthsounds.BuildConfig
-import io.github.ih8legal.hearthsounds.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,9 +55,9 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.settings)) },
+                title = { Text(stringResource(Res.string.settings)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
+                    IconButton(onClick = onBack) { Icon(painterResource(Res.drawable.ic_back), stringResource(Res.string.back)) }
                 },
                 colors =
                     TopAppBarDefaults.topAppBarColors(
@@ -75,7 +77,7 @@ fun SettingsScreen(
                 .widthIn(max = 640.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SheetHeading(stringResource(R.string.what_to_show))
+            SheetHeading(stringResource(Res.string.what_to_show))
             Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Column(Modifier.selectableGroup().padding(8.dp)) {
                     DetailsChoice(false, chosen = !details, onDetails)
@@ -83,32 +85,32 @@ fun SettingsScreen(
                 }
             }
             Spacer(Modifier.height(4.dp))
-            SheetHeading(stringResource(R.string.opening_a_card))
+            SheetHeading(stringResource(Res.string.opening_a_card))
             Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Column(Modifier.padding(8.dp)) {
                     if (!details) {
                         Text(
-                            stringResource(R.string.only_whole_cards),
+                            stringResource(Res.string.only_whole_cards),
                             Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     }
-                    SwitchRow(R.string.slam_cards, R.string.slam_cards_help, opening.slams, enabled = details) {
+                    SwitchRow(Res.string.slam_cards, Res.string.slam_cards_help, opening.slams, enabled = details) {
                         onOpening(opening.copy(slams = it))
                     }
-                    SwitchRow(R.string.play_entrance, R.string.play_entrance_help, opening.sounds, enabled = details) {
+                    SwitchRow(Res.string.play_entrance, Res.string.play_entrance_help, opening.sounds, enabled = details) {
                         onOpening(opening.copy(sounds = it))
                     }
                 }
             }
             Spacer(Modifier.height(4.dp))
-            SheetHeading(stringResource(R.string.about))
-            Text(stringResource(R.string.about_unofficial), style = MaterialTheme.typography.bodyLarge)
-            Text(stringResource(R.string.about_content), style = MaterialTheme.typography.bodyLarge)
-            Text(stringResource(R.string.about_trademarks), style = MaterialTheme.typography.bodyLarge)
-            Text(stringResource(R.string.about_sources), style = MaterialTheme.typography.bodyLarge)
+            SheetHeading(stringResource(Res.string.about))
+            Text(stringResource(Res.string.about_unofficial), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(Res.string.about_content), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(Res.string.about_trademarks), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(Res.string.about_sources), style = MaterialTheme.typography.bodyLarge)
             Text(
-                stringResource(R.string.about_version, BuildConfig.VERSION_NAME, cardsFrom.orEmpty()),
+                stringResource(Res.string.about_version, BuildConfig.VERSION_NAME, cardsFrom.orEmpty()),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -138,8 +140,8 @@ private fun DetailsChoice(
 
 @Composable
 private fun SwitchRow(
-    @StringRes title: Int,
-    @StringRes help: Int,
+    title: StringResource,
+    help: StringResource,
     checked: Boolean,
     enabled: Boolean,
     onChange: (Boolean) -> Unit,
@@ -170,7 +172,7 @@ private fun SwitchRow(
 @Composable
 fun Notice(modifier: Modifier) {
     Text(
-        stringResource(R.string.notice),
+        stringResource(Res.string.notice),
         modifier.fillMaxWidth(),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

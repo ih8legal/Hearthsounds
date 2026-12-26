@@ -1,5 +1,11 @@
 package io.github.ih8legal.hearthsounds.ui
 
+import io.github.ih8legal.hearthsounds.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -30,11 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.data.ALL_CLASSES
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.Names
@@ -66,7 +69,7 @@ private val faces =
 
 @Composable
 fun className(classId: String): String =
-    if (classId == ALL_CLASSES) stringResource(R.string.all_classes) else Names.of(Names.classes, classId)
+    if (classId == ALL_CLASSES) stringResource(Res.string.all_classes) else Names.of(Names.classes, classId)
 
 /** A tab for each page of cards. The classes have their hero's face on it. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -160,7 +163,7 @@ private fun Portrait(
                 thumbnail = true,
             )
         } else if (classId == ALL_CLASSES) {
-            Icon(painterResource(R.drawable.ic_cards), null, Modifier.size(size * 0.55f))
+            Icon(painterResource(Res.drawable.ic_cards), null, Modifier.size(size * 0.55f))
         } else {
             // A class that is newer than the app.
             Text(className(classId).take(1), style = MaterialTheme.typography.titleMedium)

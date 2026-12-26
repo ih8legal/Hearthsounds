@@ -44,6 +44,7 @@ first, and do it yourself when nobody else is available.
 |---|---|---|
 | Codex | Comment on the task's PR: `@codex Read AGENTS.md and .agents/tasks/<file>, then do that task on this branch.` | Its reply mentions usage limits, or no 👀 reaction after 15 minutes |
 | Antigravity (GitHub job, if `.github/workflows/antigravity.yml` exists) | Push the brief with `agent: antigravity` and `status: ready`. The job starts by itself, usually within a minute | `status: stopped`, with the reason in the log line, or no change after 75 minutes |
+| Antigravity (cloud agent, any plan) | The user starts it: antigravity.google.com, this repo, the task's branch, and the same sentence as for Codex without `@codex` | It says that its weekly quota is used up, or no commit after a few hours |
 | Antigravity (scheduled, paid Google plan) | The same push. Its own automation picks it up on schedule | No commit after two cycles |
 | Claude | Do it in this session, or start another cloud session on the branch | Usage-limit notice in the session |
 | Copilot (optional) | Mention `@copilot` on the PR with the same sentence as for Codex | It replies that credits are used up |

@@ -16,23 +16,6 @@ import kotlinx.coroutines.ensureActive
 import java.io.IOException
 import java.nio.ByteBuffer
 
-/** The versions of a card. The names are the ones in the card list. */
-enum class ArtVersion(
-    val code: String,
-) {
-    NORMAL(""),
-    GOLDEN("golden"),
-    SIGNATURE("signature"),
-
-    /** Has no art of its own, but a scene with a figure that moves. Only whole cards have it. */
-    DIAMOND("diamond"),
-    ;
-
-    companion object {
-        fun of(card: Card): List<ArtVersion> = entries.filter { it == NORMAL || it.code in card.versions }
-    }
-}
-
 /** Everything it takes to draw a golden or signature version of a card's art. */
 class LoadedLook(
     val look: Look,

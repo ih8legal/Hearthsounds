@@ -1,5 +1,11 @@
 package io.github.ih8legal.hearthsounds.ui
 
+import io.github.ih8legal.hearthsounds.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,13 +33,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.core.view.WindowCompat
 import coil3.compose.AsyncImage
-import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.art.artRequest
 import io.github.ih8legal.hearthsounds.cards.CardBox
 import io.github.ih8legal.hearthsounds.data.Card
@@ -103,8 +107,8 @@ fun ArtScreen(
         }
         if (moving != null) MovingArtStatus(moving, Modifier.align(Alignment.Center))
         RoundButton(
-            R.drawable.ic_close,
-            stringResource(R.string.close),
+            Res.drawable.ic_close,
+            stringResource(Res.string.close),
             onBack,
             Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp),
         )

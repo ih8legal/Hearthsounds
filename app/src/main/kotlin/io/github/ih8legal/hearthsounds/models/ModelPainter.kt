@@ -76,11 +76,12 @@ internal class ModelPainter(
             val shows = !about.paint.cuts
             GLES30.glColorMask(shows, shows, shows, shows)
             GLES30.glDepthMask(!about.flat)
-            if (about.blend == null) {
+            val blend = about.blend
+            if (blend == null) {
                 GLES30.glDisable(GLES30.GL_BLEND)
             } else {
                 GLES30.glEnable(GLES30.GL_BLEND)
-                val (source, target, sourceAlpha, targetAlpha) = about.blend.map(BLENDING::get)
+                val (source, target, sourceAlpha, targetAlpha) = blend.map(BLENDING::get)
                 GLES30.glBlendFuncSeparate(source, target, sourceAlpha, targetAlpha)
             }
             if (about.cull == ModelThing.BACK || about.cull == ModelThing.FRONT) {

@@ -1,5 +1,11 @@
 package io.github.ih8legal.hearthsounds.ui
 
+import io.github.ih8legal.hearthsounds.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -38,8 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -47,7 +51,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.ih8legal.hearthsounds.App
-import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.share.SharedSound
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -78,7 +81,7 @@ fun ShareSheet(
                     Way.SOUND -> sharing.send(context, sharing.soundFile(shared))
                     Way.SAVE -> {
                         val folder = sharing.save(sharing.soundFile(shared))
-                        Toast.makeText(context, context.getString(R.string.saved_to_phone, folder), Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, org.jetbrains.compose.resources.getString(Res.string.saved_to_phone, folder), Toast.LENGTH_LONG).show()
                     }
                 }
                 onDismiss()
@@ -99,19 +102,19 @@ fun ShareSheet(
         ) {
             Column(Modifier.padding(horizontal = 4.dp)) {
                 Text(
-                    stringResource(R.string.share_card, shared.cardName),
+                    stringResource(Res.string.share_card, shared.cardName),
                     Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    stringResource(R.string.share_info, shared.soundName, seconds(shared.sound.durationMs)),
+                    stringResource(Res.string.share_info, shared.soundName, seconds(shared.sound.durationMs)),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                WayCard(R.string.clip_with_art, R.string.clip_help, busy == Way.CLIP, { go(Way.CLIP) }, Modifier.weight(1f)) {
+                WayCard(Res.string.clip_with_art, Res.string.clip_help, busy == Way.CLIP, { go(Way.CLIP) }, Modifier.weight(1f)) {
                     Art(shared.artUrl, Modifier.fillMaxSize())
                     Box(
                         Modifier
@@ -120,12 +123,12 @@ fun ShareSheet(
                             .height(74.dp)
                             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))),
                     )
-                    Icon(painterResource(R.drawable.ic_play), null, Modifier.align(Alignment.Center).size(52.dp), Color.White)
+                    Icon(painterResource(Res.drawable.ic_play), null, Modifier.align(Alignment.Center).size(52.dp), Color.White)
                 }
-                WayCard(R.string.sound_file, R.string.sound_help, busy == Way.SOUND, { go(Way.SOUND) }, Modifier.weight(1f)) {
+                WayCard(Res.string.sound_file, Res.string.sound_help, busy == Way.SOUND, { go(Way.SOUND) }, Modifier.weight(1f)) {
                     Box(Modifier.fillMaxSize().background(extraColors.gold))
                     Icon(
-                        painterResource(R.drawable.ic_wave),
+                        painterResource(Res.drawable.ic_wave),
                         null,
                         Modifier.align(Alignment.Center).size(88.dp),
                         extraColors.onGold,
@@ -141,17 +144,17 @@ fun ShareSheet(
                     if (busy == Way.SAVE) {
                         CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
                     } else {
-                        Icon(painterResource(R.drawable.ic_save), null)
+                        Icon(painterResource(Res.drawable.ic_save), null)
                     }
                     Text(
-                        stringResource(if (busy == Way.SAVE) R.string.making_file else R.string.save_to_phone),
+                        stringResource(if (busy == Way.SAVE) Res.string.making_file else Res.string.save_to_phone),
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
             }
             if (failed) {
                 Text(
-                    stringResource(R.string.share_failed),
+                    stringResource(Res.string.share_failed),
                     Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.error,
@@ -163,8 +166,8 @@ fun ShareSheet(
 
 @Composable
 private fun WayCard(
-    title: Int,
-    help: Int,
+    title: StringResource,
+    help: StringResource,
     busy: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
@@ -180,7 +183,7 @@ private fun WayCard(
                     }
                 }
             }
-            Caption(stringResource(title), stringResource(if (busy) R.string.making_file else help))
+            Caption(stringResource(title), stringResource(if (busy) Res.string.making_file else help))
         }
     }
 }
