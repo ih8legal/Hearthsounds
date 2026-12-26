@@ -30,15 +30,15 @@ import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 
 /** What most of the game's boards look like from far away. */
-private val GROUND = Color(0xFFB98B4A)
+private val GROUND = Color(0xFFA87F43)
 
 /** The game puts more light on some parts of its boards than on others. This is close to that, without its lamps. */
 private val LAMPS =
     ColorMatrix().apply {
         setToSaturation(1.12f)
         for (color in 0..2) {
-            for (from in 0..2) this[color, from] *= 1.06f
-            this[color, 4] = -21f
+            for (from in 0..2) this[color, from] *= 0.97f
+            this[color, 4] = -19f
         }
     }
 

@@ -33,7 +33,7 @@ from card_frames import NOWHERE, actor_of, everything, frame, matrix, texture_of
 from card_links import RUNES, number, read_looks
 from game_files import Game
 from game_parts import UV, UV3, Lists, Parts
-from game_sounds import Reader
+from unity_file import Reader
 
 # The game's code names these with their numbers.
 PREFABS = {

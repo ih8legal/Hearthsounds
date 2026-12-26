@@ -12,6 +12,7 @@ After a first try on a phone the owner added: heroes, spells and weapons must no
 - What a card costs decides how hard it lands. Up to 3 mana it is light. From 4 it is harder, and the page shakes a little. From 7 there is a lot of dust, the page shakes for longer, and glowing cracks stay in the board for a moment.
 - The thud comes when the card hits the page, and its entrance starts at the same time: its music and its voice at once, or whichever of them it has.
 - If the entrance isn't loaded yet, the card hangs in the air above its place until it is, but not for more than 1.2 seconds. A tap brings it down at once. A sound that is still missing half a second after the landing doesn't start by itself any more, because by then it seems to have nothing to do with it.
+- A spell sounds like it does when it is cast: "Cast", first in the list of its sounds. The owner asked for that if it is possible.
 - "Entrance" is also a sound of its own on the page, first in the list, for cards that have both. It can be played and shared like the others.
 - In the settings, "When a card opens" has two switches, and both are on at first: "Slam it down on its page" for the way there, and "Play its entrance" for everything that can be heard, the thud as well. So the second one is enough to keep the app quiet. With "Art only" there is no whole card that could land, so none of this happens.
 - Nothing flies while the phone's animations are switched off. The entrance still plays.
@@ -25,6 +26,8 @@ All of it is what the game does when a minion comes into play. `tools/game_frame
 - The game's dust starts under a minion on the board, which is smaller than a card. Here it starts at the edge of the whole card and stays closer, because a phone has less room.
 - The game says nowhere which board belongs to which card set, so `tools/sets.json` has that. Six sets have none, and neither have the core and the classic cards. The app shows the left half of the place for the minions, because there is nothing on it but ground.
 - How long the card hangs in the air is our own choice.
+- The game makes dust a little darker than its texture. On our boards it can hardly be seen then, so here it is paler, and the boards are a bit darker.
+- When each sound of a spell starts comes from the state machines of its effect: how long the one who casts it takes, how long a missile flies, and what happens where it hits. `tools/spell_effects.py` explains it. If an effect takes long to begin, the wait is cut to 1.5 seconds, because in a match most of it is over while you aim.
 - The game keeps a wait and a volume for each sound that plays together with others. "Entrance" follows them, for the 804 cards of 1,096 that have any. A sound's file has nothing before its first tone, so if everything waits, the wait is left out.
 
 ## How it works

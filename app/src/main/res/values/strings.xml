@@ -35,7 +35,7 @@
     <string name="slam_cards">Slam it down on its page</string>
     <string name="slam_cards_help">Minions and locations do this, like in the game. Other cards just go there.</string>
     <string name="play_entrance">Play its entrance</string>
-    <string name="play_entrance_help">Its music and voice at once, with a thud if it slams.</string>
+    <string name="play_entrance_help">Its music and voice, or how a spell sounds when it is cast. If it slams, with a thud.</string>
     <string name="art_only">Art only</string>
     <string name="art_only_help">The card\'s picture and sounds, with a few facts.</string>
     <string name="all_details">All the details</string>

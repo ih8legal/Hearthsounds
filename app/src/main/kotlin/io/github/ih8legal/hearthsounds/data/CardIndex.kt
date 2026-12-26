@@ -83,7 +83,10 @@ data class Card(
     val versions: List<String> = emptyList(),
     /** A line for each row on the card's page, with tabs in it. */
     @SerialName("sounds") private val rows: String = "",
-    /** A line for each file of the [entrance] that waits before it starts, or is turned down: with seconds and volume. */
+    /**
+     * A line for each file that waits before it starts, or is turned down: with seconds and volume. This is only for what
+     * is heard together when the card is played.
+     */
     @SerialName("starts") private val startRows: String = "",
 ) {
     /** The [text] without what is only there for its place on the card. */
@@ -99,7 +102,7 @@ data class Card(
             val group = parts.first().toIntOrNull()
             when {
                 group == null || parts.size < 3 -> null
-                parts[1] == ENTRANCE -> CardSound(group, parts[1], parts.drop(2), starts())
+                parts[1] in TOGETHER -> CardSound(group, parts[1], parts.drop(2), starts())
                 else -> CardSound(group, parts[1], parts.drop(2))
             }
         }
@@ -117,17 +120,18 @@ data class Card(
 
     private fun String.within(range: ClosedFloatingPointRange<Float>): Float? = toFloatOrNull()?.takeIf { it in range }
 
-    /** What is heard when the card is played: its voice and its music together, or whichever of them it has. */
+    /** What is heard when the card is played: its voice and its music together, or whichever of them it has. Spells have effects. */
     val entrance: CardSound? get() = ENTRANCES.firstNotNullOfOrNull { name -> sounds.find { it.group == 0 && it.label == name } }
 }
 
-private const val ENTRANCE = "Entrance"
+/** The names of the rows with everything that is heard at once when a card is played: a minion or a spell. */
+private val TOGETHER = listOf("Entrance", "Cast")
 
 /** In seconds. The longest one in the game is 2.5. */
 private const val LONGEST_WAIT = 10f
 
 /** The names of the rows with it, the best one first. The game picks one of the numbered ones at random. */
-private val ENTRANCES = listOf(ENTRANCE, "Play", "Play 1", "Music", "Music 1")
+private val ENTRANCES = TOGETHER + listOf("Play", "Play 1", "Music", "Music 1")
 
 private val SPACES = Regex("[\\s\u00a0]+")
 

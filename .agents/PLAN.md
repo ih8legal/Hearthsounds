@@ -15,6 +15,7 @@ Battlegrounds, tokens, other languages, favorites, accounts, in-app messages, iP
 Newest first, with the reason, so nobody reopens them by accident.
 
 - Only minions and locations slam, because the game doesn't put anything else on its board. Whole cards lie on the board that came with their set, by day and by night: the owner didn't like the dust on a dark page. A new set needs its board in `tools/sets.json`, or it gets the first one.
+- Spells have a sound "Cast" that is put together like the game does it, with every whoosh and bang at its time. It also plays when a spell opens, under the same switch as the entrances of minions.
 - A card that is played to become another hero also has the view "Hero", with the frame that heroes have on the board and the card's own art.
 - A card from the library slams down on its page like a minion in the game, and its music and voice can be heard then. The owner wanted both, with a way to turn them off, so there is a switch for each. Only whole cards do this, so nothing changes with "Art only".
 - The app and the README say that none of the art or sounds are hosted by us. That is only true as long as nothing of Blizzard's is in this repo, so change those texts if T04 is ever needed.
@@ -46,7 +47,7 @@ Newest first, with the reason, so nobody reopens them by accident.
 - Golden art comes from a "material" and an "animation" for each card. `tools/art_looks.py` explains what is in them, `Look.kt` what the numbers mean, and `LookShader.kt` writes the program that draws it. The textures lie in about 900 files with 7 GB, and the first 400 KB of each say where they are.
 - The numbers of the game's drawing programs are only names. Two programs draw nearly all golden and signature art, and what they do was worked out from their compiled code.
 - The game links cards to sounds by number, and `tools/card_links.py` explains how. Everything starts at two of its files: `asset_manifest.unity3d` says where each number is, and `dbf.unity3d` has the card tables.
-- About 1,470 cards have no linked sounds, mostly spells. What the game does play for them comes from inside an animation (`m_SpellPath` in a card's definition), which nothing here reads yet.
+- What a spell sounds like isn't linked to its card. It comes from inside the effect that the game shows (`m_SpellPath` in a card's definition), and `tools/spell_effects.py` follows that through time without showing it. 1,037 spells have one with sounds. The other 1,300 have none there, or a silent one.
 - The game also stores a volume and a delay for each sound that plays together with others. Only the "Entrance" rows follow them, which are a card's voice and music together.
 - What happens when a minion comes into play is in the prefabs `Card_Play_Ally_SummonIn`, `…_Medium_PM` and `…_Large_PM`: the fall and tilt is their clip `AllyInPlaySpawn`, and they have the dust, the thud and the shaking camera as well. `landing/Landing.kt` has these numbers.
 - Android's `cameraDistance` of a layer counts in 72 pixels, whatever the phone's density is.

@@ -81,6 +81,15 @@ class EntranceTest : ScreenTest(details = true, slams = true, entrances = true) 
     }
 
     @Test
+    fun aSpellSoundsLikeItIsCast() {
+        openCard("Fireball")
+        compose.waitUntil("it is cast", WAIT_MS) { heard.isNotEmpty() }
+        assertTrue(heard.first(), "Cast" in heard.first() && "Shared_Fire_Impact" in heard.first())
+        text("Cast")
+        shot("53-cast")
+    }
+
+    @Test
     fun everyLandingHasAThud() {
         chooseAllCards()
         val index = runBlocking { app.repository.load().getOrThrow() }

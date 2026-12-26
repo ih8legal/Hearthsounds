@@ -195,6 +195,8 @@ class LibraryTest {
         assertEquals(mapOf("VO" to SoundStart(0f, 0.5f), "Horns" to SoundStart()), odd.starts)
         assertEquals(SoundStart(), entrance(rows, """VO\tNaN\tNaN""")?.starts?.get("VO"))
         assertEquals(CardSound(0, "Play 1", listOf("VO")), entrance("""0\tAttack\tHa\n0\tPlay 1\tVO\n0\tPlay 2\tVO2""", """VO\t1\t1"""))
+        val fireball = checkNotNull(entrance("""0\tCast\twhoosh\tbang\n1\tJaina\tVO""", """bang\t1.4\t0.7"""))
+        assertEquals(listOf("Cast", SoundStart(1.4f, 0.7f)), listOf(fireball.label, fireball.starts["bang"]))
         assertEquals("Music", entrance("""0\tMusic\tHorns\n2\tPlay\tEmote""")?.label)
         assertNull(entrance("""0\tPlay against Uther\tVO\n0\tDeath\tAah"""))
     }
