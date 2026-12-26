@@ -1,14 +1,14 @@
-"""Scratch: what is behind a diamond card's scene."""
-import base64, collections, io, json
-from game_files import Game
-from game_parts import Parts
+"""Scratch: how the planes of diamond cards map their picture, and what is behind them."""
+import base64, collections, io, json, struct
+import numpy as np
+from game_files import Game, check, unpack
+from game_parts import Lists, Parts
 from game_sounds import Reader
 from game_frames import PREFABS
+from card_links import number
 import card_links
-
 from unity_file import UnityFile
-from game_files import check, unpack
-WANTED = ("m_DiamondPlaneRTT_Hand", "m_DiamondBackground_Hand", "m_DiamondPlaneRTT_CearColor", "m_DiamondPortraitTexturePath", "m_DiamondModel")
+WANTED = ("m_DiamondPlaneRTT_Hand", "m_DiamondBackground_Hand", "m_DiamondPlaneRTT_CearColor", "m_DiamondPortraitTexturePath", "m_DiamondModel", "m_PortraitTexturePath")
 def about(job):
     file, stored, numbers, unity = job
     things = UnityFile(check(file, unpack(stored)), unity); out = {}
@@ -17,79 +17,58 @@ def about(job):
             if tree.get("m_DiamondModel"): out[n] = {k: tree.get(k) for k in WANTED}
     return out
 
+def points(parts, thing):
+    tree = parts.tree(thing); layout = Lists.layout(tree); n = tree["m_VertexData"]["m_VertexCount"]; apart = tree["m_StreamData"]
+    raw = parts.apart(thing, apart) if apart["path"] else bytes(tree["m_VertexData"]["m_DataSize"])
+    def read(channel, count):
+        start, kind, each, *_ = layout[channel]; form, size = ("<f4", 4) if kind == 0 else ("<f2", 2)
+        return np.array([np.frombuffer(raw, form, count, start + each * i) for i in range(n)], dtype=float)
+    return read(0, 3), {c: read(c, 2) for c in (4, 5) if c in layout}
+
+def fit(name, at, uvs):
+    A = np.c_[at, np.ones(len(at))]
+    print("MESH", name, len(at), "from", at.min(0).round(3).tolist(), "to", at.max(0).round(3).tolist())
+    for c, uv in uvs.items():
+        for k in range(2):
+            sol, *_ = np.linalg.lstsq(A, uv[:, k], rcond=None); err = np.abs(A @ sol - uv[:, k]).max(); print("   UV", c - 4, "uv"[k], sol.round(4).tolist(), "worst", round(err, 4), "range", uv[:, k].min().round(3), uv[:, k].max().round(3))
+
 if __name__ == "__main__":
     game = Game(); reader = Reader(game); parts = Parts(game, reader)
-    name, root = parts.numbered(PREFABS["MINION"]["diamond"])
-    file = parts.file(name)
-
-    def short(value, depth=0):
-        if isinstance(value, dict): return {k: short(v, depth + 1) for k, v in value.items() if k not in ("m_GameObject", "m_Script", "m_EditorHideFlags", "m_EditorClassIdentifier")} if depth < 4 else "..."
-        if isinstance(value, (list, tuple)): return [short(v, depth + 1) for v in value[:12]]
-        if isinstance(value, float): return round(value, 4)
-        return value if not isinstance(value, (bytes, str)) or len(value) < 90 else str(value)[:90]
-
-    def texture(thing):
-        return thing and (parts.tree(thing)["m_Name"], thing)
-
-    shown = set()
-    def material(thing):
-        tree = parts.tree(thing); saved = tree["m_SavedProperties"]; shader = parts.follow(thing[0], tree["m_Shader"]); form = parts.tree(shader)["m_ParsedForm"]
-        print("  MATERIAL", tree["m_Name"], "SHADER", form["m_Name"], "QUEUE", tree.get("m_CustomRenderQueue"), "KEYWORDS", tree.get("m_ValidKeywords"))
-        print("   TEXTURES", {k: (texture(parts.follow(thing[0], v["m_Texture"])), short(v["m_Scale"]), short(v["m_Offset"])) for k, v in saved["m_TexEnvs"]})
-        print("   FLOATS", {k: round(v, 4) for k, v in saved["m_Floats"]}); print("   COLORS", {k: short(v) for k, v in saved["m_Colors"]})
-        for k, v in saved["m_TexEnvs"]:
-            t = parts.follow(thing[0], v["m_Texture"])
-            if t: shown.add(t)
-        print("   PROPERTIES", [(p["m_Name"], p["m_Description"], short(p["m_DefValue_0_"]) if "m_DefValue_0_" in p else None, short(p.get("m_DefTexture"))) for p in form["m_PropInfo"]["m_Props"]])
-        for s in form["m_SubShaders"][:1]:
-            print("   TAGS", short(s.get("m_Tags")))
-            for p in s["m_Passes"][:2]:
-                state = p["m_State"]; b = state["rtBlend0"]
-                print("   PASS", {k: b[k]["val"] for k in ("srcBlend", "destBlend", "srcBlendAlpha", "destBlendAlpha")}, {k: b[k]["name"] for k in ("srcBlend", "destBlend")}, "zwrite", state["zWrite"]["val"], "ztest", state["zTest"]["val"], "tags", short(state.get("m_Tags")))
-
+    name, root = parts.numbered(PREFABS["MINION"]["diamond"]); file = parts.file(name)
     def walk(place, path):
-        tree = file.tree(place); here = path + "/" + tree["m_Name"]
-        if "RTT" in here or "iamond" in tree["m_Name"] or "ortrait" in tree["m_Name"]:
-            print("NODE", here, "active", tree["m_IsActive"], "layer", tree["m_Layer"])
-            for r in file.parts(place, "MeshRenderer"):
-                print("  RENDERER enabled", r["m_Enabled"], "order", r.get("m_SortingOrder"))
-                for reference in r["m_Materials"]:
-                    t = parts.follow(name, reference)
-                    if t and ("RTT" in here): material(t)
-            for script in file.parts(place):
-                print("  SCRIPT", json.dumps(short(script), default=str)[:1500])
+        here = path + "/" + file.tree(place)["m_Name"]
+        if "RTT" in here:
+            for f in file.parts(place, "MeshFilter"): fit(here.split("/")[-1], *points(parts, parts.follow(name, f["m_Mesh"])))
+            t = file.parts(place, "Transform"); print("   TRANSFORM", [(x["m_LocalPosition"], x["m_LocalRotation"], x["m_LocalScale"]) for x in t])
         for c in file.children(place): walk(c, here)
     walk(root, "")
-
-    # The scripts with something about diamonds in them, wherever they are.
-    def scripts(place, path):
-        tree = file.tree(place); here = path + "/" + tree["m_Name"]
-        for script in file.parts(place):
-            own = {k: v for k, v in script.items() if "iamond" in k or "RTT" in k or "ClearColor" in k or "RenderToTexture" in k}
-            if own: print("FIELDS", here, json.dumps(short(own), default=str)[:1200])
-        for c in file.children(place): scripts(c, here)
-    scripts(root, "")
-
-    import numpy as np
-    from PIL import Image
-    sheet = []
-    for t in sorted(shown):
-        try:
-            im = parts.file(t[0])._things[t[1]].read().image.convert("RGBA"); a = np.asarray(im).astype(float)
-            print("TEXTURE", parts.tree(t)["m_Name"], im.size, "average", a.reshape(-1, 4).mean(0).round(1).tolist(), "from", a.reshape(-1, 4).min(0).tolist(), "to", a.reshape(-1, 4).max(0).tolist()); sheet.append(im.convert("RGB").resize((256, 256)))
-        except Exception as e: print("ODD", t, repr(e)[:200])
-    if sheet:
-        out = Image.new("RGB", (256 * len(sheet), 256))
-        for i, im in enumerate(sheet): out.paste(im, (256 * i, 0))
-        b = io.BytesIO(); out.save(b, "JPEG", quality=85); t = base64.b64encode(b.getvalue()).decode(); print("SHOT-BEGIN behind")
-        for i in range(0, len(t), 2000): print(t[i:i + 2000])
-        print("SHOT-END")
-
-    # What each diamond card says about it.
     collectible = card_links.read_tables(reader.one("dbf.unity3d")).collectible
     cards = {n: card for card, n in parts.cards.items() if card in collectible}
     found = {}
     for _, more in reader.many("Card definitions", set(cards), parts.where, about): found |= {cards[n]: v for n, v in more.items()}
+    seen = set()
     for card, v in sorted(found.items()):
-        c = v["m_DiamondPlaneRTT_CearColor"]
-        print("DIAMOND", card, [round(c[k], 3) for k in "rgba"], "plane", (v["m_DiamondPlaneRTT_Hand"] or "-").split(".fbx")[0], "wall", (v["m_DiamondBackground_Hand"] or "-").split(".fbx")[0], "portrait", (v["m_DiamondPortraitTexturePath"] or "-").split(":")[0])
+        if card.startswith("HERO"): continue
+        for field in WANTED[:2]:
+            ref = v[field]
+            if ref and ref not in seen:
+                seen.add(ref); n = number(ref)
+                for kind in ("Mesh",):
+                    t = parts.numbered(n, kind) or None
+                    if t is None:
+                        go = parts.numbered(n); print("ODD", card, field, ref, go and parts.kind(go)); continue
+                    print("CARD", card, field); fit(ref.split(".fbx")[0], *points(parts, t))
+    # The pictures behind the scenes, small.
+    from PIL import Image
+    sheet, names = [], []
+    for card, v in sorted(found.items()):
+        path = v["m_DiamondPortraitTexturePath"]
+        if not path or card.startswith("HERO") or path in names: continue
+        t = parts.numbered(number(path)); names.append(path)
+        if not t: print("NO TEXTURE", card, path); continue
+        im = parts.file(t[0])._things[t[1]].read().image.convert("RGB"); print("PORTRAIT", len(sheet), card, path.split(":")[0], im.size); sheet.append(im.resize((400, 400)))
+    out = Image.new("RGB", (400 * 5, 400 * ((len(sheet) + 4) // 5)))
+    for i, im in enumerate(sheet): out.paste(im, (i % 5 * 400, i // 5 * 400))
+    b = io.BytesIO(); out.save(b, "JPEG", quality=80); t = base64.b64encode(b.getvalue()).decode(); print("SHOT-BEGIN portraits")
+    for i in range(0, len(t), 2000): print(t[i:i + 2000])
+    print("SHOT-END")

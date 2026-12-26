@@ -7,6 +7,7 @@ import sound_places as s
 from game_parts import Listing, Parts
 from test_game_art import StoredFile
 from test_sound_places import bundle, container
+from unity_file import UnityFile
 
 NONE = {"m_FileID": 0, "m_PathID": 0}
 
@@ -18,8 +19,11 @@ def link(place, file=0):
 class Things:
     """Stands in for UnityFile. `things` is {place: (kind, fields)}."""
 
+    _components, parts, children = UnityFile._components, UnityFile.parts, UnityFile.children
+
     def __init__(self, things, outside=(), raw=(), inside=()):
         self.things, self.outside, self._raw, self.inside = things, list(outside), dict(raw), dict(inside)
+        self.together = {number: [place] for number, place in self.inside.items()}
 
     def tree(self, place):
         return self.things[place][1]
@@ -106,7 +110,13 @@ class Lists(unittest.TestCase):
         self.assertEqual((len(listing.pieces), listing.files), (2, [["key", 500 + self.start.first]]))
 
     def test_a_mesh_in_an_unknown_form_is_not_taken(self):
-        for more in ({"m_MeshCompression": 1}, {"m_SubMeshes": [mesh()["m_SubMeshes"][0] | {"topology": 2}]}):
+        apart = mesh()["m_VertexData"]
+        apart = apart | {"m_Channels": [c | {"stream": i // 4} for i, c in enumerate(apart["m_Channels"])]}
+        for more in (
+            {"m_MeshCompression": 1},
+            {"m_SubMeshes": [mesh()["m_SubMeshes"][0] | {"topology": 2}]},
+            {"m_VertexData": apart},
+        ):
             with self.assertRaises(ValueError):
                 self.lists(mesh(**more)).mesh(("one", 7))
 
@@ -131,6 +141,25 @@ def thing(name, *components, active=1):
         "m_IsActive": active,
         "m_Component": [{"component": link(c)} for c in components],
     }
+
+
+class Dust(unittest.TestCase):
+    def test_it_is_what_the_first_particles_that_show_are_made_of(self):
+        def particles(material, on):
+            return "ParticleSystemRenderer", {"m_Enabled": on, "m_Materials": [link(material), NONE]}
+
+        def material(texture):
+            slots = {"_SecondTex": link(99, 1), "_MainTex": link(texture, 1)}
+            return "Material", {"m_SavedProperties": {"m_TexEnvs": [(n, {"m_Texture": t}) for n, t in slots.items()]}}
+
+        landing = {1: thing("landing", 2), 2: placed(1, 5, 8)}
+        landing |= {4: thing("motes", 5, 6), 5: placed(4), 6: particles(20, 0), 20: material(40)}
+        landing |= {7: thing("dust", 8, 9), 8: placed(7), 9: particles(21, 1), 21: material(41)}
+        parts = some_parts({"landing": Things(landing, ["textures"])}, inner={"textures": "textures"})
+        self.assertEqual(g.dust_of(parts, ("landing", 1)), ("textures", 41))
+        landing[9] = particles(21, 0)
+        with self.assertRaises(ValueError):
+            g.dust_of(parts, ("landing", 1))
 
 
 class Trees(unittest.TestCase):
