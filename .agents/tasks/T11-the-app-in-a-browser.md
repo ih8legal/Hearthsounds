@@ -2,7 +2,7 @@
 id: T11
 title: The app in a browser
 agent: codex
-status: blocked
+status: ready
 ---
 
 # T11: The app in a browser
@@ -34,7 +34,7 @@ Everything below works and was tried in CI. An empty page with the app's colors 
 
 Commit and push after each one. The Android app has to build after every step.
 
-1. **Card list.** The website has a list inside it, like the app: `lists/index.json` and `lists/art/`, which `web.sh` copies next to the page. Then it looks for a newer one at `PUBLISHED`, like `CardRepository` does. To get a list on your machine: `mkdir -p app/src/main/assets && curl -s https://raw.githubusercontent.com/ih8legal/Hearthsounds/card-list/index-6.json.gz | gunzip > app/src/main/assets/index.json`. If that doesn't exist yet, make one with the commands in `.github/actions/card-list/action.yml`. It takes about five minutes.
+1. **Card list.** Done by CI. The job "build" makes the newest list, and `web.sh` puts it next to the page as `lists/index.json` and `lists/art/`. The page only has to load it from there. You don't need a list on your machine, and none belongs in the repo. Looking for a newer one at `PUBLISHED`, like `CardRepository` does, is a part of step 4.
 2. **Move what needs no Android** to `shared/src/commonMain`, in the same packages. These have no Android or Java imports: `art/ArtList`, `ArtTrim`, `Look`, `LookShader`, `cards/CardFace`, `Lettering`, `WholeCard`, `data/CardIndex`, `Loads`, `Names`, `landing/Landing`, `models/ModelClock`, `ModelList`, `ModelProgram`, `share/FileNames`, `ui/ArtView`. These need a few lines of Java replaced: `art/TextureFormat`, `audio/GameSound`, `Pcm`, `cards/FrameList`, `data/GameFiles`, `Library`, `Lz4`.
 3. **Texts and icons** become Compose resources in `shared/src/commonMain/composeResources`, so there is one `strings.xml`. The app's name is a placeholder and should stay in one place, although Android's manifest needs it too.
 4. **Put the phone behind small interfaces**, and give each a half for Android and one for the browser:
@@ -81,12 +81,12 @@ Commit and push after each one. The Android app has to build after every step.
 
 ## Handoff
 
-**Done:** steps 2 and 3 remain complete as described above.
-**Next step:** complete step 1 by generating the schema-6 card index and its art directory, then commit and push that step. Afterward begin step 4 (platform interfaces and Android/browser implementations).
-**Tried and failed:** The published `card-list` branch currently contains only `index-4.json.gz`, not the required `index-6.json.gz`, so it cannot supply the app's current schema. The documented fallback requires running the card-list generation action (Unity game-file extraction plus `tools/build_index.py`). This environment cannot resolve `github.com` for a local clone, and the GitHub connector cannot execute that generation or decompress the binary asset. No code or generated assets were changed, and no build/test could be run. Please provide a runner with repository checkout and network access, or run the documented card-list action and push its schema-6 output to this branch.
+**Done:** steps 1, 2 and 3. CI makes the card list for the website. What needs no Android is in `shared/src/commonMain`, and so are all texts and `ic_*.xml` icons, with helpers for the numbers in them in `Format.kt`. Both builds and all tests in CI were green with that. `cards/FrameLists.kt` and `landing/LandingPictures.kt` stay in `app`, because they need Android.
+**Next step:** step 4, the small interfaces with their halves for Android and the browser. Start with fetching.
+**Tried and failed:** making a card list on Codex's machine, which had no internet. It isn't needed, see step 1.
 **Lesson for others:** none
 
-If your machine can't build this, because it has no internet or too little room: change the code, push after each step, and say so here. CI builds every push, and the manager writes what went wrong into this brief.
+A machine without internet, or with only GitHub's connector, is no reason to stop. Change the code, commit to this branch after each piece, and say here that it wasn't built. CI builds and tests every push and puts the results on the pull request. The next session, or the manager, fixes what it finds.
 
 ## Log
 
