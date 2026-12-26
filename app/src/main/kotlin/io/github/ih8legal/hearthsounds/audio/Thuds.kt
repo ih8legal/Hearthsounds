@@ -26,6 +26,13 @@ class Thuds(
     /** The pool's number for each file. */
     private val numbers = HashMap<String, Int>()
 
+    init {
+        // It only says later whether it could read a file. If it couldn't, the next time may be better.
+        pool.setOnLoadCompleteListener { pool, number, status ->
+            if (status != 0 && numbers.values.remove(number)) pool.unload(number)
+        }
+    }
+
     /** Loads a thud, so that it can be there right in time. */
     suspend fun prepare(
         landing: Landing,
@@ -36,7 +43,7 @@ class Thuds(
         val sound = sounds.load(CardSound(0, "", listOf(file)), index).getOrNull() ?: return
         if (file in numbers) return // Someone else was faster.
         val number = pool.load(sound.wav.path, 1)
-        if (number != 0) numbers[file] = number // Otherwise it couldn't be opened, and the next time may be better.
+        if (number != 0) numbers[file] = number
     }
 
     /** @return false if the thud isn't there yet. Then nothing can be heard. */

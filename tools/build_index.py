@@ -170,7 +170,7 @@ class Sounds:
         self.unknown = collections.Counter()  # emotes that nobody has given a name here yet
 
         linked = {clip for card in game["cards"].values() for _, lines in card for line in lines for clip in line[0]}
-        linked |= {clip for heard in game["casts"].values() for clip, *_ in heard}
+        linked |= {clip for heard in game.get("casts", {}).values() for clip, *_ in heard}
         self._unlinked = collections.defaultdict(list)
         for clip, name in sorted(self.names.items(), key=lambda item: item[1]):
             if clip not in linked:
@@ -225,7 +225,7 @@ class Sounds:
         """A row with all that is heard at once when the card is played: the voice and the music of a minion if it has
         both, and what a spell sounds like."""
         voice, music = self._usual("play", voice), self._usual("music", music)
-        cast = [clip for clip, *_ in self._game["casts"].get(card["id"], []) if clip in self.names]
+        cast = [clip for clip, *_ in self._game.get("casts", {}).get(card["id"], []) if clip in self.names]
         if not cast and not (voice and music):
             return []
         name = "cast" if cast else "entrance"
@@ -242,7 +242,7 @@ class Sounds:
         """{file: [seconds, volume, maybe how long]} for what is heard together when the card is played, if not
         everything starts right away and as loud as it can."""
         starts = dict(self._game.get("starts", {}).get(card["id"], {}))
-        starts |= {clip: start for clip, *start in self._game["casts"].get(card["id"], []) if start != [0, 1]}
+        starts |= {clip: start for clip, *start in self._game.get("casts", {}).get(card["id"], []) if start != [0, 1]}
         own = {self.names[clip]: start for clip, start in starts.items() if clip in self.names}
         labels = {ROWS[name][1] for name in ("entrance", "cast")}
         return {file: own[file] for _, label, files in rows if label in labels for file in files if file in own}
