@@ -78,7 +78,8 @@ GEMS = {
     "EPIC": [[1, 1, 0, 0.5], [0.6, 0.2, 0.9, 1]],
     "LEGENDARY": [[1, 1, 0.5, 0.5], [1, 0.535, 0, 1]],
 }
-# These are from Blizzard's own pictures of golden cards. There is none of a death knight's, so that one is a guess.
+# These are from Blizzard's own pictures of golden cards. There is none of a death knight's, but there is one of a diamond
+# card with the same ribbon.
 RIBBONS = {
     "NEUTRAL": [0.7, 0.7, 0.7],
     "DEATHKNIGHT": [0.08, 0.51, 0.57],
