@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the website, opens it in a browser, and prints screenshots into the log, like emulator.sh does for the app.
 set -euo pipefail
-node --test relay/
+node --test relay/relay.test.mjs
 ./gradlew --no-daemon :web:wasmJsBrowserDistribution
 site=web/build/dist/wasmJs/productionExecutable
 du -ch "$site"/*.wasm "$site"/*.js | tail -n 20
