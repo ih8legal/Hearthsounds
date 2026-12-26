@@ -130,3 +130,165 @@ def read_things(file, places):
             else:
                 out[place] = "effect", reading.effect(file.owner(place))
     return out
+
+
+LONGEST = 10  # Seconds. What begins later isn't part of a cast any more.
+MOST_STATES = 30  # Some machines go in circles.
+# What an effect does first if nobody tells it.
+FIRST = ("Birth", "Idle", "Action", "Death")
+UNKNOWN = 1  # How many seconds something takes that only the game can tell.
+
+Heard = collections.namedtuple("Heard", "at clips volume")
+
+
+def middle(part, what):
+    return (part.get(f"{what}Min", 0) + part.get(f"{what}Max", 0)) / 2
+
+
+class Cast:
+    """Plays an effect without showing it. `heard` has what can be heard then."""
+
+    def __init__(self, things, beside):
+        """`things` has what read_things found: {(name of the file, place): (kind, what)}. `beside` gives the name of
+        the file with an inner name that another file refers to."""
+        self.things, self.beside, self.heard, self.guessed = things, beside, [], []
+
+    def find(self, name, reference):
+        """What a reference in a file is for: (its key, its kind, what it is)."""
+        inner, place = reference
+        key = (self.beside(name, inner) if inner else name, place)
+        return (key, *self.things.get(key, (None, None)))
+
+    def play(self, key, at, first=None):
+        """Plays an effect with all of its parts, and gives the moment when it has a target."""
+        kind, effect = self.things.get(key, (None, None))
+        if kind != "effect":
+            return at
+        name, parts = key[0], effect["parts"]
+        found = {what: self.find(name, part["effect"])[0] for what, part in parts.items()}
+        begins = at
+        if "start" in found and "Birth" in self.ways(found["start"]):
+            begins = self.run(found["start"], "Birth", at)
+        begins += effect["wait"]
+        self.run(key, first or self.guess(key), begins)
+        if "area" in found:
+            self.play(found["area"], begins + middle(parts["area"], "m_SpawnDelaySec"))
+        arrives = begins
+        if "missile" in found:
+            leaves = self.run(found["missile"], "Birth", begins + middle(parts["missile"], "m_SpawnDelaySec"))
+            arrives = leaves + middle(parts["missile"], "m_PathDuration")
+            self.run(found["missile"], "Death", arrives)
+        if "start" in found:
+            self.run(found["start"], "Action", begins)
+        if "impact" in found:
+            self.play(found["impact"], arrives + middle(parts["impact"], "m_SpawnDelaySec"))
+        if "chain" in found:
+            self.play(found["chain"], begins)
+        return arrives
+
+    def ways(self, key):
+        kind, effect = self.things.get(key, (None, None))
+        return effect["machine"]["ways"] if kind == "effect" and effect["machine"] else {}
+
+    def guess(self, key):
+        ways = self.ways(key)
+        return next((event for event in FIRST if event in ways), None)
+
+    def run(self, key, event, at):
+        """Tells the machine of an effect what to do. Gives the moment when that is over: when the machine goes on to
+        something else that it can be told, or stops."""
+        ways = self.ways(key)
+        if event not in ways:
+            return at
+        machine = self.things[key][1]["machine"]
+        state, now, told = ways[event], at, {state for state in ways.values()}
+        for step in range(MOST_STATES):
+            if state not in machine["states"] or now - at > LONGEST or (step and state in told):
+                return now
+            does, onward = machine["states"][state]["does"], machine["states"][state]["ways"]
+            ends, all_done, sure = [], 0, True
+            for name, given in does:
+                self.hear(key, name, given, machine["variables"], now)
+                lasts, known = self.lasts(name, given, machine["variables"])
+                sure = sure and known
+                if lasts is None:
+                    all_done = None
+                    continue
+                ends.append((lasts, given.get("finishEvent") or given.get("m_FinishedEvent") or ""))
+                all_done = None if all_done is None else max(all_done, lasts)
+            if all_done is not None:
+                ends.append((all_done, "FINISHED"))
+            ends = [(lasts, onward[event]) for lasts, event in ends if event in onward]
+            if not ends:
+                return now
+            lasts, state = min(ends)
+            if not sure and lasts:
+                self.guessed.append((key, state))
+            now += lasts
+        return now
+
+    def lasts(self, name, given, variables):
+        """After how many seconds an action is done, or None for never, and whether that is certain."""
+
+        def seconds(*names):
+            value = next((given[n] for n in names if given.get(n) is not None), 0)
+            if isinstance(value, dict):
+                value = value.get("lasts", variables.get(value.get("variable"), 0))
+            return value if isinstance(value, (int, float)) else 0
+
+        if given.get("everyFrame") or given.get("m_EveryFrame"):
+            return None, True
+        if name == "Wait":
+            return seconds("time"), True
+        if name == "RandomWaitAction":
+            return (seconds("m_MinTime", "m_Min") + seconds("m_MaxTime", "m_Max")) / 2, True
+        if name.startswith(("AnimateFloat", "AnimateColor", "CurveFloat")):
+            return seconds("time") or seconds("animCurve", "curveR", "floatCurve"), True
+        if name.startswith("iTween"):
+            return (None if given.get("loopType") else seconds("delay") + seconds("time")), True
+        if name in ("EaseFloat", "EaseColor", "ColorInterpolate", "FloatInterpolate"):
+            return seconds("delay") + seconds("time"), True
+        if name == "SpellFinishAction":
+            return seconds("m_Delay"), True
+        if "Playthrough" in name or name in ("PlayAnimation", "TimelinePlay"):
+            return UNKNOWN, False
+        return 0, True
+
+    def hear(self, key, name, given, variables, now):
+        if "Audio" not in name or name.startswith(("AudioStop", "AudioVolume", "AudioSet", "AudioLooping")):
+            return
+
+        def number(what, default):
+            value = given.get(what, default)
+            if isinstance(value, dict):
+                value = variables.get(value.get("variable"), default)
+            return value if isinstance(value, (int, float)) else default
+
+        effect, volume, clips = self.things[key][1], 1, []
+        for field in ("m_OneShotClip", "m_OneShotSound", "m_Sound", "m_DefaultSound"):
+            if isinstance(given.get(field), tuple) and not clips:
+                clips, volume = self.clips(key[0], given[field])
+        if not clips:
+            thing = given.get("m_GameObject") or given.get("m_DefaultSource")
+            thing = thing[1] if isinstance(thing, tuple) else thing
+            sound = effect["sounds"].get(thing) if isinstance(thing, int) else None
+            if sound:
+                clips, volume = sound["clips"], sound.get("loud", 1) * sound.get("volume", 1)
+        for one in given.values():
+            if isinstance(one, list) and not clips:
+                found = [self.clips(key[0], ref) for ref in one if isinstance(ref, tuple)]
+                clips = [clip for some, _ in found for clip in some]
+        volume *= number("m_Volume", 1) * number("m_VolumeScale", 1)
+        if "m_MaxVolume" in given:
+            volume *= (number("m_MinVolume", 1) + number("m_MaxVolume", 1)) / 2
+        if clips and volume:
+            self.heard.append(Heard(round(now + number("m_Delay", 0), 3), clips, round(min(volume, 1), 3)))
+
+    def clips(self, name, reference):
+        """The clips that a sound can be, and how loud it is."""
+        key, kind, found = self.find(name, reference)
+        if kind == "clip":
+            return [found] if found else [], 1
+        if kind == "sound":
+            return found["clips"], found.get("loud", 1)
+        return [], 1

@@ -33,6 +33,8 @@ LISTS = {
 }
 # Kinds that are always bytes: whole numbers, yes or no, numbers, and choices.
 PLAIN = {0: "<i", 1: "<?", 2: "<f", 7: "<i"}
+# Kinds with more parameters in them, which come right after.
+ARRAY, GROUP = 12, 40
 # Kinds that are bytes in older machines: the value, whether it is a variable, and its name.
 OLDER = {FLOAT: "<f", INT: "<i", BOOL: "<?", 25: "<4f", 28: "<3f", 37: "<2f"}
 
@@ -55,22 +57,41 @@ def _from_bytes(kind, raw):
 
 def actions(state):
     """[(the action's name, {parameter: its value})] for what isn't switched off. A value that can be a variable has the
-    fields `useVariable`, `name` and `value`. Parameters of rare kinds are left out."""
+    fields `useVariable`, `name` and `value`. Parameters of rare kinds are None."""
     data, out = state["actionData"], []
     everything = bytes(data.get("byteData") or [])
-    sizes = data.get("paramByteDataSize") or [0] * len(data["paramName"])
-    ends = [*data["actionStartIndex"][1:], len(data["paramName"])]
-    for i, (name, first, last) in enumerate(zip(data["actionNames"], data["actionStartIndex"], ends)):
+    names, kinds, places = data["paramName"], data["paramDataType"], data["paramDataPos"]
+    sizes = data.get("paramByteDataSize") or [0] * len(names)
+
+    def take(p):
+        """A parameter, and which one comes next."""
+        kind, place, size = kinds[p], places[p], sizes[p]
+        p += 1
+        if kind == ARRAY:
+            found = []
+            for _ in range(data["arrayParamSizes"][place]):
+                one, p = take(p)
+                found.append(one)
+            return found, p
+        if kind == GROUP:
+            found = {}
+            for _ in range(data["customTypeSizes"][place]):
+                name = names[p]
+                found[name], p = take(p)
+            return found, p
+        if size:
+            return _from_bytes(kind, everything[place : place + size]), p
+        rows = data.get(LISTS.get(kind)) or ()
+        return (rows[place] if 0 <= place < len(rows) else None), p
+
+    ends = [*data["actionStartIndex"][1:], len(names)]
+    for i, (action, p, last) in enumerate(zip(data["actionNames"], data["actionStartIndex"], ends)):
         given = {}
-        for p in range(first, last):
-            kind, place, size = data["paramDataType"][p], data["paramDataPos"][p], sizes[p]
-            rows = data.get(LISTS.get(kind)) or ()
-            if size:
-                given[data["paramName"][p]] = _from_bytes(kind, everything[place : place + size])
-            elif 0 <= place < len(rows):
-                given[data["paramName"][p]] = rows[place]
+        while p < last:
+            name = names[p]
+            given[name], p = take(p)
         if data["actionEnabled"][i]:
-            out.append((name.split(".")[-1], given))
+            out.append((action.split(".")[-1], given))
     return out
 
 
