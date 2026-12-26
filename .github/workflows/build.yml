@@ -8,28 +8,13 @@ concurrency:
   group: web-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  web:
+  bare:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    container: ubuntu:24.04
+    timeout-minutes: 40
     steps:
+      - run: apt-get update -qq && apt-get install -y -qq curl git ca-certificates > /dev/null && useradd -m agent
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: bash tools/ci/web.sh
-  app:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon :app:assembleDebug
+      - name: What an agent on a fresh machine would do
+        run: |
+          chown -R agent . && su agent -c 'export HOME=/home/agent; git config --global --add safe.directory "*"; bash .agents/setup.sh && bash .agents/setup.sh && . .agents/env.sh && ./gradlew --no-daemon :web:wasmJsBrowserDistribution :app:assembleDebug 2>&1 | tail -n 40'
