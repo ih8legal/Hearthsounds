@@ -6,7 +6,7 @@ import diamond_models as d
 import model_motion as m
 from card_frames import NOWHERE
 from game_parts import Lists
-from test_game_frames import CORNERS, NONE, Things, link, mesh, placed, some_parts, thing
+from test_game_frames import CORNERS, NONE, Things, channels, link, mesh, placed, some_parts, thing
 from test_model_motion import animation, clip, key, part
 
 ANIMATED = {"m_Enabled": 1, "m_Controller": NONE}
@@ -141,21 +141,36 @@ class Paints(unittest.TestCase):
 
 
 class Models(unittest.TestCase):
-    def test_what_is_in_and_behind_the_opening(self):
-        """Few cards have meshes of their own for that, and not all have a texture for what is behind the scene."""
+    """What is in and behind the opening of a card's frame. Few cards have meshes of their own for that, and not all have
+    a texture for what is behind the scene."""
+
+    NUMBERS = {"plane": "in.fbx:" + "a" * 32, "wall": "behind.fbx:" + "a" * 32, "backdrop": "sky.png:" + "c" * 32}
+
+    def model(self, own, share=1):
+        """`share` is how much of the picture's width the mesh shows. It is as wide as high, and shows all of its height."""
+        points = struct.pack("<10f", 0, 0, 0, 0, 0, 2, 9, 2, share, 1)
+        used = channels((0, (0, 0, 3)), (4, (12, 0, 2)))
+        data = {"m_VertexCount": 2, "m_DataSize": list(points), "m_Channels": used}
         things = {1: thing("root", 2), 2: placed(1), 3: thing("plane", 4, 5), 4: placed(3)}
-        things[5] = ("MeshFilter", {"m_Mesh": link(6)})
+        things |= {5: ("MeshFilter", {"m_Mesh": link(6)}), 6: ("Mesh", mesh(m_VertexData=data))}
         models = d.Models(some_parts({"one": Things(things)}), "6000")
-        models.parts.numbered = lambda number, kind: ("one", {"a": 3, "b": 3, "c": 7}[number[0]])
+        models.parts.numbered = lambda number, kind: ("one", {"a": 3, "c": 7}[number[0]])
         models.lists = types.SimpleNamespace(
-            meshes=[{"at": [0, 4, 48], "uv": [12, 4, 48]}] * 2,
-            model=lambda mesh, fields: (mesh, fields["uv"]) == (("one", 6), 6),
+            meshes=[{"at": [0, 4, 20], "uv": [12, 4, 20]}] * 7,
+            model=lambda mesh, fields: fields["uv"],
             texture=lambda texture: texture,
         )
-        own = {"plane": "in.fbx:" + "a" * 32, "wall": "behind.fbx:" + "b" * 32, "backdrop": "sky.png:" + "c" * 32}
-        found = models.model(("one", 1), own)
-        self.assertEqual([found[name] for name in own], [0, 1, ("one", 7)])
-        self.assertFalse(own.keys() & models.model(("one", 1), dict.fromkeys(own, "")).keys())
+        return models.model(("one", 1), own)
+
+    def test_a_card_can_bring_its_own(self):
+        found = self.model(self.NUMBERS)
+        self.assertEqual([found[name] for name in self.NUMBERS], [4, 6, ("one", 7)])
+
+    def test_most_cards_do_not(self):
+        self.assertFalse(self.NUMBERS.keys() & self.model(dict.fromkeys(self.NUMBERS, "")).keys())
+
+    def test_a_mesh_that_stretches_the_picture_is_left_out(self):
+        self.assertEqual(["plane" in self.model(self.NUMBERS, share) for share in (0.92, 0.99)], [False, True])
 
 
 class Meshes(unittest.TestCase):
