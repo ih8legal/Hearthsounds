@@ -37,14 +37,14 @@ class Thuds(
         numbers.getOrPut(file) { pool.load(sound.wav.path, 1) }
     }
 
-    /** Does nothing if the thud isn't there yet. */
+    /** @return false if the thud isn't there yet. Then nothing can be heard. */
     fun play(
         landing: Landing,
         index: CardIndex,
-    ) {
-        val number = numbers[file(landing, index)] ?: return
+    ): Boolean {
+        val number = numbers[file(landing, index)] ?: return false
         val volume = if (landing == Landing.LIGHT) 0.75f else 1f
-        pool.play(number, volume, volume, 1, 0, LOWEST + Random.nextFloat() * (HIGHEST - LOWEST))
+        return pool.play(number, volume, volume, 1, 0, LOWEST + Random.nextFloat() * (HIGHEST - LOWEST)) != 0
     }
 
     private fun file(

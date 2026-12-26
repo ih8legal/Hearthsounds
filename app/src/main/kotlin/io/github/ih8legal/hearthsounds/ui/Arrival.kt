@@ -1,9 +1,12 @@
 package io.github.ih8legal.hearthsounds.ui
 
+import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -17,20 +20,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -56,6 +58,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
@@ -83,8 +87,11 @@ class Arrival(
 
     var hasLanded by mutableStateOf(from == null)
 
-    /** Whether it can be seen between the library and its page, and so mustn't be seen on them. */
+    /** Whether it can be seen between the library and its page. */
     val isFlying: Boolean get() = !hasLanded && to != null
+
+    /** Whether its place in the library is empty now. */
+    var hasTakenOff by mutableStateOf(false)
 
     /** The dust it stirs up, as long as there is some. */
     var puffs by mutableStateOf<List<Puff>>(emptyList())
@@ -106,6 +113,8 @@ fun FlyingCard(
     val to = arrival.to ?: return
     var seconds by remember(arrival) { mutableFloatStateOf(0f) }
     LaunchedEffect(arrival) {
+        withFrameNanos {} // Now it is on the screen, right above the one in the library.
+        arrival.hasTakenOff = true
         animate(0f, Flight.LASTS, animationSpec = tween((Flight.LASTS * 1000).toInt(), easing = LinearEasing)) { now, _ -> seconds = now }
         arrival.hasLanded = true
     }
@@ -124,12 +133,19 @@ fun FlyingCard(
     // Whoever listens to the screen only finds the card on its page.
     Box(Modifier.fillMaxSize().clearAndSetSemantics { testTag = "flying card" }) {
         val place = Modifier.offset { to.topLeft.round() }.size(with(density) { to.size.toDpSize() })
-        Canvas(
+        Image(
+            shadow,
+            contentDescription = null,
             place.graphicsLayer {
                 fly(LIGHT)
-                alpha = (Flight.at(seconds).height / 6).coerceAtMost(0.35f)
+                val now = Flight.at(seconds)
+                // The more a card is tilted, the less light it stops.
+                scaleX *= cos(now.roll * PI.toFloat() / 180)
+                scaleY *= cos(now.pitch * PI.toFloat() / 180)
+                alpha = (now.height / 6).coerceAtMost(0.4f)
             },
-        ) { shadow() }
+            contentScale = ContentScale.FillBounds,
+        )
         WholeCardImage(
             arrival.card,
             index,
@@ -140,29 +156,23 @@ fun FlyingCard(
                 scaleY = scaleX
                 rotationX = -now.pitch
                 rotationY = now.roll
-                cameraDistance = EYE * unit / density.density / 72 // It counts in inches, with 72 dp each.
+                cameraDistance = EYE * unit / 72 // Android counts it in 72 pixels.
             },
             large = true,
         )
     }
 }
 
-/** A soft shadow of a card. Its edge gets fainter in a few steps, because not every phone can blur things. */
-private fun DrawScope.shadow() {
-    val edge = size.width * CARD_EDGE
-    for (step in 0 until SOFT) {
-        val out = (step - SOFT / 2f) * edge * 0.2f
-        drawRoundRect(
-            Color.Black,
-            Offset(edge - out, edge * 2 - out),
-            Size(size.width - 2 * (edge - out), size.height - edge * 3 + 2 * out),
-            CornerRadius(edge + out),
-            alpha = 1f / (step + 1.5f),
-        )
-    }
+/** The shadow of any card. It is small, because it is blurred anyway. */
+private val shadow: ImageBitmap by lazy {
+    val (width, height) = 200 to (200 / CardBox.RATIO).roundToInt()
+    val edge = width * CARD_EDGE
+    val picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val soft = Paint().apply { maskFilter = BlurMaskFilter(edge * 0.6f, BlurMaskFilter.Blur.NORMAL) }
+    android.graphics.Canvas(picture).drawRoundRect(edge, edge * 2, width - edge, height - edge, edge, edge, soft)
+    picture.asImageBitmap()
 }
 
-private const val SOFT = 5
 private const val LATE_MS = 150L
 
 /** Waits until the card has landed, and then makes its page shake and stirs up the dust. */

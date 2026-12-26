@@ -169,7 +169,10 @@ fun LibraryScreen(
                     pages[it],
                     grid,
                     details,
-                    onCard,
+                    onCard = { card, place ->
+                        focus.clearFocus() // The keyboard would hide where the card lands.
+                        onCard(card, place)
+                    },
                     isFlying,
                     onAllClasses = { turnTo(0) },
                     onAllCards = {
