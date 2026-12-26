@@ -85,7 +85,7 @@ class BackdropTest {
                 val canvas = Canvas(sheet)
                 canvas.drawColor(Color.rgb(245, 230, 200))
                 ids.forEachIndexed { i, id ->
-                    val card = checkNotNull(index.card(id.substringBefore('@').removeSuffix("+")) ?: index.cards.firstOrNull { it.name == id.substringBefore('#') })
+                    val card = checkNotNull(index.card(id.substringBefore('@').removeSuffix("+")) ?: index.cards.firstOrNull { it.name == id.substringBefore('#') && ArtVersion.DIAMOND in ArtVersion.of(it) })
                     var scene = app.diamonds.load(card, index, LARGE)
                     if (id.endsWith("+")) {
                         scene = scene.with(DiamondFrame(app.cards.diamondFrame(card, index, LARGE, magenta(scene), null, null).behind, scene.frame.front, scene.frame.window))
