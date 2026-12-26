@@ -1,3 +1,2 @@
-import culprit_probe
-if __name__ == "__main__":
-    culprit_probe.main(set("GDB_455 DINO_430 TLC_810 TSC_934 JAIL_118 TIME_020 GDB_128 EDR_471 TTN_737 BE_055 WW_437 VAC_506 VAC_933 EDR_527 VAC_702 BT_230 JAM_019 JAM_030 CORE_TOY_100 BAR_334 CORE_ICC_838 ETC_395 SCH_426 ULD_173 CORE_DMF_733 DMF_708 TLC_106 JAIL_430 TRL_318 Core_UNG_211".split()))
+import fade_probe
+if __name__ == "__main__": fade_probe.main()
