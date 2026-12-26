@@ -20,7 +20,7 @@ sleep 2
 # The relay has to get through to the real servers.
 if [ -f app/src/main/assets/index.json ]; then
   key=$(jq -r '.game.files[0].key' app/src/main/assets/index.json)
-  curl -fsS -o /dev/null -w 'Relay, game file: %{http_code}, %{size_download} bytes\n' "http://localhost:8080/game/${key:0:2}/${key:2:2}/$key/0-99"
+  curl -fsS -H 'Sec-Fetch-Site: same-origin' -o /dev/null -w 'Relay, game file: %{http_code}, %{size_download} bytes\n' "http://localhost:8080/game/${key:0:2}/${key:2:2}/$key/0-99"
 fi
-curl -fsS -o /dev/null -w 'Relay, art: %{http_code}, %{content_type}, %{size_download} bytes\n' http://localhost:8080/art/512x/EX1_298.webp
+curl -fsS -H 'Sec-Fetch-Site: same-origin' -o /dev/null -w 'Relay, art: %{http_code}, %{content_type}, %{size_download} bytes\n' http://localhost:8080/art/512x/EX1_298.webp
 PLAYWRIGHT="$browser" node tools/ci/web_shots.mjs http://localhost:8080/

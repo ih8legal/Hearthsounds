@@ -2,7 +2,8 @@
  * Hands parts of the game's files and HearthstoneJSON's pictures through to the website.
  *
  * A page may only read files from servers that allow it, and these two don't say that they do. The app isn't a page, so
- * it asks them directly. Nothing is kept here, and nobody can use this to read anything else.
+ * it asks them directly. Nothing is kept here, and nobody can use this to read anything else. It only answers its own
+ * website. A program can pretend to be that, so this only keeps other websites from using it, and simple visitors.
  *
  * - /game/ab/cd/abcd…/100-299 are the bytes 100 to 299 of one of the game's files
  * - /art/512x/EX1_298.webp is a card's art
@@ -26,9 +27,8 @@ export async function relay(request, fetch = globalThis.fetch) {
   const { pathname } = new URL(request.url);
   if (!pathname.startsWith("/game/") && !pathname.startsWith("/art/")) return null;
   if (request.method !== "GET") return refuse(405, "Only GET");
-  // Browsers say which page asks. Other sites should run their own relay.
-  const site = request.headers.get("Sec-Fetch-Site");
-  if (site && site !== "same-origin" && site !== "none") return refuse(403, "Only for this website");
+  // Every browser says whether the page that asks comes from here too.
+  if (request.headers.get("Sec-Fetch-Site") !== "same-origin") return refuse(403, "Only for this website");
 
   const game = GAME_PATH.exec(pathname);
   if (game) return gameFile(game[1], Number(game[4]), Number(game[5]), fetch);

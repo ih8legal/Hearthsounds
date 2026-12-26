@@ -18,7 +18,8 @@ function servers(...answers) {
 }
 
 const part = (range = "bytes 100-299/5000", status = 206) => new Response("bytes", { status, headers: { "Content-Range": range } });
-const ask = (path, fetch, options) => relay(new Request("https://example.com" + path, options), fetch);
+const ask = (path, fetch, { method = "GET", site = "same-origin" } = {}) =>
+  relay(new Request("https://example.com" + path, { method, headers: site ? { "Sec-Fetch-Site": site } : {} }), fetch);
 
 test("hands on the part that was asked for", async () => {
   const { fetch, asked } = servers(part());
@@ -64,7 +65,7 @@ test("can't be used for anything else", async () => {
   };
   for (const [path, status] of Object.entries(refused)) assert.equal((await ask(path, fetch))?.status, status, path);
   assert.equal((await ask(PART, fetch, { method: "POST" })).status, 405);
-  assert.equal((await ask(PART, fetch, { headers: { "Sec-Fetch-Site": "cross-site" } })).status, 403);
+  for (const site of ["cross-site", "same-site", "none", null]) assert.equal((await ask(PART, fetch, { site })).status, 403);
   assert.equal(asked.length, 0);
 });
 

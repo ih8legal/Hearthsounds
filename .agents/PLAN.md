@@ -92,5 +92,5 @@ Live status comes from `python3 .agents/relay.py status`, not this table.
 | T11 | The website: library, card pages with art, and sounds, from the same code as the app | T10 |
 | T12 | The website: whole, golden, signature and diamond cards, and what happens when one is opened | T11 |
 | T13 | The website: a layout for large screens, mouse and keyboard | T11 |
-| T14 | Publish the website and its relay, and again after every change on `main` | T11, and the owner's word on where |
+| T14 | Publish the website and its relay, and again after every change on `main`. Set a limit per visitor for the relay | T11, and the owner's word on where |
 | T03 | Release build and signing | T01, the owner's signing secrets |

@@ -1,5 +1,6 @@
 /**
- * The website on this computer: `node relay/serve.mjs <folder> [port]`. It has the same relay as the real one.
+ * The website on this computer: `node relay/serve.mjs <folder> [port]`. It has the same relay as the real one, and other
+ * computers can't reach it.
  */
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -35,4 +36,4 @@ createServer(async (incoming, outgoing) => {
     if (!outgoing.headersSent) outgoing.writeHead(500);
     outgoing.end();
   }
-}).listen(Number(port), () => console.log(`http://localhost:${port}`));
+}).listen(Number(port), "localhost", () => console.log(`http://localhost:${port}`));

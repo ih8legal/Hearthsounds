@@ -2,7 +2,7 @@
 id: T11
 title: The app in a browser
 agent: antigravity
-status: draft
+status: ready
 ---
 
 # T11: The app in a browser
