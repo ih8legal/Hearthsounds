@@ -29,7 +29,7 @@ import pathlib
 from card_frames import NOWHERE, actor_of, everything, frame, matrix, texture_of
 from card_links import RUNES, number, read_looks
 from game_files import Game
-from game_parts import Lists, Parts
+from game_parts import UV, UV3, Lists, Parts
 from game_sounds import Reader
 
 # The game's code names these with their numbers.
@@ -231,7 +231,8 @@ def read_frames(game):
         ours = {thing for pair in classes.get(kind, {}).values() for thing in pair}
         made = frame(tree, gatherer.materials, ours, default, around_art=kind == "SPELL")
         for part in made["parts"]:
-            part["mesh"] = lists.mesh(part["mesh"])
+            # What is behind a scene is in one corner of its texture. The mesh has places of their own for that.
+            part["mesh"] = lists.mesh(part["mesh"], UV3 if "backdrop" in part.get("use", ()) else UV)
             for texture in part["textures"]:
                 if texture and texture[0] != -1:
                     texture[0] = lists.texture(texture[0])

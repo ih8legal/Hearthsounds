@@ -1,6 +1,7 @@
 package io.github.ih8legal.hearthsounds.models
 
 import android.opengl.GLES30
+import io.github.ih8legal.hearthsounds.cards.LoadedPixels
 import io.github.ih8legal.hearthsounds.cards.checkGl
 import io.github.ih8legal.hearthsounds.cards.glName
 import io.github.ih8legal.hearthsounds.cards.glProgram
@@ -94,7 +95,7 @@ internal class ModelPainter(
         }
     }
 
-    private fun upload(texture: ModelTexture): Int {
+    private fun upload(texture: LoadedPixels): Int {
         fun edge(tiles: Boolean) = if (tiles) GLES30.GL_REPEAT else GLES30.GL_CLAMP_TO_EDGE
         val name = glName(GLES30::glGenTextures)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, name)

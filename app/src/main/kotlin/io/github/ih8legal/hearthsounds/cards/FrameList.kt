@@ -51,27 +51,21 @@ class FrameList(
         return frames[kind]?.get(name) ?: throw IOException("The list doesn't say how to draw a $name $kind")
     }
 
-    /**
-     * What to paint for a card. The first things come first.
-     *
-     * @param backdrop the color behind the scene of a diamond card
-     */
+    /** What to paint for a card. The first things come first. */
     fun layers(
         face: CardFace,
         version: ArtVersion,
-        backdrop: List<Float> = WHITE,
     ): List<CardLayer> {
         val isDiamond = version == ArtVersion.DIAMOND
         val has = if (isDiamond) face.has + CardFace.MODEL else face.has
         val parts = frame(face.kind, version).parts.filter { has.containsAll(it.only) }
         // A diamond card has a scene in the place of its art.
-        return parts.filterNot { isDiamond && PartUse.ART in it.use }.map { layer(it, face, backdrop) }
+        return parts.filterNot { isDiamond && PartUse.ART in it.use }.map { layer(it, face) }
     }
 
     private fun layer(
         part: FramePart,
         face: CardFace,
-        backdrop: List<Float>,
     ): CardLayer {
         val (first, second) = part.textures + null
         val layer =
@@ -88,19 +82,18 @@ class FrameList(
                 secondColor = part.colors.getOrElse(1) { WHITE },
                 split = part.split,
             )
-        return part.use.fold(layer) { made, use -> made.with(use, face, backdrop) }
+        return part.use.fold(layer) { made, use -> made.with(use, face) }
     }
 
     /** Puts in what the card itself has in this place. */
     private fun CardLayer.with(
         use: PartUse,
         face: CardFace,
-        backdrop: List<Float>,
     ): CardLayer =
         when (use) {
             PartUse.ART -> copy(first = CardLayer.ART)
             PartUse.MODEL -> copy(first = CardLayer.MODEL)
-            PartUse.BACKDROP -> copy(color = backdrop.take(3) + 1f, isBackdrop = true)
+            PartUse.BACKDROP -> copy(first = CardLayer.BACKDROP)
             PartUse.CLASS -> {
                 val own = classes.getValue(face.kind)
                 val two = face.classes.size == 2
@@ -306,7 +299,7 @@ data class CardLayer(
     val piece: Int,
     val at: List<Float>,
     val paint: PartPaint,
-    /** The number of its texture, or [ART], [MODEL] or [NOTHING]. */
+    /** The number of its texture, or [ART], [MODEL], [BACKDROP] or [NOTHING]. */
     val first: Int,
     val firstPart: List<Float>,
     val second: Int,
@@ -316,8 +309,6 @@ data class CardLayer(
     /** What a card with two classes has in place of [first] from [split] to the right. */
     val right: Int? = null,
     val split: Float = 0f,
-    /** Whether it is what can be seen behind the scene of a diamond card. */
-    val isBackdrop: Boolean = false,
 ) {
     /** The numbers of all its textures. */
     val textures: List<Int> get() = listOfNotNull(first, second, right).filter { it >= 0 }
@@ -328,6 +319,9 @@ data class CardLayer(
 
         /** The picture of a diamond card's scene. */
         const val MODEL = -3
+
+        /** What can be seen behind the scene. */
+        const val BACKDROP = -4
 
         /** The mesh of a flat square. */
         const val SQUARE = -1
