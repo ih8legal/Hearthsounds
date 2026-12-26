@@ -37,6 +37,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -120,7 +121,8 @@ fun FlyingCard(
         scaleX = lerp(from.width / to.width, 1f, now.way)
         scaleY = scaleX
     }
-    Box(Modifier.fillMaxSize().clearAndSetSemantics {}) {
+    // Whoever listens to the screen only finds the card on its page.
+    Box(Modifier.fillMaxSize().clearAndSetSemantics { testTag = "flying card" }) {
         val place = Modifier.offset { to.topLeft.round() }.size(with(density) { to.size.toDpSize() })
         Canvas(
             place.graphicsLayer {

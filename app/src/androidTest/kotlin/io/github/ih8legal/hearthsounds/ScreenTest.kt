@@ -115,13 +115,17 @@ abstract class ScreenTest(
         compose.waitForIdle()
     }
 
-    protected fun openCard(name: String) {
+    protected fun findCard(name: String): SemanticsNodeInteraction {
         chooseAllCards()
         compose.onNode(hasSetTextAction()).performTextReplacement(name)
         // Whole cards have their name in the picture.
         val card = (hasText(name) or hasContentDescription(name)) and !hasSetTextAction()
         compose.waitUntilAtLeastOneExists(card, WAIT_MS)
-        compose.onAllNodes(card).onFirst().performClick()
+        return compose.onAllNodes(card).onFirst()
+    }
+
+    protected fun openCard(name: String) {
+        findCard(name).performClick()
         button("Back")
     }
 
