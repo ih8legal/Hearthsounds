@@ -153,13 +153,8 @@ class DiamondCardTest {
             mapOf(
                 "TIME_609" to "019eega15jecddm75ejheli31hif8eh01jhdcah03iggfgi26mlkjjk34fdeedf3",
                 "BE_259" to "019efga16jkmnhm75ejfjkh31fgifjg01jjffii03iggfgi26mljijk34fdffde3",
-<<<<<<< HEAD
-                "FP1_030" to "019effa15jb889k75a8686931d5569701haa98c03ijihhi26mkkkjk34feghde3",
-                "DMF_188" to "019dega19iegcam75babcbf32bc8acc01heeegi03ihihgh26lkjjjk35geggdf4",
-=======
                 "FP1_030" to "019effa15jb899k75a9896931e667c701haa98c03ijihhi26mkkkjk34feghde3",
                 "DMF_188" to "019dega19iegcam75babcbf32bc8acc01geeegg03hggfgh26lkjjjk35geggdf4",
->>>>>>> feat/card-slam
                 "SW_081" to "019efga15jhehhm85fcacgg51c586dg01idfcdi03iggffi26mmigkl34eeggde3",
                 "ULD_003" to "019efga16jdcqkm75fmdfsj31lfijgh01jjjjhi03iihghi26lljjkk34feghdf3",
             )
