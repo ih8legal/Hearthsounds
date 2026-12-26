@@ -1,17 +1,22 @@
 """Reads the state machines that run some of the first scenes on diamond cards. Newer scenes have a timeline instead.
 
 Such a machine is always in one of its states. Most states play a part of the figure's recording, like "Idle" or
-"Breakout". Meanwhile they change numbers of materials, and start animations of other things. A state that doesn't play
-anything is only there in passing, but it can change numbers too, and those stay.
+"Breakout". Meanwhile they change numbers of materials, and start animations of other things. A state that takes no time
+is only there in passing, but it can change numbers too, and those stay.
 
 In the recording those parts come one after the other, and the app shows all of it. So what a state does is put where
 its part is, as if the scene had a timeline. In the game the machine picks what comes next at random.
+
+One machine leaves the recording alone, which begins again whenever it is over. There the states come one after the
+other, and then nothing happens until the recording is over again.
 
 The machines are made with PlayMaker. A state has a list of actions, each with some parameters. What those are is kept
 in more lists, one for each kind, and each parameter only says which kind it is and which place in the list.
 """
 
-from model_motion import Clip, curve_at
+import math
+
+from model_motion import Clip, curve_at, read_recording
 
 # Which list has the parameters of a kind, by PlayMaker's number for it.
 LISTS = {
@@ -36,16 +41,18 @@ class Change:
         return self._value(time - self.clip.begins)
 
 
-class Again(Clip):
-    """A clip for an animation that starts again when it is over."""
+class Started(Clip):
+    """A clip for an animation that an animator was told to play. When it is over it stays like it is at the end, or
+    begins again."""
 
     def __init__(self, begins, length, animation):
         super().__init__(piece(begins, length))
-        self._lasts = animation.repeats and animation.ends - animation.begins
+        self._animation, self._lasts = animation, animation.ends - animation.begins
 
     def inner(self, time):
         inside = super().inner(time)
-        return inside % self._lasts if self._lasts else inside
+        inside = inside % self._lasts if self._animation.repeats else min(inside, self._lasts)
+        return self._animation.begins + inside
 
 
 def piece(begins, length):
@@ -81,11 +88,19 @@ def animated(name, given):
     return lambda time: curve_at(keys, time * speed)
 
 
+def offset(right, up):
+    return lambda time: {RIGHT: right(time), UP: up(time)}
+
+
+def always(value):
+    return lambda _: value
+
+
 class State:
     """What a state of a machine does. `thing` gives the number of the thing that an action is for, or None."""
 
     def __init__(self, fields, variables, thing):
-        self.plays, self.starts, self.sets = None, [], {}
+        self.plays, self.waits, self.starts, self.sets = None, 0, [], {}
         done = actions(fields)
         moving = {
             given["floatVariable"]["name"]: animated(name, given)
@@ -97,11 +112,12 @@ class State:
             """What a parameter is at each second after the state has begun."""
             if found["useVariable"] and found["name"] in moving:
                 return moving[found["name"]]
-            still = variables.get(found["name"], 0) if found["useVariable"] else found["value"]
-            return lambda _: still
+            return always(variables.get(found["name"], 0) if found["useVariable"] else found["value"])
 
         for name, given in done:
             on = thing(given.get("gameObject") or given.get("m_GameObject"))
+            if name == "Wait":
+                self.waits = plain(given, "time", 0)
             if on is None:
                 continue
             which = plain(given, "materialIndex", 0)
@@ -117,57 +133,100 @@ class State:
                 )
 
 
-def offset(right, up):
-    return lambda time: {RIGHT: right(time), UP: up(time)}
+def walk(fields):
+    """The names of a machine's states in the order in which they can come."""
+    after = {state["name"]: [way["toState"] for way in state["transitions"]] for state in fields["states"]}
+    seen, todo = [], [fields["startState"]]
+    while todo:
+        name = todo.pop(0)
+        if name in after and name not in seen:
+            seen.append(name)
+            todo += after[name]
+    return seen
 
 
-def always(value):
-    return lambda _: value
+def one_by_one(fields, states, animation):
+    """[(a state, when it begins)] for a machine that plays no recording, and when all of them are over."""
+    order, time = [], 0
+    for state in (states[name] for name in walk(fields)):
+        found = [animation(*start) for start in state.starts]
+        lasts = max([state.waits, *(one.ends - one.begins for one in found if one)])
+        if lasts:
+            order.append((state, time))
+            time += lasts
+    return order, time
 
 
-def read_machine(fields, thing, recording, animation, line):
-    """Adds what a machine does to `line`, a model_motion.Timeline.
-
-    `recording` gives the script with the recording of a thing, and `animation` what the animator of a thing plays in
-    its state with a name. Both can be None."""
-    variables = {v["name"]: v["value"] for v in fields["variables"]["floatVariables"]}
-    states = [State(state, variables, thing) for state in fields["states"]]
-    figure = next((state.plays[0] for state in states if state.plays), None)
-    script = recording(figure)
-    if not script:
-        return
-    parts = []
+def by_part(script, states, figure):
+    """[(a state, when it begins)] for a machine that plays the parts of a recording."""
+    order = []
     for one in sorted(script["AnimationData"], key=lambda one: one["frameRange"]["x"]):
         playing = [state for state in states if state.plays == (figure, one["name"])]
         if playing:  # Of several states with the same part, the one that does the most.
             state = max(playing, key=lambda state: len(state.sets) + len(state.starts))
-            parts.append((state, one["frameRange"]["x"]))
-    rate = script["OriginalFPS"] * script["AnimationSpeed"]
-    # A few frames between the parts belong to none of them. There the part before goes on.
-    edges = [0, *(first / rate for _, first in parts[1:]), script["OriginalFrameCount"] / rate]
-    order = [(state, start, end - start) for (state, _), start, end in zip(parts, edges, edges[1:])]
+            # A few frames between the parts belong to none of them. There the part before goes on.
+            first = one["frameRange"]["x"] if order else 0
+            order.append((state, first / (script["OriginalFPS"] * script["AnimationSpeed"])))
+    return order
 
-    def change(key, start, length, value):
-        what, which, name = key
-        line.modifiers.setdefault(what, []).append(Change(Clip(piece(start, length)), which, name, value))
 
-    for state in states:
-        if not state.plays:
-            for key, value in state.sets.items():
-                change(key, 0, edges[-1], always(value(0)))
+def change_numbers(line, order, passing):
+    """Adds what the states of a machine do to materials. `order` has [(a state, when it begins, how long it lasts)]."""
+
+    def add(key, start, length, value):
+        thing, which, name = key
+        line.modifiers.setdefault(thing, []).append(Change(Clip(piece(start, length)), which, name, value))
+
+    for state in passing:
+        for key, value in state.sets.items():
+            add(key, 0, math.inf, always(value(0)))
     for key in dict.fromkeys(key for state, *_ in order for key in state.sets):
         last = next(state.sets[key](length) for state, _, length in reversed(order) if key in state.sets)
         for state, start, length in order:
-            if key in state.sets:
-                change(key, start, length, state.sets[key])
-                last = state.sets[key](length)
-            else:  # It stays like it was at the end of the part before.
-                change(key, start, length, always(last))
-    for state, start, length in order:
-        for what, name in state.starts:
-            found = animation(what, name)
+            # In a state that doesn't change it, it stays like it was at the end of the one before.
+            value = state.sets.get(key, always(last))
+            add(key, start, length, value)
+            last = value(length)
+
+
+def start_animations(line, order, whole, animation):
+    """Adds the animations that the states of a machine start. `whole` is after how many seconds all begins again."""
+    for thing in dict.fromkeys(thing for state, *_ in order for thing, _ in state.starts):
+        begun = [(start, name) for state, start, _ in order for other, name in state.starts if other == thing]
+        ends = [*(start for start, _ in begun[1:]), begun[0][0] + whole]
+        for (start, name), end in zip(begun, ends):
+            found = animation(thing, name)
             if found:
-                line.animations.setdefault(what, []).append((Again(start, length, found), found))
-                line.placed.add(what)
-        if state.plays[1].lower().startswith("idle"):
+                # The last one goes on when all begins again.
+                both = [(Started(begins, end - start, found), found) for begins in (start, start - whole)]
+                line.animations.setdefault(thing, []).extend(both)
+                line.placed.add(thing)
+
+
+def read_machine(fields, thing, recordings, animation, line):
+    """Adds what a machine does to `line`, a model_motion.Timeline.
+
+    `thing` gives the number of the thing that an action is for, or None. `recordings` has the scripts with recordings
+    by those numbers. `animation` gives what the animator of a thing plays in its state with a name, or None."""
+    variables = {v["name"]: v["value"] for v in fields["variables"]["floatVariables"]}
+    states = {state["name"]: State(state, variables, thing) for state in fields["states"]}
+    figure = next((state.plays[0] for state in states.values() if state.plays), None)
+    script = recordings.get(figure) if figure is not None else next(iter(recordings.values()), None)
+    order, whole = [], 0
+    if script:
+        recording = read_recording(script)
+        whole = recording["span"] / recording["rate"]
+        if figure is None:
+            order, ends = one_by_one(fields, states, animation)
+            whole *= math.ceil(ends / whole)
+            line.length = whole
+        else:
+            order = by_part(script, states.values(), figure)
+    ends = [*(start for _, start in order[1:]), whole]
+    order = [(state, start, end - start) for (state, start), end in zip(order, ends)]
+    timed = [state for state, *_ in order]
+    change_numbers(line, order, [state for state in states.values() if not state.plays and state not in timed])
+    start_animations(line, order, whole, animation)
+    for state, start, length in order:
+        if state.plays and state.plays[1].lower().startswith("idle"):
             line.idle = [start, start + length]

@@ -278,10 +278,8 @@ class Scene:
                 return None if found["m_FileID"] else self._by_place.get(found["m_PathID"])
             return i if meant else None
 
-        def recording(which):
-            return None if which is None else self.nodes[which].recording
-
-        read_machine(self.nodes[i].machine, thing, recording, self._animation, self.timeline)
+        recordings = {n: node.recording for n, node in enumerate(self.nodes) if node.recording and self._is_on(node)}
+        read_machine(self.nodes[i].machine, thing, recordings, self._animation, self.timeline)
 
     def _animation(self, i, state=None):
         """What the animator on a thing plays in its state with this name, or else first."""
@@ -549,7 +547,7 @@ class Models:
                     things.append((self.materials[key]["queue"], node.order, i, piece, thing))
         things.sort(key=lambda t: t[:4])
         model = {"length": rounded([length], 3)[0], "view": VIEW, "recordings": recordings}
-        if timeline.idle and timeline.idle[1] < length - 0.05:
+        if timeline.idle and timeline.idle[1] - timeline.idle[0] < length - 0.05:
             model["idle"] = rounded(timeline.idle, 3)
         behind = number(about["backdrop"]) and self.parts.numbered(number(about["backdrop"]), "Texture2D")
         if behind:

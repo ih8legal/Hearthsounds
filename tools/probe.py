@@ -26,6 +26,15 @@ if __name__ == "__main__":
     cards = {n: c for c, n in parts.cards.items() if c in CARDS}
     found = {}
     for _, more in reader.many("Card definitions", set(cards), parts.where, about): found |= {cards[n]: v for n, v in more.items()}
+    every = {n: c for c, n in parts.cards.items() if c.split("_")[0] not in ("CORE",)}
+    all_of_them = {}
+    for _, more in reader.many("All definitions", set(every), parts.where, about): all_of_them |= {every[n]: v for n, v in more.items()}
+    for card, what in sorted(all_of_them.items()):
+        thing = parts.numbered(number(what["model"]), "GameObject")
+        if thing is None or "PortraitScene" in parts.tree(thing)["m_Name"]: continue
+        try: line = Scene(parts, thing).timeline
+        except Exception as e: print("BROKEN", card, repr(e)); continue
+        if line.idle and line.idle[0] > 0.05: print("LATE IDLE", card, [round(x, 3) for x in line.idle], "length", round(line.length, 3), "machine" if line.placed or not line.length else "timeline")
     for card in CARDS:
         if card not in found: print("NONE", card); continue
         thing = parts.numbered(number(found[card]["model"]), "GameObject")
@@ -71,6 +80,7 @@ if __name__ == "__main__":
                         for q in sorted(set(a["paint"]) | set(b["paint"])):
                             if a["paint"].get(q) != b["paint"].get(q): print("    DIFF", card, k, "paint", q, "now", short(a["paint"].get(q)), "was", short(b["paint"].get(q))[:300])
                     else: print("    DIFF", card, k, name, "now", short(a.get(name)), "was", short(b.get(name))[:300])
+        if card in ("SCH_351", "LOE_011"): print("  WHOLE", card, json.dumps(new["things"])[:6000])
         if card == "EX1_298":
             for node in scene.nodes:
                 for m in node.materials:
