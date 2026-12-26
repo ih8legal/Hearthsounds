@@ -86,25 +86,24 @@ def plane_fit(at, uv):
 
 if __name__ == "__main__":
     game = Game(); reader = Reader(game); parts = Parts(game, reader)
+    names = sorted({parts.numbered(p)[0] for kind in PREFABS.values() for p in kind.values() if parts.numbered(p)})
+    print("FILES", names)
+    texts = {}
     def script(name, tree):
         a = parts.follow(name, tree["m_Script"]); return parts.tree(a)["m_ClassName"] if a else None
-    def short(v):
-        if isinstance(v, dict) and "m_FileID" in v: return "->" + str(v["m_PathID"])[-6:]
-        if isinstance(v, dict): return {k: short(x) for k, x in v.items()}
-        if isinstance(v, list): return [short(x) for x in v[:3]]
-        return round(v, 4) if isinstance(v, float) else v
-    for version in ("diamond", "golden"):
-        name, root = parts.numbered(PREFABS["MINION"][version]); file = parts.file(name)
-        def walk(place, path, on):
-            t = file.tree(place); here = path + "/" + t["m_Name"]; on = on and bool(t["m_IsActive"])
-            if "Race" in here and version == "diamond" or "RaceUberText" in here or (path.count("/") == 0):
-                print("NODE", version, here, "active", t["m_IsActive"])
-                for f in file.parts(place):
-                    n = script(name, f)
-                    keep = {k: short(v) for k, v in f.items() if k not in ("m_GameObject", "m_Script", "m_Name", "m_Enabled")}
-                    if n == "Actor": keep = {k: v for k, v in keep.items() if any(w in k.lower() for w in ("race", "text", "font", "premium", "color"))}
-                    text = json.dumps(keep, default=str)
-                    print("   SCRIPT", n, "enabled", f["m_Enabled"], text[:3200])
-                for f in file.parts(place, "MeshRenderer"): print("   RENDERER", f["m_Enabled"], [parts.tree(m)["m_Name"] if (m := parts.follow(name, x)) else None for x in f["m_Materials"]])
-            for c in file.children(place): walk(c, here, on)
-        walk(root, "", True)
+    for name in names:
+        file = parts.file(name)
+        for place in file.places("GameObject"):
+            t = file.tree(place)
+            if "RaceUberText" not in t["m_Name"] and "Race_UberText" not in t["m_Name"]: continue
+            for f in file.parts(place):
+                if "m_TextColor" not in f: continue
+                # Up to the root
+                path, here = [], place
+                while here:
+                    path.append(file.tree(here)["m_Name"])
+                    tr = next((c["component"]["m_PathID"] for c in file.tree(here)["m_Component"] if file.kind(c["component"]["m_PathID"]) in ("Transform", "RectTransform")), None)
+                    father = file.tree(tr)["m_Father"]["m_PathID"] if tr else 0
+                    here = file.owner(father) if father else None
+                font = parts.follow(name, f["m_Font"])
+                print("RACE", name[:40], "/".join(reversed(path))[:110], "color", [round(x, 3) for x in f["m_TextColor"].values()], "outline", f["m_Outline"], "font", font and str(font[1])[-6:], "size", f["m_Width"], f["m_Height"])
