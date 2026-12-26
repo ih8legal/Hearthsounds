@@ -43,6 +43,7 @@ A texture is {"texture": which, "part": [width, height, right, up]}, and maybe w
 - roll: how far it moves in a second
 - kind: 1 if red is the alpha too, 2 if the alpha is everything, 3 if its brightness is everything, and 4 if the
   brightest of its colors is the alpha
+- clamps: it isn't repeated. Its edge goes on instead.
 - free: only for "glow". It is added everywhere, and not only where something is.
 - global: it lies on the board, and doesn't move with the thing. "part" is for places on the board then.
 
@@ -114,13 +115,14 @@ class Stuff:
         return [self.number(name + "X", default), self.number(name + "Y", default)]
 
     def texture(self, slot, roll=(0, 0), scale=(1, 1), **more):
-        """A texture and where it is, or None if there is none. `more` only counts where it isn't nothing."""
+        """A texture and where it is, or None if there is none. `more` only counts where it isn't False."""
         found = self._material["textures"].get(slot)
         if not found:
             return None
         which, size, offset = found
         width, height, right, up = self._changed(slot + "_ST", [*size, *offset])
         part = [width * scale[0], height * scale[1], right * scale[0], up * scale[1]]
+        more = {name: value for name, value in more.items() if value is not False}
         return {"texture": which, "part": part, "roll": [r * PACE for r in roll]} | more
 
     def is_nothing(self, slot):
@@ -509,7 +511,12 @@ def _common(stuff):
         else [0, 0]
     )
     main = stuff.texture(
-        "_MainTex", times(speed[:2], 1 / PACE), kind=pick("TextureType", kinds), swap=stuff.on("_SwapUV")
+        "_MainTex",
+        times(speed[:2], 1 / PACE),
+        kind=pick("TextureType", kinds),
+        swap=stuff.on("_SwapUV"),
+        clamps=stuff.on("_ClampUV"),
+        second=stuff.on("_UVSet") or "_USE_UV1" in stuff.keywords,
     )
     out = {"main": main, "color": [*times(color[:3], strength), color[3] * stuff.number("_AlphaMul", 1)], "ready": True}
     how = pick("SecondTexture", ("NONE", "NOISEUV", "ADD", "MASK", "REFLECTION", "FLOWMAP"))
@@ -521,6 +528,8 @@ def _common(stuff):
             times(move[:2], 1 / PACE),
             kind=pick("SecondTextureType", kinds) if how > 1 else 0,
             swap=stuff.on("_SecondTexSwapUV"),
+            clamps=stuff.on("_SecondTexClampUV"),
+            second=stuff.on("_SecondUVSet") or "_USE_SECOND_UV1" in stuff.keywords,
             turn=turn if stuff.on("_SecondTexRotation") else [0, 0],
         )
         if second and how == 1:
