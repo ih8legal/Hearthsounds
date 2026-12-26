@@ -1,60 +1,53 @@
-"""Scratch: everything in the scenes of some diamond cards, and what their definitions say about diamond cards."""
-import json
+"""Scratch: which scenes are run by a state machine, and what that refers to."""
+import collections, json
 from game_files import Game, check, unpack
-from game_parts import Lists, Parts
+from game_parts import Parts
 from game_sounds import Reader
-from diamond_models import Models, Scene, moments
+from diamond_models import Models, Scene
 from card_links import number
 import card_links
 from unity_file import UnityFile
-CARDS = ("REV_022", "CATA_470")
 def about(job):
     file, stored, numbers, unity = job
     things = UnityFile(check(file, unpack(stored)), unity); out = {}
     for n in numbers:
         for tree in things.parts(things.inside[n]) if things.inside.get(n) else []:
-            if tree.get("m_DiamondModel"): out[n] = tree
+            if tree.get("m_DiamondModel"): out[n] = tree["m_DiamondModel"]
     return out
-
-def short(v):
-    if isinstance(v, dict) and set(v) <= {"x", "y", "z", "w"}: return [round(x, 3) for x in v.values()]
-    if isinstance(v, dict): return {k: short(x) for k, x in v.items()}
-    return round(v, 3) if isinstance(v, float) else v
 
 if __name__ == "__main__":
     game = Game(); reader = Reader(game); parts = Parts(game, reader)
     collectible = card_links.read_tables(reader.one("dbf.unity3d")).collectible
-    cards = {n: card for card, n in parts.cards.items() if card in CARDS}
+    cards = {n: c for c, n in parts.cards.items() if c in collectible and not c.startswith("HERO")}
     found = {}
     for _, more in reader.many("Card definitions", set(cards), parts.where, about): found |= {cards[n]: v for n, v in more.items()}
-    makes = Models(parts, reader.unity)
-    first = True
-    for card in CARDS:
-        tree = found.get(card)
-        if not tree: print("NONE", card); continue
-        if first: print("ALLFIELDS", sorted(tree)); first = False
-        print("DEF", card, json.dumps({k: short(v) for k, v in tree.items() if v not in (None, "", 0, [], {}) and any(w in k for w in ("Diamond", "Portrait", "Premium", "Golden", "RTT"))}))
-        thing = parts.numbered(number(tree["m_DiamondModel"]), "GameObject")
-        scene = Scene(parts, thing); file = parts.file(thing[0])
-        length = scene.timeline.length or 10
-        print("SCENE", card, "length", length, "nodes", len(scene.nodes))
-        places = {}
-        def walk(place, path, depth):
-            t = file.tree(place); kinds = [file.kind(c["component"]["m_PathID"]) for c in t["m_Component"]]
-            i = len(places); places[i] = place
-            n = scene.nodes[i]
-            line = f"{'  ' * depth}{i} {t['m_Name']} active {t['m_IsActive']} layer {t['m_Layer']} at {[[round(x, 3) for x in a] for a in n.at] if n.at else None} {[k for k in kinds if k not in ('Transform', 'MeshFilter')]}"
-            if n.mesh:
-                m = parts.tree(n.mesh); line += f" MESH {m['m_Name']} points {m['m_VertexData']['m_VertexCount']} pieces {[s['indexCount'] for s in m['m_SubMeshes']]} drawn {n.drawn} order {n.order} shows {[scene.shows(i, x) for x in (0, 0.5, 2, 5)]}"
-            print("NODE", line[:900], "PLACES", [[round(q, 3) for q in scene.at(i, x)] for x in (0, 1, 3, 6)] if n.mesh else "")
-            for piece, key in enumerate(n.materials):
-                if not key: print("NODE", "  " * depth, "   material", piece, None); continue
-                m = makes.materials[key]
-                print("NODE", "  " * depth, "   material", piece, m["tree"]["m_Name"], "|", m["shader"], "| queue", m["queue"], "blend", m["blend"], "tex", {s: (parts.tree(x[0]).get("m_Name"), x[1], x[2]) for s, x in m["textures"].items()}, "color", {k: [round(q, 3) for q in v] for k, v in list(m["colors"].items())}, "floats", {k: round(v, 3) for k, v in m["floats"].items()}, "keywords", sorted(m["keywords"]), "changes", {x: scene.material(i, piece, m, x) for x in (0, 1, 3, 6)})
-            for c in t["m_Component"]:
-                c = c["component"]["m_PathID"]
-                if file.kind(c) == "MonoBehaviour":
-                    print("NODE", "  " * depth, "   script", json.dumps(short({k: v for k, v in file.tree(c).items() if k not in ("m_GameObject", "m_Name")}), default=str)[:420])
-            transform = next(c["component"]["m_PathID"] for c in t["m_Component"] if file.kind(c["component"]["m_PathID"]) in ("Transform", "RectTransform"))
-            for child in file.tree(transform)["m_Children"]: walk(file.owner(child["m_PathID"]), path + "/" + t["m_Name"], depth + 1)
-        walk(thing[1], "", 0)
+    done = {}; kinds = collections.Counter()
+    for card, path in sorted(found.items()):
+        if path in done: continue
+        done[path] = card
+        thing = parts.numbered(number(path), "GameObject")
+        if not thing: print("NONE", card); continue
+        scene = Scene(parts, thing); file = parts.file(thing[0]); line = []
+        for i, node in enumerate(scene.nodes):
+            place = next(p for p, k in scene._by_place.items() if k == i and file.kind(p) == "GameObject")
+            for c in file.tree(place)["m_Component"]:
+                c = c["component"]["m_PathID"]; kind = file.kind(c)
+                if kind == "PlayableDirector":
+                    t = file.tree(c); a = parts.follow(thing[0], t["m_PlayableAsset"]); line.append(f"DIRECTOR on={t['m_Enabled']} asset={parts.tree(a)['m_Name'] if a else None} play={t.get('m_InitialState')} wrap={t.get('m_WrapMode')}")
+                elif kind == "Animator":
+                    t = file.tree(c); a = parts.follow(thing[0], t["m_Controller"]); line.append(f"ANIMATOR {node.name[:18]} on={t['m_Enabled']} {parts.tree(a)['m_Name'] if a else None}")
+                elif kind == "Animation": line.append(f"ANIMATION {node.name[:18]}")
+                elif kind == "MonoBehaviour":
+                    t = file.tree(c)
+                    if "AnimationTexture" in t: line.append(f"VAT on={t['m_Enabled']} {[(x['name'], x['frameRange']['x'], x['frameRange']['y']) for x in t['AnimationData']]} speed={t['AnimationSpeed']:.2f}")
+                    elif "fsm" in t:
+                        states = t["fsm"]["states"]; refs = []
+                        for s in states:
+                            data = s.get("actionData") or {}
+                            for f, v in data.items():
+                                if isinstance(v, list):
+                                    for x in v:
+                                        if isinstance(x, dict) and "m_PathID" in x and x["m_PathID"]:
+                                            a = parts.follow(thing[0], x); refs.append((s["name"], parts.kind(a) if a else None, (parts.tree(a).get("m_Name") if a else None)))
+                        line.append(f"FSM on={t['m_Enabled']} {[(s['name'], [n.split('.')[-1] for n in (s.get('actionData') or {}).get('actionNames', [])]) for s in states]} REFS {refs[:12]}")
+        print("SCENE", card, "timeline", round(scene.timeline.length, 2), "|", " | ".join(line)[:1900])
