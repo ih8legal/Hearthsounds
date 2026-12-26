@@ -9,7 +9,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,11 +64,17 @@ class SoundPlayer(
         key: String,
         sound: LoadedSound,
     ) {
-        // Whoever asked for it may be gone by then, but the player still has to be let go.
-        val opened = withContext(NonCancellable + Dispatchers.IO) { open(sound) } ?: return
-        if (!currentCoroutineContext().isActive) return opened.release()
-        letGo()
-        ready = key to opened
+        var opened: MediaPlayer? = null
+        try {
+            withContext(NonCancellable + Dispatchers.IO) { opened = open(sound) }
+            val player = opened ?: return
+            letGo()
+            ready = key to player
+            opened = null
+        } finally {
+            // Whoever asked for it may be gone by now. Then nobody else has the player, and it has to be let go here.
+            opened?.release()
+        }
     }
 
     private fun letGo() {

@@ -175,7 +175,7 @@ class Sounds:
 
         linked = {clip for card in game["cards"].values() for _, lines in card for line in lines for clip in line[0]}
         self._entrances = game.get("entrances", {})
-        played = [*game["casts"].values(), *(own["heard"] for own in self._entrances.values())]
+        played = [*game.get("casts", {}).values(), *(own["heard"] for own in self._entrances.values())]
         linked |= {clip for heard in played for clip, *_ in heard}
         self._unlinked = collections.defaultdict(list)
         for clip, name in sorted(self.names.items(), key=lambda item: item[1]):
@@ -231,7 +231,7 @@ class Sounds:
         """A row with all that is heard at once when the card is played: the voice and the music of a minion if it has
         both, what it sounds like when it comes into play in its own way, and what a spell sounds like."""
         voice, music = self._usual("play", voice), self._usual("music", music)
-        cast = [clip for clip, *_ in self._game["casts"].get(card["id"], []) if clip in self.names]
+        cast = [clip for clip, *_ in self._game.get("casts", {}).get(card["id"], []) if clip in self.names]
         own = [clip for clip, *_ in self._entrances.get(card["id"], NO_ENTRANCE)["heard"] if clip in self.names]
         if not cast and not own and not (voice and music):
             return []
@@ -252,7 +252,7 @@ class Sounds:
         waits = entrance["voice"]
         starts = self._game.get("starts", {}).get(card["id"], {}).items()
         starts = {clip: [round(seconds + waits, 3), *more] for clip, (seconds, *more) in starts}
-        for clip, *start in [*self._game["casts"].get(card["id"], []), *entrance["heard"]]:
+        for clip, *start in [*self._game.get("casts", {}).get(card["id"], []), *entrance["heard"]]:
             starts[clip] = start
         own = {self.names[clip]: start for clip, start in starts.items() if clip in self.names}
         labels = {ROWS[name][1] for name in ("entrance", "cast")}

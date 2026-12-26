@@ -16,7 +16,8 @@ TABLE = {
 
 
 def game(cards, *more, **rest):
-    """What game_sounds.py makes. `cards` has clips by name here, and nothing links to the clips in `more`."""
+    """What game_sounds.py makes, without what older lists don't have: "casts" and "starts". `cards` has clips by name here,
+    and nothing links to the clips in `more`."""
     names = {clip for card in cards.values() for _, lines in card for line in lines for clip in line[0]} | set(more)
     numbers = {name: f"{i:032x}" for i, name in enumerate(sorted(names), 1)}
     links = {
@@ -24,7 +25,6 @@ def game(cards, *more, **rest):
         for card, moments in cards.items()
     }
     empty = {"heroes": {}, "characters": {}, "names": {}, "runes": {}, "headers": {}, "version": "1", "servers": []}
-    empty |= {"casts": {}}
     sounds = {number: [name, 0, 0, 1, 1] for name, number in numbers.items()}
     return empty | {"cards": links, "sounds": sounds, "files": [["aa11", 0]]} | rest
 
