@@ -51,7 +51,7 @@ class WholeCardFetcher(
     override suspend fun fetch(): FetchResult =
         try {
             val width = if (data.large) LARGE else options.size.width.pxOrElse { LARGE }.coerceIn(SMALLEST, LARGE)
-            val picture = pictures.draw(data.card, data.index, width)
+            val picture = with(pictures) { if (data.large) drawOnce(data.card, data.index, width) else draw(data.card, data.index, width) }
             // If it counts as made smaller, Coil asks again when it's needed larger.
             ImageFetchResult(picture.asImage(), isSampled = width < LARGE, DataSource.DISK)
         } catch (e: CancellationException) {

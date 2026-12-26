@@ -31,6 +31,8 @@ class FrameList(
     /** The color of each class's ribbon on golden and diamond cards. */
     private val ribbons: Map<String, List<Float>>,
     private val cards: Map<String, CardLook>,
+    /** The number of the texture with the clouds of dust that a minion stirs up when it lands. */
+    val dust: Int? = null,
 ) {
     fun look(card: String): CardLook = cards[card] ?: CardLook()
 

@@ -11,6 +11,7 @@ import io.github.ih8legal.hearthsounds.art.ArtStore
 import io.github.ih8legal.hearthsounds.art.loadArt
 import io.github.ih8legal.hearthsounds.audio.SoundPlayer
 import io.github.ih8legal.hearthsounds.audio.SoundStore
+import io.github.ih8legal.hearthsounds.audio.Thuds
 import io.github.ih8legal.hearthsounds.cards.CardPictures
 import io.github.ih8legal.hearthsounds.cards.FrameList
 import io.github.ih8legal.hearthsounds.cards.WholeCardFetcher
@@ -58,6 +59,7 @@ class App :
     val cards by lazy { CardPictures(lists { json.decodeFromString<FrameList>(it) }, gameParts, { loadArt(this, it, whole = true) }, scope) }
     val diamonds by lazy { DiamondCards(lists { json.decodeFromString<ModelList>(it) }, gameParts, cards, scope) }
     val player by lazy { SoundPlayer(this, scope) }
+    val thuds by lazy { Thuds(sounds) }
     val sharing by lazy { Sharing(this) }
 
     private fun <T> lists(read: (String) -> T) = DrawingLists(assets::open, File(cacheDir, "art"), client, read)

@@ -94,7 +94,7 @@ class CardBox private constructor(
         const val RATIO = 0.714f
 
         /** Every kind of card fits in here with everything that sticks out of it, except for diamond cards. */
-        private val CARD = CardBox(-1.2f, -1.5f, 2.42f)
+        val CARD = CardBox(-1.2f, -1.5f, 2.42f)
 
         /** Their frame reaches further down, and what stands out of it not as far up. */
         val DIAMOND = CardBox(-1.2f, -1.61f, 2.42f)
