@@ -14,9 +14,9 @@ the ones that show. The app does them in this order:
 - ramp: three colors one after the other, for dark, for the place "at", and for light. The main texture's red says
   which.
 - color: what all of that is multiplied with.
-- rim: {color, width, alpha, front} for the edges of a mesh. They are where it turns away from us: (1 - how much it
-  faces us) to the power of "width". With "front", everything is multiplied with a color that goes from that one to
-  this one at the edges. Without it, the color and alpha are added there.
+- rim: {color, alpha, width} or {color, front, power} for the edges of a mesh, where it turns away from us. With "width"
+  the color and alpha are added there, on so much of what can be seen of it. With "front", everything is multiplied with
+  a color that goes from that one to this one at the edges: with (1 - how much it faces us) to that power.
 - points: the mesh's points have colors. Multiply with those too.
 - glow: a texture with light that is added, as much as the alpha says that is there so far.
 - mask: multiply with this texture's red, or with everything it has if "whole". If it "fades", only the alpha counts.
@@ -131,10 +131,11 @@ def is_known(shader):
     return shader in SHADERS or shader in GOLDEN or shader == CUTS
 
 
-def paint(material, now, is_clear=False):
+def paint(material, now, is_clear=False, ambient=None):
     """A material's paint at one moment, or None if it can't be seen at all.
 
-    `is_clear` is whether something behind it can be seen. It only matters for programs that aren't known."""
+    `is_clear` is whether something behind it can be seen. It only matters for programs that aren't known. `ambient` is
+    the color of the light around it, which only some materials ask for."""
     stuff = Stuff(material, now)
     shader = stuff.shader
     if shader == CUTS:
@@ -144,6 +145,8 @@ def paint(material, now, is_clear=False):
     made = SHADERS.get(shader, _clear if is_clear else _plain)(stuff)
     if shader in COLORED:
         made["points"] = True
+    if ambient and stuff.on("_LightingBlend"):
+        made["color"] = [own * light for own, light in zip(made.get("color", WHITE), [*ambient, 1])]
     return made if made.get("main") else None
 
 
@@ -539,8 +542,7 @@ def _common(stuff):
             [*times(c[:3], stuff.number(f"_Fresnel{side}ColorMultiplier", 1)), c[3]]
             for c, side in ((front, "Front"), (border, "Border"))
         )
-        width = [stuff.number("_FresnelPower", 1)]
-        out["rim"] = {"color": border, "front": front, "width": width}
+        out["rim"] = {"color": border, "front": front, "power": [stuff.number("_FresnelPower", 1)]}
     fades = pick("Dissolve", ("NONE", "MAINALPHA", "SECONDALPHA"))
     if fades in (1, 2):
         out["dissolve"] = [stuff.number("_DissolveFactor"), stuff.number("_DissolveSmoothness") + 0.001]

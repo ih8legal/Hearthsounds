@@ -353,9 +353,11 @@ class Stage(Cast):
         above = ORIGIN if above is None else above
         kept = [self.now(given.get(f"resetLocal{what}"), now, False) for what in ("Position", "Rotation", "Scale")]
         stays = bool(self.now(given.get("worldPositionStays"), now, True))
-        if thing == ACTOR and above != ACTOR:
+        if thing is None or thing in self.show.chain(above, now):
+            return  # Nothing can be a part of its own parts.
+        if thing == ACTOR:
             self.show.actor.put(now, above, *kept, stays=stays)
-        elif isinstance(thing, int) and thing != above:
+        elif isinstance(thing, int):
             self.show.hang(now, thing, above, *kept, stays=stays)
 
     def _vector(self, given, now, axes=("x", "y", "z")):
@@ -901,6 +903,12 @@ class Show(Scene):
     def _above(self, i, time):
         hung = last(self.hung.get(i, ()), time)
         return hung[0] if hung else ORIGIN if self.nodes[i].above is None else self.nodes[i].above
+
+    def chain(self, thing, time):
+        """A thing and all that move it because it is in them."""
+        while thing != ORIGIN:
+            yield thing
+            thing = last(self.actor.held, time)[0] if thing == ACTOR else self._above(thing, time)
 
     def matrix(self, thing, time):
         """The place of a thing, or of the minion."""

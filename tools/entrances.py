@@ -45,7 +45,7 @@ from card_frames import NOWHERE, rounded
 from card_links import number, read_tables
 from card_frames import times as put_in
 from diamond_models import Models, changes, corners_with, digits, moments, windows
-from entrance_show import ACTOR, LONGEST, Show
+from entrance_show import ACTOR, AMBIENT, LONGEST, Show
 from game_files import Game, check, unpack
 from game_parts import Lists, Parts
 from mesh_points import NORMAL, PLACE, columns, corners_of, held, scattered
@@ -97,6 +97,7 @@ class Entrances(Models):
     def __init__(self, parts, unity):
         super().__init__(parts, unity)
         self._unity, self.odd = unity, collections.Counter()
+        self.ambient = [AMBIENT[c] for c in "rgb"]
 
     def entrance(self, thing):
         """(what is in the file, what can be heard, when the minion's own sounds begin)"""

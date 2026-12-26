@@ -2,7 +2,7 @@
 """List every card's sounds in the current Hearthstone version, and where Blizzard's server keeps each one.
 
     pip install UnityPy==1.25.4
-    python3 tools/game_sounds.py --out game-sounds.json
+    python3 tools/game_sounds.py --entrances game-entrances/entrances.json --out game-sounds.json
     python3 tools/game_sounds.py --version
 
 Everything in the list comes from the game's own files. build_index.py makes the app's card list with it.
@@ -12,6 +12,8 @@ Everything in the list comes from the game's own files. build_index.py makes the
   right away or isn't as loud as it could be.
 - casts: {spell: [[clip, seconds, volume, maybe how long]]} for what is heard when it is cast, and when. See
   spell_effects.py.
+- entrances: {card: {"voice", "heard"}} for minions that come into play in their own way: after how many
+  seconds the card's own sounds begin, and what else is heard, like in casts. entrances.py finds that out.
 - landings: the clips that the game plays when a cheap, a dearer and an expensive minion hit the board.
 - heroes, characters, names: which character a hero is, what characters are called, and the names of
   cards that are in a condition.
@@ -105,7 +107,8 @@ def music_of(moment):
     return "music" if moment == "play" else f"music {moment}"
 
 
-def read_game(game):
+def read_game(game, entrances):
+    """`entrances` is from entrances.py."""
     reader = Reader(game)
     parts = Parts(game, reader)
     where = parts.where
@@ -141,6 +144,7 @@ def read_game(game):
     match_case(lines, tables.names)
     files, sounds, lengths = [], {}, {}
     wanted = {clip for line in lines for clip in line[0]} | {*LANDINGS} | spell_effects.clips_of(things)
+    wanted |= {clip for heard in entrances["sounds"].values() for clip, *_ in heard}
     for file, (first, found, lasts) in reader.many("Sounds", wanted, where, clips_in):
         lengths |= lasts
         key, start, _ = game.where(file)
@@ -154,6 +158,10 @@ def read_game(game):
         "cards": links,
         "starts": starts,
         "casts": {card: heard[effect] for card, effect in effects.items() if heard.get(effect)},
+        "entrances": {
+            card: {"voice": entrances["voice"].get(name, 0), "heard": entrances["sounds"].get(name, [])}
+            for card, name in entrances["cards"].items()
+        },
         "landings": LANDINGS,
         "heroes": {card: who for card, who in tables.heroes.items() if card in cards or card in asked},
         "characters": tables.characters,
@@ -178,6 +186,7 @@ def add_headers(found, known):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--entrances", type=pathlib.Path, help="made by entrances.py")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--out", type=pathlib.Path)
     group.add_argument("--version", action="store_true")
@@ -187,7 +196,8 @@ def main():
         print(game.version)
         return
     known = vorbis_headers.download()
-    found = read_game(game)
+    entrances = json.loads(args.entrances.read_text()) if args.entrances else {"cards": {}, "sounds": {}, "voice": {}}
+    found = read_game(game, entrances)
     add_headers(found, known)
     placed = sum(1 for sound in found["sounds"].values() if len(sound) > 1)
     if len(found["cards"]) < 5000 or placed < 25000:

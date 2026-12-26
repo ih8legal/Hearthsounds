@@ -543,6 +543,7 @@ class Models:
         self.parts, self.lists, self.materials = parts, Lists(parts, unity), Materials(parts)
         self._bounds = {}
         self.unknown = set()  # paint programs that aren't in model_paints.py
+        self.ambient = None  # the color of the light, if the scene isn't in a light of its own
 
     def model(self, thing, about):
         scene = Scene(self.parts, thing)
@@ -636,7 +637,7 @@ class Models:
         if all(now == numbers[0] for now in numbers):
             times, numbers = times[:1], numbers[:1]
         is_clear = [setting(material, state) for state in material["blend"]] != OPAQUE
-        made = [paint(material, now, is_clear) for now in numbers]
+        made = [paint(material, now, is_clear, self.ambient) for now in numbers]
         if made[0] is None:
             return None
         if not is_known(material["shader"]):
