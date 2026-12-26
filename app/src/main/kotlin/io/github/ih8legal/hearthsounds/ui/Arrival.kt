@@ -90,7 +90,10 @@ class Arrival(
     /** Whether it can be seen between the library and its page. */
     val isFlying: Boolean get() = !hasLanded && to != null
 
-    /** Whether its place in the library is empty now. */
+    /** Whether its place in the library is empty. When it has landed, the library can show it again. */
+    val hasLeft: Boolean get() = hasTakenOff && !hasLanded
+
+    /** Whether it covers its place in the library, so that it can go away there. */
     var hasTakenOff by mutableStateOf(false)
 
     /** The dust it stirs up, as long as there is some. */
@@ -175,14 +178,14 @@ private val shadow: ImageBitmap by lazy {
 
 private const val LATE_MS = 150L
 
-/** Waits until the card has landed, and then makes its page shake and stirs up the dust. */
+/** Waits until the card has landed, and then makes its page shake and stirs up the dust. Without a flight nothing happens. */
 suspend fun Arrival.land(
     app: App,
     index: CardIndex,
 ) = coroutineScope {
+    if (from == null) return@coroutineScope
     val picture = launch { runCatching { app.cards.dust(index) } } // Usually the library has loaded it before.
     snapshotFlow { hasLanded }.first { it }
-    if (from == null) return@coroutineScope
     launch {
         if (landing.shake > 0) {
             animate(1f, 0f, animationSpec = tween((landing.shakes * 1000).toInt(), easing = LinearEasing)) { much, _ ->
@@ -209,7 +212,7 @@ fun Modifier.landingPlace(
     arrival: Arrival?,
     index: CardIndex,
 ): Modifier {
-    if (arrival == null) return this
+    if (arrival?.from == null) return this
     val app = LocalContext.current.applicationContext as App
     var clouds by remember(arrival) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(arrival) { clouds = runCatching { app.cards.dust(index).asImageBitmap() }.getOrNull() }
