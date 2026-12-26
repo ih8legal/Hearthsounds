@@ -397,12 +397,12 @@ def _do(entrance):
     return _work(entrance)
 
 
-def read_entrances(game, folder):
-    """Writes a file for each entrance, and gives what goes into entrances.json."""
+def read_entrances(game, folder, only=()):
+    """Writes a file for each entrance, and gives what goes into entrances.json. `only` can have the ids of some cards."""
     reader = Reader(game)
     parts = Parts(game, reader)
     collectible = read_tables(reader.one("dbf.unity3d")).collectible
-    cards = {n: card for card, n in parts.cards.items() if card in collectible}
+    cards = {n: card for card, n in parts.cards.items() if card in (only or collectible)}
     wanted = collections.defaultdict(list)
     for _, found in reader.many("Card definitions", set(cards), parts.where, summons_in):
         for n, entrance in found.items():
@@ -429,11 +429,12 @@ def read_entrances(game, folder):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=pathlib.Path, required=True, help="a folder")
+    parser.add_argument("--only", nargs="+", metavar="CARD", default=(), help="just these, for trying things out")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     game = Game()
-    found = read_entrances(game, args.out)
-    if len(found["cards"]) < 500:
+    found = read_entrances(game, args.out, args.only)
+    if len(found["cards"]) < 500 and not args.only:
         sys.exit(f"Not written: only {len(found['cards'])} cards have an entrance")
     found = {"version": game.version} | {name: dict(sorted(rows.items())) for name, rows in found.items()}
     (args.out / "entrances.json").write_text(json.dumps(found, separators=(",", ":")))
