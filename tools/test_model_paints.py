@@ -85,8 +85,8 @@ class Paints(unittest.TestCase):
         found = paint(own, {})
         expected = {"size": [1, 1, 0.5, 0.5], "turn": HALVES, "move": [0.1, 0, 1, 0], "color": [1, 1, 1, 1]}
         expected |= {"how": [1, 0, 0, 2], "push": [0.3, 0.4], "share": "alpha"}
-        self.assertEqual((found["effect"], found["solid"]), (step("_EffectTex") | expected, True))
-        self.assertNotIn("solid", paint(material("VAT/Diffuse_Effect", "_MainTex", "_EffectTex"), {}))
+        self.assertEqual((found["effect"], found["even"]), (step("_EffectTex") | expected, True))
+        self.assertNotIn("even", paint(material("VAT/Diffuse_Effect", "_MainTex", "_EffectTex"), {}))
 
     def test_where_a_mask_or_a_flow_map_says_how_much_of_the_effect_shows(self):
         slots = ("_MainTex", "_EffectTex", "_MaskTexture", "_FlowMapTex")

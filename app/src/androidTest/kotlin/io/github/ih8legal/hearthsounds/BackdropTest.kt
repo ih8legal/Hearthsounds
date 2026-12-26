@@ -85,7 +85,7 @@ class BackdropTest {
                 val canvas = Canvas(sheet)
                 canvas.drawColor(Color.rgb(245, 230, 200))
                 ids.forEachIndexed { i, id ->
-                    val card = checkNotNull(index.card(id.substringBefore('@').removeSuffix("+")) ?: index.cards.firstOrNull { it.name == id.substringBefore('#') && ArtVersion.DIAMOND in ArtVersion.of(it) })
+                    val card = checkNotNull(index.card(id.substringBefore('@').substringBefore('#').removeSuffix("+")) ?: index.cards.firstOrNull { it.name == id.substringBefore('#') && ArtVersion.DIAMOND in ArtVersion.of(it) })
                     var scene = app.diamonds.load(card, index, LARGE)
                     if (id.endsWith("+")) {
                         scene = scene.with(DiamondFrame(app.cards.diamondFrame(card, index, LARGE, magenta(scene), null, null).behind, scene.frame.front, scene.frame.window))
@@ -132,6 +132,6 @@ class BackdropTest {
         const val SMALL = 300
         const val LARGE = 600
         val LOOK =
-            listOf("Setesh", "Ravitz").flatMap { name -> (0..11).map { "$name#$it" } }
+            listOf("Setesh" to 0..11, "JAIL_721" to 0..3, "JAIL_882" to 0..3, "CATA_497" to 4..5, "GIL_820" to 4..5).flatMap { (name, some) -> some.map { "$name#$it" } }
     }
 }

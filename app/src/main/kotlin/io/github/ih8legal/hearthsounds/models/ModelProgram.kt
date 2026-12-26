@@ -111,6 +111,7 @@ class ModelProgram(
             if (paint.dissolve != null) appendLine("  t.a *= smoothstep(dissolve.x, dissolve.x + dissolve.y, k);")
             if (paint.ready) appendLine("  t.rgb = (t.rgb + light) * t.a;")
             if (paint.darkens) appendLine("  t.rgb = mix(vec3(1.0), t.rgb, t.a);")
+            if (paint.even) appendLine("  t.a = color.a;")
             if (paint.solid) appendLine("  t.a = 1.0;")
             appendLine("  o = t;")
             appendLine("}")

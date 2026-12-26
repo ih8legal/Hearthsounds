@@ -18,6 +18,8 @@ paint only has the ones that show. The app does them in this order:
 - light: this much is added to the colors.
 - ready: multiply the colors with the alpha now, because the way of blending doesn't.
 - darkens: how much it darkens what is behind it: from white for no alpha to the color for all of it.
+- even: how much can be seen through it is only up to the color's alpha, and the same everywhere. The main texture's
+  alpha has another purpose then, such as where the effect shows.
 - solid: nothing can be seen through it, whatever the alpha says.
 
 A texture is {"texture": which, "part": [width, height, right, up]}, and maybe with
@@ -283,7 +285,7 @@ def _effect(stuff, **more):
 def _with_effect(stuff):
     out = {"main": _main(stuff), "color": _strong(stuff)}
     if stuff.number("_UseAlpha", 1) < 0.5:  # An older version of this program doesn't ask.
-        out["solid"] = True
+        out["even"] = True
     return _with(out, effect=_effect(stuff, share="alpha"))
 
 
