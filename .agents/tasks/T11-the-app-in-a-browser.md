@@ -81,10 +81,12 @@ Commit and push after each one. The Android app has to build after every step.
 
 ## Handoff
 
-**Done:** step 2 (moved platform-independent Kotlin code to `shared/src/commonMain`), step 3 (moved all texts and `ic_*.xml` icons into `shared/src/commonMain/composeResources` with `Format.kt` helpers for `%1$s` numbers and duration formatting; `:shared:compileKotlinWasmJs`, `:app:testDebugUnitTest`, and `:app:assembleDebug` all pass). Step 1 card list generation is running.
-**Next step:** step 4 (platform interfaces and browser implementations: fetch/relay, Cache API, localStorage, Ogg muxer + Web Audio decoding/playback, Web Share / download)
+**Done:** steps 2 and 3. What needs no Android is in `shared/src/commonMain`, and so are all texts and `ic_*.xml` icons, with helpers for the numbers in them in `Format.kt`. Both builds and all tests in CI were green with that. After it, the manager merged the app's newest state: some cards slam and some don't, a board behind the card, and the sounds of spells. `cards/FrameLists.kt` and `landing/LandingPictures.kt` stay in `app`, because they need Android.
+**Next step:** step 1, which isn't there yet, and then step 4: the small interfaces with their halves for Android and the browser.
 **Tried and failed:** nothing
 **Lesson for others:** none
+
+If your machine can't build this, because it has no internet or too little room: change the code, push after each step, and say so here. CI builds every push, and the manager writes what went wrong into this brief.
 
 ## Log
 
