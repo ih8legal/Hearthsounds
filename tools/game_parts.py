@@ -19,7 +19,8 @@ NUMBERS = {0: 4, 1: 2, 2: 1, 3: 1, 4: 2, 5: 2, 6: 1, 7: 1, 8: 2, 9: 2, 10: 4, 11
 # Where in a mesh's points Unity keeps which places on textures.
 CHANNELS = {4: "uv", 5: "uv2"}
 
-Channel = collections.namedtuple("Channel", "start kind each")
+# Something that a mesh has for each of its points. `ends` is where the last point's bytes end.
+Channel = collections.namedtuple("Channel", "start kind each ends")
 
 
 class Parts:
@@ -169,10 +170,10 @@ class Lists:
     def _mesh(self, thing):
         tree = self._parts.tree(thing)
         layout, count = self.layout(tree), tree["m_VertexData"]["m_VertexCount"]
-        odd = layout[0].kind or any(layout[c].kind > 1 for c in CHANNELS if c in layout)
-        if odd or len({channel.each for channel in layout.values()}) > 1:
-            raise ValueError(f"the mesh {tree['m_Name']} is stored in an unknown way")
         each = layout[0].each
+        odd = layout[0].kind or any(layout[c].kind > 1 for c in CHANNELS if c in layout)
+        if odd or any(channel.start >= each for channel in layout.values()):
+            raise ValueError(f"the mesh {tree['m_Name']} is stored in an unknown way")
         row = {"points": [*self._listing.piece(thing[0], self._points_at(thing, tree), each * count), count, each]}
         row |= self._triangles(thing, tree)
         for channel, field in CHANNELS.items():
@@ -188,14 +189,14 @@ class Lists:
         def make(_):
             tree = self._parts.tree(thing)
             layout, data = self.layout(tree), tree["m_VertexData"]
-            size = max(c.start - c.start % c.each + c.each * data["m_VertexCount"] for c in layout.values())
+            size = max(channel.ends for channel in layout.values())
             if any(layout[c].kind > 2 for c in fields.values() if c in layout):
                 raise ValueError(f"the mesh {tree['m_Name']} is stored in an unknown way")
             place = self._listing.piece(thing[0], self._points_at(thing, tree), size)
             row = {"points": [*place, size, data["m_VertexCount"]]} | self._triangles(thing, tree)
             for field, channel in fields.items():
                 if channel in layout:
-                    start, kind, each = layout[channel]
+                    start, kind, each, _ = layout[channel]
                     row[field] = [start, NUMBERS[kind], each]
             return row
 
@@ -214,8 +215,9 @@ class Lists:
             own = {i: c for i, c in used.items() if c["stream"] == stream}
             wide = max(c["offset"] + NUMBERS[c["format"]] * (c["dimension"] & 15) for c in own.values())
             each = (wide + 3) // 4 * 4
-            layout |= {i: Channel(begins + c["offset"], c["format"], each) for i, c in own.items()}
-            begins = (begins + each * points["m_VertexCount"] + 15) // 16 * 16
+            ends = begins + each * points["m_VertexCount"]
+            layout |= {i: Channel(begins + c["offset"], c["format"], each, ends) for i, c in own.items()}
+            begins = (ends + 15) // 16 * 16
         return layout
 
     def _points_at(self, thing, tree):

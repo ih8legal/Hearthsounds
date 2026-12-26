@@ -490,12 +490,10 @@ class Models:
         timeline = scene.timeline
         recordings, numbers = [], {}
         for i, node in enumerate(scene.nodes):
-            if node.recording and node.mesh and scene.shows(i, 0):
+            if node.recording and node.mesh and any(scene.shows(i, time) for time in moments(timeline.length or 1)):
                 texture = self.parts.follow(scene.file, node.recording["AnimationTexture"])
-                made = read_recording(node.recording)
-                made |= {"rate": rounded([made["rate"]])[0], "span": rounded([made["span"]])[0]}
                 numbers[i] = len(recordings)
-                recordings.append(made | {"texture": self.lists.texture(texture)})
+                recordings.append(self._recording(read_recording(node.recording), self.lists.texture(texture)))
         whole = max((r["span"] / r["rate"] for r in recordings), default=0)
         length = timeline.length or whole or 10
         things = []
@@ -529,8 +527,23 @@ class Models:
             own = self.parts.numbered(number(about[name]), "GameObject") if number(about[name]) else None
             mesh = own and next((n.mesh for n in Scene(self.parts, own).nodes if n.mesh), None)
             if mesh:
-                model[name] = self.lists.model(mesh, POINTS)
+                model[name] = self._for_frame(mesh)
         return model | {"things": [thing for *_, thing in things]}
+
+    def _recording(self, made, texture):
+        _, width, height, *_ = self.lists.textures[texture]
+        if 2 * math.ceil(made["points"] * made["frames"] / width) + 1 > height:
+            raise ValueError("there is a recording that is larger than its texture")
+        return made | {"rate": rounded([made["rate"]])[0], "span": rounded([made["span"]])[0], "texture": texture}
+
+    def _for_frame(self, mesh):
+        """The number of a mesh that takes the place of one in the card's frame. The app needs it to be stored like
+        those."""
+        number = self.lists.model(mesh, POINTS)
+        row = self.lists.meshes[number]
+        if row["at"][:2] != [0, 4] or row["at"][2] != row["uv"][2]:
+            raise ValueError("a mesh for the card's frame is stored in an unknown way")
+        return number
 
     def _corners(self, mesh, at):
         """The middle of a mesh, and how far it goes in each direction, with this matrix."""
@@ -612,7 +625,7 @@ def point_numbers(tree, points):
     for channel in range(SECOND, SECOND + 3):
         if channel not in layout or layout[channel].kind > 1:
             continue
-        start, kind, each = layout[channel]
+        start, kind, each, _ = layout[channel]
         form, size = ("<f", 4) if kind == 0 else ("<e", 2)
         middle = sum(
             abs(struct.unpack_from(form, points, start + size + each * i)[0] - MIDDLE) < 0.001 for i in range(count)
