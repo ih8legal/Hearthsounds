@@ -36,6 +36,7 @@ Newest first, with the reason, so nobody reopens them by accident.
 - Blizzard's download server hands out the game's files one by one, and any part of a file, so nothing needs an emulator or an installed game. In CI, reading the 2 GB with sounds takes two to three minutes, once per game version.
 - A whole card comes from a "prefab", a tree of things with meshes and materials. `tools/card_frames.py` explains how the tools read it. The numbers of the prefabs are in `tools/game_frames.py`. If one is missing after an update of the game, look for a new prefab of the same name (`Card_Hand_Ally`, `Card_Hand_Ability_Premium` and so on) in the manifest.
 - The scene on a diamond card is a prefab too, but numbers in the game's newer files can stand for several things in one file. `Parts.numbered` picks the one with the right kind. `tools/diamond_models.py` explains the rest.
+- Thirteen of the oldest scenes on diamond cards are run by a state machine (PlayMaker), and the others by a timeline. `tools/model_machine.py` and `tools/model_motion.py` explain them.
 - The figures on diamond cards have no bones. A texture has the place of each point in every few frames ("VAT"). Its pixels are numbers, so it must not be smoothed or made smaller.
 - The game changes some numbers of its texts for each language (`m_LocaleAdjustments`). Without them, the names of locations are too large.
 - Only the front of a card has the texture of its class. The other parts keep the one from the prefab, even if it says another class.
@@ -54,6 +55,7 @@ Newest first, with the reason, so nobody reopens them by accident.
 - Heroes and minions can share a name (Ragnaros the Firelord), so look cards up by id.
 
 - With `mainClock.autoAdvance = false`, a Compose test can stop at any moment of an animation and take a real screenshot. `ArrivalTest` puts several next to each other. Compose's test rule doesn't know the phone's animation setting, so things move there even though CI has animations off.
+- Android's `UiAutomation` remembers what it was told about the screen and often misses what changes just then. Call `refresh()` on every node before you look at it, like `MovingArtTest` does. Without that, a card that was there wasn't found in 24 of 60 tries.
 - Compose's test clicks wait until the screen stops changing. While a sound plays that is only at its end, so tests tap with `input tap`.
 
 ## Build and check
