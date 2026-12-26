@@ -40,3 +40,8 @@ kotlin {
         }
     }
 }
+
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "io.github.ih8legal.hearthsounds.resources"
+}

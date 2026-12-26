@@ -1,8 +1,13 @@
 package io.github.ih8legal.hearthsounds.ui
 
+import io.github.ih8legal.hearthsounds.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.annotation.StringRes
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,11 +37,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.ih8legal.hearthsounds.App
-import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.art.LookPainter
 import io.github.ih8legal.hearthsounds.art.canDrawLooks
@@ -61,14 +63,14 @@ enum class CardView(
     val version: ArtVersion,
     /** The card itself, or only its art. */
     val isWhole: Boolean,
-    @param:StringRes val label: Int,
+    val label: StringResource,
 ) {
-    CARD(ArtVersion.NORMAL, isWhole = true, R.string.whole_card),
-    GOLDEN_CARD(ArtVersion.GOLDEN, isWhole = true, R.string.golden_card),
-    DIAMOND_CARD(ArtVersion.DIAMOND, isWhole = true, R.string.diamond_card),
-    ART(ArtVersion.NORMAL, isWhole = false, R.string.art),
-    GOLDEN_ART(ArtVersion.GOLDEN, isWhole = false, R.string.golden_art),
-    SIGNATURE_ART(ArtVersion.SIGNATURE, isWhole = false, R.string.signature_art),
+    CARD(ArtVersion.NORMAL, isWhole = true, Res.string.whole_card),
+    GOLDEN_CARD(ArtVersion.GOLDEN, isWhole = true, Res.string.golden_card),
+    DIAMOND_CARD(ArtVersion.DIAMOND, isWhole = true, Res.string.diamond_card),
+    ART(ArtVersion.NORMAL, isWhole = false, Res.string.art),
+    GOLDEN_ART(ArtVersion.GOLDEN, isWhole = false, Res.string.golden_art),
+    SIGNATURE_ART(ArtVersion.SIGNATURE, isWhole = false, Res.string.signature_art),
 }
 
 /** What there is to see of a card on this phone. */
@@ -205,8 +207,8 @@ fun MovingArtStatus(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(painterResource(R.drawable.ic_retry), null)
-                Text(stringResource(R.string.couldnt_load))
+                Icon(painterResource(Res.drawable.ic_retry), null)
+                Text(stringResource(Res.string.couldnt_load))
             }
         }
     }

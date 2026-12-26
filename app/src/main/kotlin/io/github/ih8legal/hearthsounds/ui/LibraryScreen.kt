@@ -1,5 +1,11 @@
 package io.github.ih8legal.hearthsounds.ui
 
+import io.github.ih8legal.hearthsounds.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -71,9 +77,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -83,7 +86,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.data.ALL_CARDS
 import io.github.ih8legal.hearthsounds.data.ALL_CLASSES
 import io.github.ih8legal.hearthsounds.data.Card
@@ -126,7 +128,7 @@ fun LibraryScreen(
         Box(Modifier.fillMaxSize().background(extraColors.bar), contentAlignment = Alignment.Center) {
             CompositionLocalProvider(LocalContentColor provides extraColors.onBar) {
                 if (state is IndexState.Failed) {
-                    Message(stringResource(R.string.load_failed), stringResource(R.string.load_failed_help))
+                    Message(stringResource(Res.string.load_failed), stringResource(Res.string.load_failed_help))
                 } else {
                     CircularProgressIndicator(color = extraColors.onBar)
                 }
@@ -222,9 +224,9 @@ private fun Header(
     val total = remember(index, setId, page) { index.count(setId, page) }
     val hint =
         if (page == ALL_CLASSES) {
-            stringResource(R.string.search_cards, total)
+            stringResource(Res.string.search_cards, formatNumber(total))
         } else {
-            pluralStringResource(R.plurals.search_class, total, total, className(page))
+            pluralStringResource(Res.plurals.search_class, total, formatNumber(total), className(page))
         }
     Surface(color = extraColors.bar, contentColor = extraColors.onBar) {
         Column(
@@ -237,16 +239,16 @@ private fun Header(
                 Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SetName(index.set(setId)?.name ?: stringResource(R.string.all_cards), onSets, Modifier.weight(1f))
+                SetName(index.set(setId)?.name ?: stringResource(Res.string.all_cards), onSets, Modifier.weight(1f))
                 if (short) SearchField(results.choice.query, hint, Modifier.weight(1f), model::search)
                 IconButton(onClick = { model.showGrid(!grid) }) {
                     Icon(
-                        painterResource(if (grid) R.drawable.ic_list else R.drawable.ic_grid),
-                        stringResource(if (grid) R.string.show_list else R.string.show_grid),
+                        painterResource(if (grid) Res.drawable.ic_list else Res.drawable.ic_grid),
+                        stringResource(if (grid) Res.string.show_list else Res.string.show_grid),
                     )
                 }
                 IconButton(onClick = onSettings) {
-                    Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings))
+                    Icon(painterResource(Res.drawable.ic_settings), stringResource(Res.string.settings))
                 }
             }
             if (!short) {
@@ -262,7 +264,7 @@ private fun SetName(
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
-    val description = stringResource(R.string.change_set, name)
+    val description = stringResource(Res.string.change_set, name)
     Box(modifier) {
         Row(
             Modifier
@@ -286,7 +288,7 @@ private fun SetName(
                 overflow = TextOverflow.Ellipsis,
                 autoSize = TextAutoSize.StepBased(minFontSize = 17.sp, maxFontSize = 24.sp, stepSize = 0.5.sp),
             )
-            Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(28.dp))
+            Icon(painterResource(Res.drawable.ic_expand), null, Modifier.size(28.dp))
         }
     }
 }
@@ -311,11 +313,11 @@ private fun SearchField(
         onValueChange = change,
         modifier = modifier,
         placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+        leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
         trailingIcon = {
             if (text.isNotEmpty()) {
                 IconButton(onClick = { change("") }) {
-                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search))
+                    Icon(painterResource(Res.drawable.ic_close), stringResource(Res.string.clear_search))
                 }
             }
         },
@@ -351,12 +353,12 @@ private fun Chips(
         AssistChip(
             onClick = onSort,
             label = { Text(stringResource(choice.sort.label), maxLines = 1) },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_sort), stringResource(R.string.sort), Modifier.size(18.dp)) },
+            leadingIcon = { Icon(painterResource(Res.drawable.ic_sort), stringResource(Res.string.sort), Modifier.size(18.dp)) },
         )
         VerticalDivider(Modifier.height(24.dp))
-        Chip(stringResource(R.string.mana), filters.costs.sorted().map(::costLabel), onFilter)
-        Chip(stringResource(R.string.filter_type), filters.types.map { Names.of(Names.types, it) }, onFilter)
-        Chip(stringResource(R.string.filter_rarity), filters.rarities.map { Names.of(Names.rarities, it) }, onFilter)
+        Chip(stringResource(Res.string.mana), filters.costs.sorted().map(::costLabel), onFilter)
+        Chip(stringResource(Res.string.filter_type), filters.types.map { Names.of(Names.types, it) }, onFilter)
+        Chip(stringResource(Res.string.filter_rarity), filters.rarities.map { Names.of(Names.rarities, it) }, onFilter)
     }
 }
 
@@ -370,7 +372,7 @@ private fun Chip(
         selected = chosen.isNotEmpty(),
         onClick = onClick,
         label = { Text(if (chosen.isEmpty()) name else "$name: ${chosen.joinToString()}", maxLines = 1) },
-        trailingIcon = { Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(18.dp)) },
+        trailingIcon = { Icon(painterResource(Res.drawable.ic_expand), null, Modifier.size(18.dp)) },
     )
 }
 
@@ -445,16 +447,16 @@ private fun NoCards(
     ) {
         Message(
             if (page == ALL_CLASSES) {
-                stringResource(R.string.no_matches)
+                stringResource(Res.string.no_matches)
             } else {
-                stringResource(R.string.no_class_matches, className(page))
+                stringResource(Res.string.no_class_matches, className(page))
             },
-            stringResource(R.string.no_matches_help),
+            stringResource(Res.string.no_matches_help),
         )
         if (results.count(ALL_CLASSES) > 0) {
-            Button(onClick = onAllClasses) { Text(stringResource(R.string.look_in_all_classes)) }
+            Button(onClick = onAllClasses) { Text(stringResource(Res.string.look_in_all_classes)) }
         } else if (results.choice.setId != ALL_CARDS) {
-            Button(onClick = onAllCards) { Text(stringResource(R.string.search_all)) }
+            Button(onClick = onAllCards) { Text(stringResource(Res.string.search_all)) }
         }
         Notice(Modifier.padding(top = 32.dp, bottom = 16.dp))
     }

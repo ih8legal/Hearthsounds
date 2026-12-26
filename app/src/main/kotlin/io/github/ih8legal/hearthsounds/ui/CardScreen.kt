@@ -1,5 +1,11 @@
 package io.github.ih8legal.hearthsounds.ui
 
+import io.github.ih8legal.hearthsounds.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
@@ -65,7 +71,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -74,7 +79,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.ih8legal.hearthsounds.App
-import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.art.artRequest
 import io.github.ih8legal.hearthsounds.cards.CardBox
@@ -150,10 +154,10 @@ fun CardScreen(
             }
             item(contentType = "title") { Title(card, details) }
             if (card.sounds.isEmpty()) {
-                item(contentType = "heading") { Heading(stringResource(R.string.sounds)) }
+                item(contentType = "heading") { Heading(stringResource(Res.string.sounds)) }
                 item(contentType = "note") {
                     Text(
-                        stringResource(R.string.no_sounds),
+                        stringResource(Res.string.no_sounds),
                         Modifier.padding(horizontal = 20.dp),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -162,7 +166,7 @@ fun CardScreen(
             }
             for ((group, sounds) in card.sounds.groupBy { it.group }.toSortedMap()) {
                 item(contentType = "heading") {
-                    Heading(index.groups.getOrNull(group) ?: stringResource(R.string.sounds))
+                    Heading(index.groups.getOrNull(group) ?: stringResource(Res.string.sounds))
                 }
                 itemsIndexed(sounds, contentType = { _, _ -> "sound" }) { i, sound ->
                     SoundRow(
@@ -180,14 +184,14 @@ fun CardScreen(
                     )
                 }
             }
-            item(contentType = "heading") { Heading(stringResource(R.string.about_this_card)) }
+            item(contentType = "heading") { Heading(stringResource(Res.string.about_this_card)) }
             item(contentType = "facts") { Facts(index, card, details) }
             item(contentType = "notice") { Notice(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp)) }
         }
         ClockShade(scroll, view.isWhole)
         RoundButton(
-            R.drawable.ic_back,
-            stringResource(R.string.back),
+            Res.drawable.ic_back,
+            stringResource(Res.string.back),
             onBack,
             Modifier
                 .align(Alignment.TopStart)
@@ -296,7 +300,7 @@ private fun CardItself(
                 .aspectRatio(CardBox.RATIO, matchHeightConstraintsFirst = true)
                 .landingPlace(arrival, index)
                 .clip(RoundedCornerShape(24.dp))
-                .clickable(onClickLabel = stringResource(R.string.view_card), onClick = onClick),
+                .clickable(onClickLabel = stringResource(Res.string.view_card), onClick = onClick),
         ) {
             // The normal card stays until the other one is there.
             Crossfade(moving?.shown) { shown ->
@@ -327,7 +331,7 @@ private fun CardArt(
             .fillMaxSize()
             .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClickLabel = stringResource(R.string.view_art), onClick = onClick),
+            .clickable(onClickLabel = stringResource(Res.string.view_art), onClick = onClick),
     ) {
         // The normal art stays until the other version is there.
         AsyncImage(
@@ -455,15 +459,15 @@ private fun Facts(
     val kinds = card.kinds.joinToString { Names.of(Names.kinds, it) }
     val facts =
         listOf(
-            R.string.card_class to card.classes.joinToString { Names.of(Names.classes, it) },
+            Res.string.card_class to card.classes.joinToString { Names.of(Names.classes, it) },
             // With all the details, the mana is already below the card's name.
-            R.string.card_type to
-                card.cost.let { if (it == null || details) type else stringResource(R.string.type_and_mana, type, it) },
-            (if (card.type == "SPELL") R.string.card_school else R.string.card_minion_type) to kinds.takeIf { details },
-            R.string.card_runes to card.runes.takeIf { details },
-            R.string.card_rarity to card.rarity.takeIf(String::isNotBlank)?.let { Names.of(Names.rarities, it) },
-            R.string.card_set to index.set(card.set)?.name,
-            R.string.card_artist to card.artist,
+            Res.string.card_type to
+                card.cost.let { if (it == null || details) type else stringResource(Res.string.type_and_mana, type, it) },
+            (if (card.type == "SPELL") Res.string.card_school else Res.string.card_minion_type) to kinds.takeIf { details },
+            Res.string.card_runes to card.runes.takeIf { details },
+            Res.string.card_rarity to card.rarity.takeIf(String::isNotBlank)?.let { Names.of(Names.rarities, it) },
+            Res.string.card_set to index.set(card.set)?.name,
+            Res.string.card_artist to card.artist,
         )
     Column(Modifier.padding(horizontal = 20.dp)) {
         for ((name, value) in facts) {

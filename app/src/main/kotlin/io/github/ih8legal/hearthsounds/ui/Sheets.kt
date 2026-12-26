@@ -1,5 +1,11 @@
 package io.github.ih8legal.hearthsounds.ui
 
+import io.github.ih8legal.hearthsounds.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -33,15 +39,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.data.ALL_CARDS
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.CardSet
@@ -88,14 +91,14 @@ fun SetSheet(
         ) {
             item {
                 Text(
-                    stringResource(R.string.choose_a_set),
+                    stringResource(Res.string.choose_a_set),
                     Modifier.padding(bottom = 9.dp).semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Medium,
                 )
             }
             item {
-                SetRow(stringResource(R.string.all_cards), null, null, chosen == ALL_CARDS) { onChoose(ALL_CARDS) }
+                SetRow(stringResource(Res.string.all_cards), null, null, chosen == ALL_CARDS) { onChoose(ALL_CARDS) }
             }
             for ((group, title) in setGroups) {
                 val sets = index.sets.filter { it.group == group }
@@ -113,17 +116,17 @@ fun SetSheet(
 
 private val setGroups =
     listOf(
-        SetGroup.STANDARD to R.string.standard,
-        SetGroup.WILD to R.string.wild,
-        SetGroup.HEROES to R.string.heroes,
+        SetGroup.STANDARD to Res.string.standard,
+        SetGroup.WILD to Res.string.wild,
+        SetGroup.HEROES to Res.string.heroes,
     )
 
 @Composable
 private fun info(set: CardSet) =
     if (set.year > 0) {
-        stringResource(R.string.set_info, set.year, set.count)
+        stringResource(Res.string.set_info, set.year, set.count)
     } else {
-        stringResource(R.string.cards_count, set.count)
+        stringResource(Res.string.cards_count, set.count)
     }
 
 @Composable
@@ -155,23 +158,23 @@ private fun SetRow(
                 Text(name, style = MaterialTheme.typography.titleMedium)
                 if (info != null) Text(info, style = MaterialTheme.typography.bodyMedium)
             }
-            if (chosen) Icon(painterResource(R.drawable.ic_check), null)
+            if (chosen) Icon(painterResource(Res.drawable.ic_check), null)
         }
     }
 }
 
-val Sort.label: Int
+val Sort.label: StringResource
     get() =
         when (this) {
-            Sort.MANA_UP -> R.string.mana_up
-            Sort.MANA_DOWN -> R.string.mana_down
-            Sort.NAME_UP -> R.string.name_up
-            Sort.NAME_DOWN -> R.string.name_down
-            Sort.ATTACK_UP -> R.string.attack_up
-            Sort.ATTACK_DOWN -> R.string.attack_down
-            Sort.HEALTH_UP -> R.string.health_up
-            Sort.HEALTH_DOWN -> R.string.health_down
-            Sort.NEWEST -> R.string.newest
+            Sort.MANA_UP -> Res.string.mana_up
+            Sort.MANA_DOWN -> Res.string.mana_down
+            Sort.NAME_UP -> Res.string.name_up
+            Sort.NAME_DOWN -> Res.string.name_down
+            Sort.ATTACK_UP -> Res.string.attack_up
+            Sort.ATTACK_DOWN -> Res.string.attack_down
+            Sort.HEALTH_UP -> Res.string.health_up
+            Sort.HEALTH_DOWN -> Res.string.health_down
+            Sort.NEWEST -> Res.string.newest
         }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -184,7 +187,7 @@ fun SortSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp).selectableGroup()) {
             Text(
-                stringResource(R.string.sort_by),
+                stringResource(Res.string.sort_by),
                 Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Medium,
@@ -218,26 +221,26 @@ fun FilterSheet(
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(R.string.filters),
+                    stringResource(Res.string.filters),
                     Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Medium,
                 )
                 TextButton(onClick = { onChange(Filters()) }, enabled = !filters.isEmpty) {
-                    Text(stringResource(R.string.clear_all))
+                    Text(stringResource(Res.string.clear_all))
                 }
             }
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Options(R.string.filter_mana_cost, (0..TOP_COST).toList(), filters.costs, ::costLabel) {
+                Options(Res.string.filter_mana_cost, (0..TOP_COST).toList(), filters.costs, ::costLabel) {
                     onChange(filters.copy(costs = it))
                 }
-                Options(R.string.filter_type, Names.types.keys, filters.types, { Names.of(Names.types, it) }) {
+                Options(Res.string.filter_type, Names.types.keys, filters.types, { Names.of(Names.types, it) }) {
                     onChange(filters.copy(types = it))
                 }
-                Options(R.string.filter_rarity, Names.rarities.keys, filters.rarities, { Names.of(Names.rarities, it) }) {
+                Options(Res.string.filter_rarity, Names.rarities.keys, filters.rarities, { Names.of(Names.rarities, it) }) {
                     onChange(filters.copy(rarities = it))
                 }
             }
@@ -246,7 +249,7 @@ fun FilterSheet(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             ) {
                 Text(
-                    if (count == 1) stringResource(R.string.show_one_card) else stringResource(R.string.show_cards, count),
+                    if (count == 1) stringResource(Res.string.show_one_card) else stringResource(Res.string.show_cards, formatNumber(count)),
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
@@ -257,7 +260,7 @@ fun FilterSheet(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> Options(
-    title: Int,
+    title: StringResource,
     options: Collection<T>,
     chosen: Set<T>,
     label: (T) -> String,

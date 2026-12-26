@@ -1,5 +1,11 @@
 package io.github.ih8legal.hearthsounds.ui
 
+import io.github.ih8legal.hearthsounds.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,13 +30,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.art.canDrawLooks
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.Stat
@@ -53,9 +57,9 @@ fun WelcomeScreen(
                     .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(Res.string.app_name), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    stringResource(R.string.what_to_show),
+                    stringResource(Res.string.what_to_show),
                     Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Medium,
@@ -74,7 +78,7 @@ fun WelcomeScreen(
         ) {
             Option(index, details = false, onChoose)
             Option(index, details = true, onChoose)
-            Text(stringResource(R.string.change_later), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(Res.string.change_later), style = MaterialTheme.typography.bodyLarge)
             Notice(Modifier.padding(top = 10.dp))
         }
     }
@@ -119,15 +123,15 @@ fun DetailsWords(
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            stringResource(if (details) R.string.all_details else R.string.art_only),
+            stringResource(if (details) Res.string.all_details else Res.string.art_only),
             style = MaterialTheme.typography.titleLarge,
         )
         Text(
             stringResource(
                 when {
-                    !details -> R.string.art_only_help
-                    canDrawLooks -> R.string.all_details_help
-                    else -> R.string.all_details_help_still
+                    !details -> Res.string.art_only_help
+                    canDrawLooks -> Res.string.all_details_help
+                    else -> Res.string.all_details_help_still
                 },
             ),
             style = MaterialTheme.typography.bodyLarge,

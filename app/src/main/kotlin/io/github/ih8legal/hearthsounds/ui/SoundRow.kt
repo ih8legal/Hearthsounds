@@ -1,5 +1,11 @@
 package io.github.ih8legal.hearthsounds.ui
 
+import io.github.ih8legal.hearthsounds.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -36,8 +42,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,11 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.ih8legal.hearthsounds.App
-import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.audio.LoadedSound
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.CardSound
-import java.util.Locale
 
 private sealed interface RowState {
     data object Loading : RowState
@@ -60,9 +62,6 @@ private sealed interface RowState {
         val sound: LoadedSound,
     ) : RowState
 }
-
-/** Seconds with one decimal, such as "2.4". */
-fun seconds(ms: Long): String = String.format(Locale.getDefault(), "%.1f", ms / 1000f)
 
 /** One sound. It loads when the row first shows, because the waveform is drawn from the real audio. */
 @Composable
@@ -111,7 +110,7 @@ fun SoundRow(
             RowState.Failed -> loadAndPlay()
         }
     }
-    val playLabel = stringResource(if (playing) R.string.pause_sound else R.string.play_sound, sound.label)
+    val playLabel = stringResource(if (playing) Res.string.pause_sound else Res.string.play_sound, sound.label)
 
     Surface(
         Modifier.padding(horizontal = 16.dp, vertical = 1.5.dp),
@@ -134,7 +133,7 @@ fun SoundRow(
                     Column(Modifier.weight(1f)) {
                         SoundName(sound.label, Modifier)
                         Text(
-                            stringResource(R.string.couldnt_load),
+                            stringResource(Res.string.couldnt_load),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -157,7 +156,7 @@ fun SoundRow(
                     }
             }
             IconButton(onClick = { ready?.let(onShare) }, enabled = ready != null) {
-                Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share_sound, sound.label))
+                Icon(painterResource(Res.drawable.ic_share), stringResource(Res.string.share_sound, sound.label))
             }
         }
     }
@@ -194,9 +193,9 @@ private fun PlayMark(
             } else {
                 val icon =
                     when {
-                        state is RowState.Failed -> R.drawable.ic_retry
-                        playing -> R.drawable.ic_pause
-                        else -> R.drawable.ic_play
+                        state is RowState.Failed -> Res.drawable.ic_retry
+                        playing -> Res.drawable.ic_pause
+                        else -> Res.drawable.ic_play
                     }
                 Icon(painterResource(icon), null)
             }
@@ -229,7 +228,7 @@ private fun Wave(
 
 @Composable
 fun RoundButton(
-    icon: Int,
+    icon: DrawableResource,
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

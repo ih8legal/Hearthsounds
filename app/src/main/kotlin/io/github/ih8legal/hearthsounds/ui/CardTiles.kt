@@ -1,6 +1,11 @@
 package io.github.ih8legal.hearthsounds.ui
 
-import androidx.annotation.StringRes
+import io.github.ih8legal.hearthsounds.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +33,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -40,7 +44,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.art.artRequest
 import io.github.ih8legal.hearthsounds.cards.CardBox
 import io.github.ih8legal.hearthsounds.data.Card
@@ -185,14 +188,14 @@ fun Art(
 
 /** A kind of number that can be on a card. */
 enum class NumberKind(
-    @param:StringRes val label: Int,
-    @param:StringRes val description: Int,
+    val label: StringResource,
+    val description: StringResource,
 ) {
-    MANA(R.string.mana, R.string.costs_mana),
-    ATTACK(R.string.attack, R.string.has_attack),
-    HEALTH(R.string.health, R.string.has_health),
-    DURABILITY(R.string.durability, R.string.has_durability),
-    ARMOR(R.string.armor, R.string.has_armor),
+    MANA(Res.string.mana, Res.string.costs_mana),
+    ATTACK(Res.string.attack, Res.string.has_attack),
+    HEALTH(Res.string.health, Res.string.has_health),
+    DURABILITY(Res.string.durability, Res.string.has_durability),
+    ARMOR(Res.string.armor, Res.string.has_armor),
 }
 
 /** What a card costs. */

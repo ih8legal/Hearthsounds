@@ -81,8 +81,8 @@ Commit and push after each one. The Android app has to build after every step.
 
 ## Handoff
 
-**Done:** step 2 (moved platform-independent Kotlin files and ArtVersion to `shared/src/commonMain` with minimal multiplatform helpers for IOException, NFD normalization, IO dispatcher, Base64, LE byte access, and WavWriter.bytes; `:shared:compileKotlinWasmJs`, `:app:testDebugUnitTest`, and `:app:assembleDebug` all pass). Step 1 card list generation is running.
-**Next step:** step 3 (move strings and icons to Compose resources in `shared/src/commonMain/composeResources`)
+**Done:** step 2 (moved platform-independent Kotlin code to `shared/src/commonMain`), step 3 (moved all texts and `ic_*.xml` icons into `shared/src/commonMain/composeResources` with `Format.kt` helpers for `%1$s` numbers and duration formatting; `:shared:compileKotlinWasmJs`, `:app:testDebugUnitTest`, and `:app:assembleDebug` all pass). Step 1 card list generation is running.
+**Next step:** step 4 (platform interfaces and browser implementations: fetch/relay, Cache API, localStorage, Ogg muxer + Web Audio decoding/playback, Web Share / download)
 **Tried and failed:** nothing
 **Lesson for others:** none
 
