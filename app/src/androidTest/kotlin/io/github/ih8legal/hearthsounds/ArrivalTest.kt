@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -47,7 +48,10 @@ class ArrivalTest : ScreenTest(details = true, slams = true) {
         tile.performClick()
         for ((i, moment) in THERE.withIndex()) {
             add(moment - (THERE.getOrNull(i - 1) ?: 0L))
-            if (moment == FLIES) compose.onNode(hasTestTag("flying card")).assertExists()
+            if (moment == FLIES) {
+                compose.onNode(hasTestTag("flying card")).assertExists()
+                compose.onNodeWithTag("picture").performClick() // This must not open the full screen now.
+            }
             if (moment > LANDS) compose.onNode(hasTestTag("flying card")).assertDoesNotExist()
         }
         // Its place in the library must not be empty any more.

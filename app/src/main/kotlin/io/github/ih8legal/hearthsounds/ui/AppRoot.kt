@@ -36,6 +36,7 @@ import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 
 private const val FADE_MS = 220
+private const val LIBRARY = "library"
 private const val FULL_SCREEN = "picture/{id}/{view}"
 
 /** The length of the day in a time such as 2026-12-24T12:00:00Z. */
@@ -64,7 +65,7 @@ fun AppRoot() {
             content(index, card)
         } else {
             // A newer list came in, and the card is no longer in it.
-            LaunchedEffect(id) { nav.popBackStack("library", inclusive = false) }
+            LaunchedEffect(id) { nav.popBackStack(LIBRARY, inclusive = false) }
         }
     }
 
@@ -75,25 +76,28 @@ fun AppRoot() {
             ButtonShade()
             return@Surface
         }
-        if (index != null && details && opening.slams) {
+        // Nothing flies while the phone's animations are switched off.
+        val slams = details && opening.slams && phone?.scaleFactor != 0f
+        if (index != null && slams) {
             val app = LocalContext.current.applicationContext as App
             LaunchedEffect(index) { app.prepareLandings(index) }
         }
         NavHost(
             nav,
-            startDestination = "library",
+            startDestination = LIBRARY,
             enterTransition = { fadeIn(tween(FADE_MS)) },
             exitTransition = { fadeOut(tween(FADE_MS)) },
         ) {
-            composable("library") {
+            composable(LIBRARY) {
                 LibraryScreen(
                     library,
                     details,
                     onCard = { card, place ->
-                        // Nothing flies while the phone's animations are switched off.
-                        val slams = details && opening.slams && phone?.scaleFactor != 0f
-                        arrival = Arrival(card, place.takeIf { slams })
-                        nav.navigate("card/${card.id}") { launchSingleTop = true }
+                        // Someone can tap twice, because the library is still there while it fades out.
+                        if (nav.currentDestination?.route == LIBRARY) {
+                            arrival = Arrival(card, place.takeIf { slams })
+                            nav.navigate("card/${card.id}") { launchSingleTop = true }
+                        }
                     },
                     onSettings = { nav.navigate("settings") { launchSingleTop = true } },
                     isFlying = { it.id == arrival?.takeIf(Arrival::hasLeft)?.card?.id },
