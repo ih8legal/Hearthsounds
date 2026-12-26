@@ -68,15 +68,24 @@ internal class DiamondStage(
         GLES30.glClearColor(0f, 0f, 0f, 0f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         GLES30.glEnable(GLES30.GL_BLEND)
-        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
         GLES30.glUseProgram(program)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-        for ((triangles, picture) in listOf(card to behind, opening to sheet.picture, card to front)) {
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, picture)
-            triangles.draw()
-        }
+        lay(behind, card, GLES30.GL_ONE)
+        // The game takes the scene's colors as if they didn't have their alpha in them, so glows end at the opening.
+        lay(sheet.picture, opening, GLES30.GL_SRC_ALPHA)
+        lay(front, card, GLES30.GL_ONE)
         checkGl()
         gl.show()
+    }
+
+    private fun lay(
+        picture: Int,
+        on: Triangles,
+        share: Int,
+    ) {
+        GLES30.glBlendFuncSeparate(share, GLES30.GL_ONE_MINUS_SRC_ALPHA, GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, picture)
+        on.draw()
     }
 
     private fun newSheet(side: Int): Sheet {
@@ -175,7 +184,8 @@ internal class DiamondStage(
         fun begin() {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, frames[0])
             GLES30.glViewport(0, 0, side, side)
-            GLES30.glClearColor(0f, 0f, 0f, 0f)
+            val (red, green, blue) = scene.model.clear
+            GLES30.glClearColor(red, green, blue, 0f)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         }
 
