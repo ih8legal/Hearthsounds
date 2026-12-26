@@ -27,7 +27,7 @@ If Blizzard's server or OpenGL doesn't work, the app shows the ready-made pictur
 
 What the lists don't say was worked out by comparing with Blizzard's own card library, which has pictures of 6,500 normal and 1,400 older golden cards: how the paint programs mix colors, which parts have the color of the class, which class is on the left, and how texts are fitted. In the end, about 1 % of a card's pixels looked different, mostly at the edges of letters. Of 515 texts, 500 had the same lines and size. In most of the others Blizzard's picture has an older text.
 
-The color of the ribbon on golden Death Knight cards is a guess. Blizzard's library has no picture of one.
+Blizzard's library has no golden Death Knight card. The color of the ribbon on those is from a picture of a diamond one in [Blizzard's news](https://hearthstone.blizzard.com/en-us/news/24245219).
 
 `WholeCardTest` draws cards of every kind and class on the emulator, and compares some with how they looked when someone checked them.
 
