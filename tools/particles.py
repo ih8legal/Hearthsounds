@@ -18,7 +18,8 @@ degrees for shapes and in radians for the particles themselves:
 - pulls: {x, y, z, world}: how much faster it gets in each second.
 - brakes: {most, x, y, z, world, damp, drag, bySize, bySpeed}: how it is slowed down.
 - inherits: {always, share}: how much it gets of the speed that the system moves with, once or always.
-- noise: {strength, x, y, z, often, octaves, weaker, denser, scrolls, moves, turns, sizes, calm}
+- noise: {strength, x, y, z, often, octaves, weaker, denser, scrolls, moves, calm}: how much the wind blows it about, how
+  often that changes on the way, and how fast it changes by itself. calm: it is weaker the more often it changes.
 - sheet: {across, down, frame, start, cycles, row}: its texture has several pictures. "row" is there if only one row is
   used: -1 for any, or which one.
 - spinsBySpeed: {turn, from, to}: how fast it turns, for its speed between those two.
@@ -188,11 +189,9 @@ def shape(fields):
         "place": (_xyz(fields["m_Position"]), [0, 0, 0]),
         "turn": (_xyz(fields["m_Rotation"]), [0, 0, 0]),
         "scale": (_xyz(fields["m_Scale"]), [1, 1, 1]),
-        "walls": (_xyz(fields["boxThickness"]), [0, 0, 0]),
         "random": (number(fields["randomDirectionAmount"]), 0),
         "outward": (number(fields["sphericalDirectionAmount"]), 0),
         "scatter": (number(fields["randomPositionAmount"]), 0),
-        "aligned": (bool(fields["alignToDirection"]), False),
     }
     return out | {name: value for name, (value, usual) in given.items() if value != usual}
 
@@ -247,8 +246,6 @@ def _noise(fields):
     given = {
         "scrolls": (curve(fields["scrollSpeed"]), 0),
         "moves": (curve(fields["positionAmount"]), 1),
-        "turns": (curve(fields["rotationAmount"]), 0),
-        "sizes": (curve(fields["sizeAmount"]), 0),
     }
     out |= {name: value for name, (value, usual) in given.items() if not is_always(value, usual)}
     if fields["damping"]:

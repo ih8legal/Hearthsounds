@@ -95,9 +95,32 @@ def inverse(m):
     return [n for row in rows for n in (*row, -sum(r * p for r, p in zip(row, (x, y, z))))]
 
 
-def turned(degrees):
-    """Like in diamond_models.py, for something that says its angles as x, y and z."""
-    return turned_by([degrees[axis] for axis in "xyz"] if isinstance(degrees, dict) else degrees)
+def turned(turn):
+    """A turn as a quaternion. It can be one already, or three angles."""
+    return turn if len(turn) == 4 else turned_by([angle or 0 for angle in turn])
+
+
+def taken_apart(m):
+    """The place, turn and size that a matrix is made of. The turn is a quaternion."""
+    size = [math.hypot(*m[column:11:4]) for column in range(3)]
+    rows = [[m[row * 4 + column] / (size[column] or 1) for column in range(3)] for row in range(3)]
+    (a, b, c), (d, e, f), (g, h, i) = rows
+    if a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g) < 0:  # It is mirrored.
+        size[0] *= -1
+        a, d, g = -a, -d, -g
+    # Each of these four is one of the quaternion's numbers, times two. The largest one gives the other three.
+    ways = [
+        (1 + a - e - i, lambda n: [n / 2, (b + d) / n / 2, (c + g) / n / 2, (h - f) / n / 2]),
+        (1 - a + e - i, lambda n: [(b + d) / n / 2, n / 2, (f + h) / n / 2, (c - g) / n / 2]),
+        (1 - a - e + i, lambda n: [(c + g) / n / 2, (f + h) / n / 2, n / 2, (d - b) / n / 2]),
+        (1 + a + e + i, lambda n: [(h - f) / n / 2, (c - g) / n / 2, (d - b) / n / 2, n / 2]),
+    ]
+    square, quaternion = max(ways, key=lambda way: way[0])
+    return m[3::4], quaternion(math.sqrt(square)), size
+
+
+def is_close(a, b):
+    return all(abs(x - y) < 0.02 for x, y in zip(a, b))
 
 
 class OldAnimation:
@@ -289,11 +312,12 @@ class Stage(Cast):
                 self.known[given[field].get("variable")] = what
         above = self.thing(given.get("tokenRoot"))
         if above is not None:
-            kept = [given.get(f"resetActor{what}") for what in ("Position", "Rotation", "Scale")]
-            self.show.actor.put(now, above, *kept)
+            self.show.hang(
+                now, ACTOR, above, *(given.get(f"resetActor{what}") for what in ("Position", "Rotation", "Scale"))
+            )
 
     def do_FinalizeCustomSpawn(self, given, now):
-        self.show.actor.put(now, ORIGIN, True, True, True)
+        self.show.hang(now, ACTOR, ORIGIN, True, True, True)
         self.show.actor.rests = now
 
     def do_ActorSetVisibilityRecursiveAction(self, given, now):
@@ -355,9 +379,7 @@ class Stage(Cast):
         stays = bool(self.now(given.get("worldPositionStays"), now, True))
         if thing is None or thing in self.show.chain(above, now):
             return  # Nothing can be a part of its own parts.
-        if thing == ACTOR:
-            self.show.actor.put(now, above, *kept, stays=stays)
-        elif isinstance(thing, int):
+        if thing == ACTOR or isinstance(thing, int):
             self.show.hang(now, thing, above, *kept, stays=stays)
 
     def _vector(self, given, now, axes=("x", "y", "z")):
@@ -586,36 +608,27 @@ class Actor:
     def __init__(self, show):
         self.show = show
         self.seen = []  # (when, whether it can be seen)
-        self.held = [(-math.inf, (ORIGIN, NOWHERE))]  # (when, (what moves it, its place there))
+        self.held = [(-math.inf, ORIGIN)]  # (when, what moves it)
         self.poses = collections.defaultdict(list, {"place": [], "turn": [], "size": []})
         self.playing = []  # (when, animation)
         self.names = {}  # animations that were added to it
-        self.rests = None  # when nothing moves it any longer
-
-    def put(self, now, above, place, turn, size, stays=False):
-        """Lets something else move it. What isn't reset is like it was in the world, or like it was at the last one."""
-        own = NOWHERE
-        if stays and not (place and turn and size):
-            own = put_in(inverse(self.show.matrix(above, now)), self.at(now))
-            if place:
-                own = [0 if i % 4 == 3 else n for i, n in enumerate(own)]
-        self.held.append((now, (above, own)))
-        for name, resets in (("place", place), ("turn", turn), ("size", size)):
-            if resets or stays:
-                self.poses[name].append((now, None))
+        self.rests = None  # when it is in its place, and nothing moves it any longer
 
     def shows(self, time):
         """Whether it can be seen. If the first thing that happens to it is that it appears, it wasn't there before."""
-        above = last(self.held, time)[0]
+        if self.rests is not None and time >= self.rests:
+            return True
+        above = last(self.held, time)
         there = last(self.seen, time, not (self.seen and self.seen[0][1]))
         return there and (above == ORIGIN or self.show.shows(above, time))
 
-    def at(self, time):
-        above, own = last(self.held, time)
+    def at(self, time, still=False):
+        """Its matrix. If it is `still`, no animation has begun yet."""
+        if self.rests is not None and time >= self.rests:
+            return NOWHERE
         place, turn, size = self.show.posed(self.poses, time, STAYS)
-        out = put_in(self.show.matrix(above, time), own)
         found = last([(at, (at, one)) for at, one in self.playing], time)
-        if found:
+        if found and not still and not self._is_over(*found, time):
             begins, animation = found
             inside = inside_of(animation, time - begins)
             paths = [path for path, kind, _ in animation.moved() if kind == TRANSFORM]
@@ -624,7 +637,12 @@ class Actor:
             if path is not None:
                 moved = posed(animation, path, inside)
                 place, turn, size = (x or y for x, y in zip(moved, (place, turn, size)))
-        return put_in(out, matrix(place, unit(turn), size))
+        return put_in(self.show.matrix(last(self.held, time), time, still), matrix(place, unit(turn), size))
+
+    def _is_over(self, begins, animation, time):
+        """Whether an animation has ended, and something else has moved it since then."""
+        ends = math.inf if animation.repeats else begins + animation.ends - animation.begins
+        return time >= ends and any(ends - 0.01 <= at <= time for events in self.poses.values() for at, _ in events)
 
 
 def inside_of(animation, time):
@@ -685,8 +703,7 @@ class Show(Scene):
             for wakes in self.wakes(i)[:1]:
                 self.start_timeline(i, wakes)
         self._settled = True
-        rests = [t for t in (self.actor.rests, self.stage.finished) if t is not None]
-        self.lands = max(rests, default=0)
+        self.lands = self.actor.rests = self._landing()
 
     def _heard_there(self, thing, effect):
         """The effect itself, and everything that it can play."""
@@ -803,6 +820,19 @@ class Show(Scene):
         if found:
             (self.actor.names if thing == ACTOR else self.names.setdefault(thing, {}))[name] = found[1]
 
+    def _landing(self):
+        """When the minion is in its place for good. Once an entrance is over the game takes the minion out of it. So it
+        doesn't matter where its animations would leave it."""
+        times = moments(LONGEST)
+        told = max((t for t in (self.actor.rests, self.stage.finished) if t is not None), default=None)
+        self.actor.rests = None
+        there = [is_close(self.actor.at(time), NOWHERE) for time in times]
+        if told is None:
+            told = next((times[i + 1] for i in range(len(times) - 2, -1, -1) if not there[i]), 0)
+        rests = next((t for i, t in enumerate(times) if t >= told - 0.001 and all(there[i : i + 4])), told)
+        seen = next((time for time in times if self.actor.shows(time)), 0)
+        return max(told, rests, seen)
+
     # What happens
 
     def start(self, now, thing, animation):
@@ -817,11 +847,15 @@ class Show(Scene):
             return
         if what == "place" and in_world:
             values = self.inside(thing, values, now)
+        elif what != "turn":
+            usual = STAYS if thing == ACTOR else self.nodes[thing].at
+            before = self.posed(self._poses(thing), now, usual)[0 if what == "place" else 2]
+            values = [b if v is None else v for v, b in zip(values, before)]
         self._poses(thing)[what].append((now, values))
 
     def inside(self, thing, place, now):
         """A place in the game's world as one inside of what moves a thing."""
-        above = last(self.actor.held, now)[0] if thing == ACTOR else self._above(thing, now)
+        above = self._above(thing, now)
         before = self.matrix(thing, now)[3::4]
         place = [b if v is None else v - c for v, c, b in zip(place, CENTER, before)]
         back = inverse(self.matrix(above, now))
@@ -831,13 +865,22 @@ class Show(Scene):
         """Moves or sizes a thing bit by bit, to an aim or back from it."""
         self._poses(thing)[f"{what} tween"].append((begins, (lasts, aim, kind, back)))
 
-    def hang(self, now, thing, above, place, turn, size, stays):
-        """Lets something else move a thing."""
-        own = put_in(inverse(self.matrix(above, now)), self.matrix(thing, now)) if stays else None
-        self.hung[thing].append((now, (above, own)))
-        for name, resets, usual in (("place", place, [0, 0, 0]), ("turn", turn, [0, 0, 0]), ("size", size, [1, 1, 1])):
-            if resets:
-                self.poses[thing][name].append((now, usual))
+    def hang(self, now, thing, above, place, turn, size, stays=True):
+        """Lets something else move a thing, or the minion. It `stays` where it is in the world for now, or else where it is
+        inside of what moves it. But some of that can be reset."""
+        still = now <= 0  # A machine takes its first steps before any animation does.
+        own = (
+            taken_apart(put_in(inverse(self.matrix(above, now, still)), self.matrix(thing, now, still)))
+            if stays
+            else [None] * 3
+        )
+        if thing == ACTOR:
+            self.actor.held.append((now, above))
+        else:
+            self.hung[thing].append((now, (above, stays)))
+        for what, resets, value, usual in zip(("place", "turn", "size"), (place, turn, size), own, STAYS):
+            if resets or stays:
+                self._poses(thing)[what].append((now, usual if resets else value))
 
     def shake(self, begins, lasts, amount, strength):
         """Shakes the camera. `strength` says how much of that is left, for a share of the time from 0 to 1."""
@@ -901,6 +944,8 @@ class Show(Scene):
     # Where things are
 
     def _above(self, i, time):
+        if i == ACTOR:
+            return last(self.actor.held, time)
         hung = last(self.hung.get(i, ()), time)
         return hung[0] if hung else ORIGIN if self.nodes[i].above is None else self.nodes[i].above
 
@@ -908,25 +953,27 @@ class Show(Scene):
         """A thing and all that move it because it is in them."""
         while thing != ORIGIN:
             yield thing
-            thing = last(self.actor.held, time)[0] if thing == ACTOR else self._above(thing, time)
+            thing = self._above(thing, time)
 
-    def matrix(self, thing, time):
-        """The place of a thing, or of the minion."""
+    def matrix(self, thing, time, still=False):
+        """The place of a thing, or of the minion. If they are `still`, no animation has begun yet."""
         if thing in (ORIGIN, None):
             return NOWHERE
-        return self.actor.at(time) if thing == ACTOR else self.at(thing, time)
+        if thing == ACTOR:
+            return self.actor.at(time, still)
+        return self._at(thing, time, still) if still else self.at(thing, time)
 
     @staticmethod
     def posed(poses, time, usual):
         """The place, turn and size of something that no animation moves."""
         out = []
         for what, value in zip(("place", "turn", "size"), usual):
-            found = last(poses.get(what, ()), time)
-            if found and what == "turn":
-                value = turned([v or 0 for v in found])
-            elif found:
-                value = [u if v is None else v for v, u in zip(found, value)]
+            since, found = last([(at, (at, one)) for at, one in poses.get(what, ())], time, (-math.inf, None))
+            if found:
+                value = turned(found) if what == "turn" else found
             for begins, (lasts, aim, kind, back) in poses.get(f"{what} tween", ()):
+                if begins < since - 0.001:
+                    continue  # Something else has moved it after that.
                 a, b = (aim, value) if back else (value, aim)
                 share = ease(kind, (time - begins) / lasts) if lasts else float(time >= begins)
                 value = [x + (y - x) * share for x, y in zip(a, b)]
@@ -958,17 +1005,15 @@ class Show(Scene):
             self._known[i, time] = self._at(i, time)
         return self._known[i, time]
 
-    def _at(self, i, time):
+    def _at(self, i, time, still=False):
         node = self.nodes[i]
         place, turn, size = self.posed(self.poses.get(i, {}), time, node.at)
         if node.above is None:  # The game puts the whole thing where the minion is.
             return matrix([0, 0, 0], IDENTITY, size)
-        hung = last(self.hung.get(i, ()), time)
-        if hung and hung[1]:
-            return put_in(self.matrix(hung[0], time), hung[1])
-        for animation, now, path in self.playing(i, time):
+        above, stayed = last(self.hung.get(i, ()), time) or (node.above, False)
+        for animation, now, path in () if still or stayed else self.playing(i, time):
             place, turn, size = (x or y for x, y in zip(posed(animation, path, now), (place, turn, size)))
-        return put_in(self.matrix(self._above(i, time), time), matrix(place, unit(turn), size))
+        return put_in(self.matrix(above, time, still), matrix(place, unit(turn), size))
 
     def moves(self, i):
         """Whether anything can change where a thing is."""
