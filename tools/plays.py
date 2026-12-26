@@ -1,15 +1,18 @@
 """Scratch: what the game has for playing each card."""
 import collections, json
 from card_links import read_tables, number
-from game_files import Game
+from game_files import Game, check, unpack
+from unity_file import UnityFile
 from game_parts import Parts
 from game_sounds import Reader
 
-def found_in(file, wanted):
+def found_in(job):
     """{number of a card's definition: its fields that aren't empty and look like something that is shown or played}."""
-    out = {}
-    for n in wanted & set(file.inside):
-        place = file.inside[n]
+    entry, stored, wanted, unity = job
+    file = UnityFile(check(entry, unpack(stored)), unity); out = {}
+    for n in wanted:
+        place = file.inside.get(n)
+        if not place: continue
         for tree in file.parts(place):
             if "m_PortraitTexturePath" not in tree and "m_PlayEffectDef" not in tree: continue
             got = {}
