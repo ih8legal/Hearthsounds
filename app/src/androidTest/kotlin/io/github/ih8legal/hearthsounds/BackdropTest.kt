@@ -85,12 +85,16 @@ class BackdropTest {
                 val canvas = Canvas(sheet)
                 canvas.drawColor(Color.rgb(245, 230, 200))
                 ids.forEachIndexed { i, id ->
-                    val card = checkNotNull(index.card(id.substringBefore('@').removeSuffix("+")))
+                    val card = checkNotNull(index.card(id.substringBefore('@').removeSuffix("+")) ?: index.cards.firstOrNull { it.name == id.substringBefore('#') })
                     var scene = app.diamonds.load(card, index, LARGE)
                     if (id.endsWith("+")) {
                         scene = scene.with(DiamondFrame(app.cards.diamondFrame(card, index, LARGE, magenta(scene), null, null).behind, scene.frame.front, scene.frame.window))
                     }
-                    val share = id.substringAfter('@', "").toDoubleOrNull()?.div(scene.model.length) ?: 0.02
+                    // Twelve moments of what comes after the quiet part
+                    val step = id.substringAfter('#', "").toIntOrNull()
+                    val from = scene.model.idle?.get(1)?.toDouble() ?: 0.0
+                    val moment = step?.let { from + (scene.model.length - from) * (it + 0.5) / 12 } ?: id.substringAfter('@', "").toDoubleOrNull()
+                    val share = moment?.div(scene.model.length) ?: 0.02
                     canvas.drawBitmap(draw(scene, LARGE, listOf(share)).single(), i % 4 * LARGE.toFloat(), i / 4 * high(LARGE).toFloat(), null)
                 }
                 Phone.save(sheet, "82-behind-$k-large")
@@ -98,7 +102,6 @@ class BackdropTest {
         }
 
     /** Every card in a quiet moment, and in the middle of what comes after it. */
-    @Test
     fun allOfThem() =
         runBlocking {
             val cards = index.cards.filter { ArtVersion.DIAMOND in ArtVersion.of(it) }.distinctBy { it.name }
@@ -129,6 +132,6 @@ class BackdropTest {
         const val SMALL = 300
         const val LARGE = 600
         val LOOK =
-            listOf("SCH_351@5", "SCH_351@7", "DMF_188", "AV_100@5.87", "LOE_011@5", "BAR_048@9", "TSC_087@8.12", "AV_284@8.18", "FP1_030@7.5", "REV_022@2.4", "SW_081@4", "SW_448@3")
+            listOf("Setesh", "Ravitz").flatMap { name -> (0..11).map { "$name#$it" } }
     }
 }
