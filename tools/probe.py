@@ -41,6 +41,7 @@ def corners(parts, thing):
     raw = parts.apart(thing, apart) if apart["path"] else bytes(data["m_DataSize"]); layout = Lists.layout(tree); out = {}
     for c, (start, kind, each, *_) in layout.items():
         many = data["m_Channels"][c]["dimension"]
+        if kind == 1: out[c] = np.array([np.frombuffer(raw, "<f2", many & 15, start + each * i) for i in range(n)], dtype=float)
         if kind == 0: out[c] = np.array([np.frombuffer(raw, "<f4", many, start + each * i) for i in range(n)], dtype=float)
     index = bytes(tree["m_IndexBuffer"]); return out, np.frombuffer(index, "<u4" if tree["m_IndexFormat"] else "<u2").reshape(-1, 3)
 
@@ -58,37 +59,67 @@ def oval(im, points, ids, channel, size=300):
         X = np.clip((t[:, 0] % 1) * w, 0, w - 1).astype(int); Y = np.clip((1 - t[:, 1] % 1) * h, 0, h - 1).astype(int); out[inside] = px[Y, X]
     return Image.fromarray(out.astype("uint8"))
 
+def loops(at, ids):
+    """The outlines of a flat mesh: lists of places, points that are at the same place count once."""
+    key, index = {}, []
+    for p in at.round(4).tolist(): index.append(key.setdefault(tuple(p), len(key)))
+    places = np.array(list(key)); edges = {}
+    for t in ids:
+        t = [index[i] for i in t]
+        for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])): edges.setdefault((min(a, b), max(a, b)), []).append(1)
+    near = {}
+    for (a, b), n in edges.items():
+        if len(n) == 1 and a != b: near.setdefault(a, set()).add(b); near.setdefault(b, set()).add(a)
+    out, left = [], set(near)
+    while left:
+        todo, group = [left.pop()], []
+        while todo:
+            a = todo.pop(); group.append(a)
+            for b in near[a]:
+                if b in left: left.remove(b); todo.append(b)
+        out.append(places[group])
+    return out
+
+def plane_fit(at, uv):
+    A = np.c_[-at[:, 0], -at[:, 2], np.ones(len(at))]
+    return np.array([np.linalg.lstsq(A, uv[:, k], rcond=None)[0] for k in (0, 1)])
+
 if __name__ == "__main__":
+    from card_frames import times as put_in
+    from diamond_models import VIEW
     game = Game(); reader = Reader(game); parts = Parts(game, reader)
-    name, root = parts.numbered(PREFABS["MINION"]["diamond"]); file = parts.file(name); walls = []
+    name, root = parts.numbered(PREFABS["MINION"]["diamond"]); file = parts.file(name); own = {}
     def walk(place):
-        if file.tree(place)["m_Name"] == "PortraitFrame_RTT_background":
-            for f in file.parts(place, "MeshFilter"): walls.append(parts.follow(name, f["m_Mesh"]))
+        n = file.tree(place)["m_Name"]
+        if n.startswith("PortraitFrame"):
+            for f in file.parts(place, "MeshFilter"): own[n] = parts.follow(name, f["m_Mesh"])
         for c in file.children(place): walk(c)
-    walk(root)
-    wall, ids = corners(parts, walls[0])
+    walk(root); print("FRAME", list(own))
+    wall, ids = corners(parts, own["PortraitFrame_RTT_background"]); at = wall[0]
+    print("OPENING right", (-at[:, 0]).min().round(4), (-at[:, 0]).max().round(4), "up", (-at[:, 2]).min().round(4), (-at[:, 2]).max().round(4))
+    plane, _ = corners(parts, own["PortraitFrame_RTT_mesh"]); usual = plane_fit(plane[0], plane[4]); print("USUAL", usual.round(4).tolist())
     collectible = card_links.read_tables(reader.one("dbf.unity3d")).collectible
     cards = {n: c for c, n in parts.cards.items() if c in collectible}
     found = {}
     for _, more in reader.many("Card definitions", set(cards), parts.where, about): found |= {cards[n]: v for n, v in more.items()}
-    seen, sheet = set(), []
+    makes = Models(parts, reader.unity); done = set()
     for card, tree in sorted(found.items()):
-        for field in ("m_DiamondBackground_Hand",):
-            if tree[field]:
-                print("FIELD", card, field, tree[field])
-                s = Scene(parts, parts.numbered(number(tree[field]), "GameObject"))
-                for n in s.nodes:
-                    if n.mesh and tree[field] not in seen:
-                        seen.add(tree[field]); channels(parts, n.mesh)
-                        own, own_ids = corners(parts, n.mesh); art = parts.numbered(number(tree["m_PortraitTexturePath"])); im = parts.file(art[0])._things[art[1]].read().image
-                        for c in (4, 5, 6):
-                            if c in own: sheet.append((f"{card} art ch{c}", oval(im, own, own_ids, c)))
-        path = tree["m_DiamondPortraitTexturePath"]
-        if card.startswith("HERO") or not path or path in seen: continue
-        seen.add(path); t = parts.numbered(number(path)); im = parts.file(t[0])._things[t[1]].read().image
-        sheet.append((card + " ch6", oval(im, wall, ids, 6)))
-        if card in ("SW_081", "BE_259"): sheet.append((card + " ch4", oval(im, wall, ids, 4)))
-    from PIL import ImageDraw
-    out = Image.new("RGB", (300 * 7, 375 * ((len(sheet) + 6) // 7)))
-    for i, (title, im) in enumerate(sheet): out.paste(im, (i % 7 * 300, i // 7 * 375)); ImageDraw.Draw(out).text((i % 7 * 300 + 4, i // 7 * 375 + 4), title, fill="red"); print("OVAL", i, title)
-    show(out, "ovals", 85)
+        if card.startswith("HERO") or tree["m_DiamondModel"] in done: continue
+        done.add(tree["m_DiamondModel"])
+        fit = usual
+        if tree["m_DiamondPlaneRTT_Hand"]:
+            s = Scene(parts, parts.numbered(number(tree["m_DiamondPlaneRTT_Hand"]), "GameObject")); m = next(n.mesh for n in s.nodes if n.mesh); q, _ = corners(parts, m); fit = plane_fit(q[0], q[4])
+        try: scene = Scene(parts, parts.numbered(number(tree["m_DiamondModel"]), "GameObject"))
+        except Exception as e: print("CANT", card, e); continue
+        for i, node in enumerate(scene.nodes):
+            if not (node.mesh and node.drawn and scene.shows(i, 0)): continue
+            m = node.materials and node.materials[0] and makes.materials[node.materials[0]]
+            if not m: continue
+            shader, mesh = m["shader"], parts.tree(node.mesh)["m_Name"]
+            if "Depth_Mask" not in shader and "hadow" not in mesh: continue
+            q, tri = corners(parts, node.mesh); g = np.array(scene.at(i, 0)).reshape(3, 4); place = q[0] @ g[:, :3].T + g[:, 3]
+            flat = np.c_[-place[:, 0], -place[:, 2]]  # right, up in the scene
+            u = (flat[:, 0] + VIEW[0]) / VIEW[2] + 0.5; v = (flat[:, 1] - VIEW[1]) / VIEW[2] + 0.5
+            on = np.linalg.solve(fit[:, :2], np.stack([u - fit[0, 2], v - fit[1, 2]])).T
+            rings = loops(np.c_[on, place[:, 1]], tri)
+            print("HOLE", card, mesh, shader, "own plane" if tree["m_DiamondPlaneRTT_Hand"] else "usual", [[r[:, 0].min().round(3), r[:, 0].max().round(3), r[:, 1].min().round(3), r[:, 1].max().round(3)] for r in rings][:4])
