@@ -101,6 +101,7 @@ TOLERANCES = {"part": 0.0004, "fade": 0.002, "size": 0.002, "move": 0.0005, "tur
 TOLERANCE = 0.004  # for colors and everything else
 ONE_PIXEL = VIEW[2] / 1024
 MOST_STRETCH = 0.03
+UNDER_THE_NAME = 0.5, 0.01  # The place on the picture that the frame's own mesh leaves out, to the right and up.
 
 
 def models_in(job):
@@ -562,7 +563,7 @@ class Models:
         for name, fields in (("plane", POINTS), ("wall", BEHIND)):
             own = self.parts.numbered(number(about[name]), "GameObject") if number(about[name]) else None
             mesh = own and next((n.mesh for n in Scene(self.parts, own).nodes if n.mesh), None)
-            if mesh and not (name == "plane" and self._stretches(mesh)):
+            if mesh and (name != "plane" or self._fits(mesh)):
                 model[name] = self._for_frame(mesh, fields)
         return model | {"things": [thing for *_, thing in things]}
 
@@ -581,19 +582,22 @@ class Models:
             raise ValueError("a mesh for the card's frame is stored in an unknown way")
         return number
 
-    def _stretches(self, mesh):
-        """Whether a mesh shows a picture wider or higher than it is. Isiset has one that does, and with that her scene
-        doesn't fit the opening. On Blizzard's own picture of the card it is like on the usual mesh."""
+    def _fits(self, mesh):
+        """Whether a scene looks right on the card's own mesh. If it doesn't, the usual one is better.
+
+        Isiset's shows the picture wider than it is, and her scene doesn't fit the opening then. On Blizzard's own
+        picture of the card it is like on the usual mesh. Y'Shaarj's has no gap under the name of the card, so a strip
+        of his scene would be seen there, and would hide half of the gem."""
         tree = self.parts.tree(mesh)
         points = self._points(mesh, tree)
-
-        def size(channel, which):
-            numbers = column(tree, points, channel, which)
-            return max(numbers) - min(numbers)
-
-        # To the right and up, which is the third number of a place.
-        across, up = (size(UV, i) / size(0, place) for i, place in enumerate((0, 2)))
-        return abs(across / up - 1) > MOST_STRETCH
+        right, up = (column(tree, points, 0, place) for place in (0, 2))
+        places = [column(tree, points, UV, which) for which in (0, 1)]
+        across, high = ((max(uv) - min(uv)) / (max(at) - min(at)) for uv, at in zip(places, (right, up)))
+        if abs(across / high - 1) > MOST_STRETCH:
+            return False
+        kind = "I" if tree["m_IndexFormat"] else "H"
+        corners = [at for (at,) in struct.iter_unpack(f"<{kind}", bytes(tree["m_IndexBuffer"]))]
+        return not covers(list(zip(*places)), corners, UNDER_THE_NAME)
 
     def _corners(self, mesh, at):
         """The middle of a mesh, and how far it goes in each direction, with this matrix."""
@@ -673,6 +677,17 @@ def column(tree, points, channel, which):
     form, size = ("<f", 4) if kind == 0 else ("<e", 2)
     first = start + size * which
     return [struct.unpack_from(form, points, first + each * i)[0] for i in range(tree["m_VertexData"]["m_VertexCount"])]
+
+
+def covers(places, corners, spot):
+    """Whether any triangle has this spot in it. Each three of `corners` say which of the places make a triangle."""
+    for a, b, c in zip(*[iter(places[corner] for corner in corners)] * 3):
+        sides = [
+            (q[0] - p[0]) * (spot[1] - p[1]) - (q[1] - p[1]) * (spot[0] - p[0]) for p, q in ((a, b), (b, c), (c, a))
+        ]
+        if min(sides) > 0 or max(sides) < 0:
+            return True
+    return False
 
 
 def point_numbers(tree, points):
