@@ -4,6 +4,7 @@ import io.github.ih8legal.hearthsounds.audio.Pcm
 import io.github.ih8legal.hearthsounds.audio.PcmMixer
 import io.github.ih8legal.hearthsounds.audio.WavWriter
 import io.github.ih8legal.hearthsounds.audio.Waveform
+import io.github.ih8legal.hearthsounds.data.SoundStart
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -19,31 +20,44 @@ class PcmTest {
         rate: Int = 1000,
     ) = Pcm(ShortArray(samples.size) { samples[it].toShort() }, channels, rate)
 
+    private fun mix(vararg sounds: Pcm) = PcmMixer.mix(sounds.map { it to SoundStart() })
+
     @Test
     fun `one sound is left alone`() {
         val only = pcm(1, 2, 3)
-        assertSame(only, PcmMixer.mix(listOf(only)))
+        assertSame(only, mix(only))
     }
 
     @Test
     fun `mixing adds the sounds and lasts as long as the longest`() {
-        val mixed = PcmMixer.mix(listOf(pcm(10, 20, 30, 40), pcm(1, 2)))
+        val mixed = mix(pcm(10, 20, 30, 40), pcm(1, 2))
         assertArrayEquals(shortArrayOf(11, 22, 30, 40), mixed.samples)
     }
 
     @Test
     fun `loud sounds are turned down instead of clipping`() {
-        val mixed = PcmMixer.mix(listOf(pcm(30000, 15000), pcm(30000, 15000)))
+        val mixed = mix(pcm(30000, 15000), pcm(30000, 15000))
         assertEquals(Short.MAX_VALUE.toInt(), mixed.samples[0].toInt())
         assertEquals(16383, mixed.samples[1].toInt())
     }
 
     @Test
     fun `mono and stereo at different rates line up`() {
-        val mixed = PcmMixer.mix(listOf(pcm(100, 100, rate = 1000), pcm(1, 2, 1, 2, 1, 2, 1, 2, channels = 2, rate = 2000)))
+        val mixed = mix(pcm(100, 100, rate = 1000), pcm(1, 2, 1, 2, 1, 2, 1, 2, channels = 2, rate = 2000))
         assertEquals(2, mixed.channels)
         assertEquals(2000, mixed.sampleRate)
         assertArrayEquals(shortArrayOf(101, 102, 101, 102, 101, 102, 101, 102), mixed.samples)
+    }
+
+    @Test
+    fun `a sound can wait for the others and be turned down`() {
+        val voice = pcm(100, 100, 100, rate = 10) to SoundStart(0.2f)
+        val music = pcm(1000, 1000, 1000, rate = 10) to SoundStart(volume = 0.5f)
+        assertArrayEquals(shortArrayOf(500, 500, 600, 100, 100), PcmMixer.mix(listOf(voice, music)).samples)
+        // Nobody waits for nothing.
+        val late = pcm(1, 2, 1, 2, channels = 2, rate = 10) to SoundStart(0.7f)
+        val later = pcm(5, 6, channels = 2, rate = 10) to SoundStart(1f)
+        assertArrayEquals(shortArrayOf(1, 2, 1, 2, 0, 0, 5, 6), PcmMixer.mix(listOf(late, later)).samples)
     }
 
     @Test

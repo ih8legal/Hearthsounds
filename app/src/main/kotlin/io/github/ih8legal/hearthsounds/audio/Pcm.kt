@@ -1,10 +1,12 @@
 package io.github.ih8legal.hearthsounds.audio
 
+import io.github.ih8legal.hearthsounds.data.SoundStart
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** Decoded 16-bit audio, with the channels interleaved. */
@@ -18,16 +20,24 @@ class Pcm(
 }
 
 object PcmMixer {
-    /** Plays several sounds at once as one: as long as the longest, turned down only if they would clip. */
-    fun mix(sounds: List<Pcm>): Pcm {
+    /**
+     * Plays several sounds together as one, which is only turned down if it would clip. Nobody has to wait for the first
+     * one. If there is only one sound, it stays as it is.
+     */
+    fun mix(sounds: List<Pair<Pcm, SoundStart>>): Pcm {
         require(sounds.isNotEmpty())
-        if (sounds.size == 1) return sounds.single()
-        val rate = sounds.maxOf { it.sampleRate }
-        val channels = sounds.maxOf { it.channels }
-        val aligned = sounds.map { resample(it, rate, channels) }
-        val sum = IntArray(aligned.maxOf { it.size })
-        for (samples in aligned) {
-            for (i in samples.indices) sum[i] += samples[i]
+        if (sounds.size == 1) return sounds.single().first
+        val rate = sounds.maxOf { it.first.sampleRate }
+        val channels = sounds.maxOf { it.first.channels }
+        val first = sounds.minOf { it.second.seconds }
+        val aligned =
+            sounds.map { (pcm, start) ->
+                val waits = ((start.seconds - first) * rate).roundToInt() * channels
+                Triple(resample(pcm, rate, channels), waits, start.volume)
+            }
+        val sum = IntArray(aligned.maxOf { (samples, waits) -> samples.size + waits })
+        for ((samples, waits, volume) in aligned) {
+            for (i in samples.indices) sum[waits + i] += (samples[i] * volume).toInt()
         }
         val loudest = sum.maxOfOrNull(::abs) ?: 0
         val divisor = max(loudest, Short.MAX_VALUE.toInt())

@@ -11,6 +11,7 @@ import io.github.ih8legal.hearthsounds.data.GameFiles
 import io.github.ih8legal.hearthsounds.data.Names
 import io.github.ih8legal.hearthsounds.data.SetGroup
 import io.github.ih8legal.hearthsounds.data.Sort
+import io.github.ih8legal.hearthsounds.data.SoundStart
 import io.github.ih8legal.hearthsounds.data.Stat
 import io.github.ih8legal.hearthsounds.data.classes
 import io.github.ih8legal.hearthsounds.data.count
@@ -176,5 +177,22 @@ class LibraryTest {
         assertEquals(237L..266L, index.game.place("VO_B with a space")?.range)
         assertEquals("\u0005vorbis", index.game.header(3605052372)?.decodeToString())
         assertNull(index.game.header(1))
+    }
+
+    @Test
+    fun `an entrance is all that is heard when the card is played`() {
+        fun entrance(
+            rows: String,
+            starts: String = "",
+        ) = json.decodeFromString<Card>(
+            """{"id":"A","name":"A","set":"S","classes":[],"type":"MINION","rarity":"FREE","sounds":"$rows","starts":"$starts"}""",
+        ).entrance
+        val rows = """0\tEntrance\tVO\tHorns\n0\tPlay\tVO\n0\tMusic\tHorns"""
+        assertEquals(CardSound(0, "Entrance", listOf("VO", "Horns")), entrance(rows))
+        val late = checkNotNull(entrance(rows, """VO\t0.25\t1\nHorns\t0\t0.8\nnonsense"""))
+        assertEquals(mapOf("VO" to SoundStart(0.25f, 1f), "Horns" to SoundStart(0f, 0.8f)), late.starts)
+        assertEquals(CardSound(0, "Play 1", listOf("VO")), entrance("""0\tAttack\tHa\n0\tPlay 1\tVO\n0\tPlay 2\tVO2""", """VO\t1\t1"""))
+        assertEquals("Music", entrance("""0\tMusic\tHorns\n2\tPlay\tEmote""")?.label)
+        assertNull(entrance("""0\tPlay against Uther\tVO\n0\tDeath\tAah"""))
     }
 }

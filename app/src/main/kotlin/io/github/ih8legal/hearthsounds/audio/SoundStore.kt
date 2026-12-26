@@ -5,6 +5,7 @@ import io.github.ih8legal.hearthsounds.data.CardSound
 import io.github.ih8legal.hearthsounds.data.GameFiles
 import io.github.ih8legal.hearthsounds.data.GameServers
 import io.github.ih8legal.hearthsounds.data.NotOnServer
+import io.github.ih8legal.hearthsounds.data.SoundStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +58,7 @@ class SoundStore(
         sound: CardSound,
         index: CardIndex,
     ): Result<LoadedSound> {
-        val key = sound.files.joinToString("+")
+        val key = sound.files.joinToString("+") { it + (sound.starts[it] ?: "") }
         val load =
             lock.withLock {
                 loads[key]?.takeIf(::isUsable)
@@ -96,7 +97,7 @@ class SoundStore(
         val parts =
             sound.files.mapNotNull { file ->
                 try {
-                    part(file, index.game)
+                    part(file, index.game) to (sound.starts[file] ?: SoundStart())
                 } catch (e: NotOnServer) {
                     missing = e
                     null

@@ -18,6 +18,8 @@ data class CardIndex(
     val frames: String = "",
     /** The same for the scenes on diamond cards. */
     val models: String = "",
+    /** The files with what the game plays when a cheap, a dearer and an expensive minion land on the board. */
+    val landings: List<String> = emptyList(),
 ) {
     private val byId: Map<String, Card> by lazy { cards.associateBy { it.id } }
 
@@ -81,6 +83,8 @@ data class Card(
     val versions: List<String> = emptyList(),
     /** A line for each row on the card's page, with tabs in it. */
     @SerialName("sounds") private val rows: String = "",
+    /** A line for each file of the [entrance] that waits before it starts, or is turned down: with seconds and volume. */
+    @SerialName("starts") private val startRows: String = "",
 ) {
     /** The [text] without what is only there for its place on the card. */
     val plainText: String? by lazy { text?.removePrefix("[x]")?.replace(SPACES, " ")?.trim() }
@@ -93,10 +97,29 @@ data class Card(
         rows.lines().mapNotNull { row ->
             val parts = row.split('\t')
             val group = parts.first().toIntOrNull()
-            if (group == null || parts.size < 3) null else CardSound(group, parts[1], parts.drop(2))
+            when {
+                group == null || parts.size < 3 -> null
+                parts[1] == ENTRANCE -> CardSound(group, parts[1], parts.drop(2), starts())
+                else -> CardSound(group, parts[1], parts.drop(2))
+            }
         }
     }
+
+    private fun starts(): Map<String, SoundStart> =
+        startRows
+            .lines()
+            .map { it.split('\t') }
+            .filter { it.size == 3 }
+            .associate { (file, seconds, volume) -> file to SoundStart(seconds.toFloat(), volume.toFloat()) }
+
+    /** What is heard when the card is played: its voice and its music together, or whichever of them it has. */
+    val entrance: CardSound? get() = ENTRANCES.firstNotNullOfOrNull { name -> sounds.find { it.group == 0 && it.label == name } }
 }
+
+private const val ENTRANCE = "Entrance"
+
+/** The names of the rows with it, the best one first. The game picks one of the numbered ones at random. */
+private val ENTRANCES = listOf(ENTRANCE, "Play", "Play 1", "Music", "Music 1")
 
 private val SPACES = Regex("[\\s\u00a0]+")
 
@@ -105,4 +128,12 @@ data class CardSound(
     val group: Int,
     val label: String,
     val files: List<String>,
+    /** For the files that don't start right away and as loud as they are. */
+    val starts: Map<String, SoundStart> = emptyMap(),
+)
+
+/** When one of several sounds starts, and how loud it is, from 0 to 1. */
+data class SoundStart(
+    val seconds: Float = 0f,
+    val volume: Float = 1f,
 )
