@@ -24,7 +24,6 @@ import kotlin.math.abs
 
 /** Uses the app from outside, like a person does. Compose's own tests stop everything that would move forever. */
 @RunWith(AndroidJUnit4::class)
-@SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
 class MovingArtTest {
     private val phone = InstrumentationRegistry.getInstrumentation().uiAutomation
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -37,11 +36,16 @@ class MovingArtTest {
     @After
     fun tidy() = animations(speedBefore)
 
+    /**
+     * Android remembers what it was told about the screen, and what changes just then can be missed for good. So every
+     * node is asked again.
+     */
     private fun find(
         node: AccessibilityNodeInfo?,
         fits: (AccessibilityNodeInfo) -> Boolean,
     ): AccessibilityNodeInfo? {
-        if (node == null || fits(node)) return node
+        if (node == null || !node.refresh()) return null
+        if (fits(node)) return node
         return (0 until node.childCount).firstNotNullOfOrNull { find(node.getChild(it), fits) }
     }
 
@@ -59,6 +63,7 @@ class MovingArtTest {
             listOfNotNull(node.text, node.contentDescription).forEach(texts::add)
             false
         }
+        Phone.screenshot("failed-to-find")
         throw AssertionError("$what isn't on the screen, but $texts")
     }
 
@@ -82,8 +87,12 @@ class MovingArtTest {
         return far.toFloat() / before.size
     }
 
-    @Test
-    fun goldenCardsMoveUnlessThePhonesAnimationsAreOff() {
+    /** Opens a card the way a new person who wants to see everything finds it. */
+    private fun open(
+        card: String,
+        view: String,
+        look: () -> Unit,
+    ) {
         context
             .getSharedPreferences("library", Context.MODE_PRIVATE)
             .edit(commit = true) {
@@ -93,24 +102,42 @@ class MovingArtTest {
             }
         ActivityScenario.launch(MainActivity::class.java).use {
             val name = Bundle()
-            name.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "Dark Deacon")
+            name.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, card)
             wait("The search") { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, name)
-            tap("Dark Deacon")
-            tap("Golden card")
+            tap(card)
+            tap(view)
             Thread.sleep(PICTURES_MS)
-            // It should notice a change of this setting while it is open.
-            val changes =
-                listOf(true, false, true).map { moving ->
-                    animations(if (moving) 1f else 0f)
-                    Thread.sleep(1_000)
-                    change()
-                }
-            Phone.screenshot("36-moving")
-            Phone.report("Of a golden card, ${changes.map { "${(it * 100).toInt()} %" }} changed with, without and with animations")
-            assertTrue("$changes", changes[0] > 0.02f && changes[2] > 0.02f)
-            assertEquals(0f, changes[1], 0f)
+            look()
         }
     }
+
+    /** It should notice a change of this setting while it is open. */
+    private fun moveUnlessAnimationsAreOff(what: String) {
+        val changes =
+            listOf(true, false, true).map { moving ->
+                animations(if (moving) 1f else 0f)
+                Thread.sleep(1_000)
+                change()
+            }
+        Phone.report("Of $what, ${changes.map { "${(it * 100).toInt()} %" }} changed with, without and with animations")
+        assertTrue("$changes", changes[0] > 0.02f && changes[2] > 0.02f)
+        assertEquals(0f, changes[1], 0f)
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
+    fun goldenCardsMoveUnlessThePhonesAnimationsAreOff() =
+        open("Dark Deacon", "Golden card") {
+            moveUnlessAnimationsAreOff("a golden card")
+            Phone.screenshot("36-moving")
+        }
+
+    @Test
+    fun diamondCardsMoveUnlessThePhonesAnimationsAreOff() =
+        open("Loatheb", "Diamond card") {
+            moveUnlessAnimationsAreOff("a diamond card")
+            Phone.screenshot("44-moving-diamond-card")
+        }
 
     private companion object {
         const val WAIT_MS = 30_000L

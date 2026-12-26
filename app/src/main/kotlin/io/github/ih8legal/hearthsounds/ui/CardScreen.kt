@@ -1,7 +1,11 @@
 package io.github.ih8legal.hearthsounds.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -243,13 +247,17 @@ private fun CardItself(
                 .clip(RoundedCornerShape(24.dp))
                 .clickable(onClickLabel = stringResource(R.string.view_card), onClick = onClick),
         ) {
-            // The normal card stays until the golden one is there.
-            Crossfade(moving?.painter) { painter ->
-                if (painter == null) {
-                    WholeCardImage(card, index, Modifier.fillMaxSize(), large = true)
-                } else {
-                    Image(painter, card.name, Modifier.testTag("moving art").fillMaxSize())
+            // The normal card stays until the other one is there.
+            Crossfade(moving?.shown) { shown ->
+                when (shown) {
+                    null -> WholeCardImage(card, index, Modifier.fillMaxSize(), large = true)
+                    is MovingPicture -> Image(shown.painter, card.name, Modifier.testTag("moving art").fillMaxSize())
+                    is MovingScene -> Unit
                 }
+            }
+            // It comes by itself when it is ready.
+            AnimatedContent(moving?.scene, Modifier.fillMaxSize(), { EnterTransition.None togetherWith fadeOut() }) { scene ->
+                if (scene != null) DiamondCard(scene, card.name, Modifier.fillMaxSize())
             }
             if (moving != null) MovingArtStatus(moving, Modifier.align(Alignment.Center))
         }
@@ -278,10 +286,10 @@ private fun CardArt(
             contentScale = ContentScale.Crop,
             alignment = upperHalf,
         )
-        Crossfade(moving?.painter) { painter ->
-            if (painter != null) {
+        Crossfade(moving?.shown as? MovingPicture) { shown ->
+            if (shown != null) {
                 Image(
-                    painter,
+                    shown.painter,
                     contentDescription = null,
                     modifier = Modifier.testTag("moving art").fillMaxSize(),
                     contentScale = ContentScale.Crop,

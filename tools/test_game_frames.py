@@ -20,6 +20,7 @@ class Things:
 
     def __init__(self, things, outside=(), raw=(), inside=()):
         self.things, self.outside, self._raw, self.inside = things, list(outside), dict(raw), dict(inside)
+        self.together = {number: [place] for number, place in self.inside.items()}
 
     def tree(self, place):
         return self.things[place][1]
@@ -39,7 +40,7 @@ def some_parts(files, starts=(), inner=(), game=None):
     parts = Parts.__new__(Parts)
     parts.game, parts._reader = game, None
     parts._files, parts._starts, parts._inner = dict(files), dict(starts), dict(inner)
-    parts._needs, parts._names, parts._where = {}, [], {}
+    parts._needs, parts._names, parts.where = {}, [], {}
     return parts
 
 
@@ -97,6 +98,12 @@ class Lists(unittest.TestCase):
         self.assertEqual((self.fetched(lists, piece)[at : at + 12], size), (CORNERS, 2))
         self.assertEqual((row["pieces"], "uv2" in row), ([[0, 3], [3, 3]], False))
 
+    def test_a_mesh_can_have_several_places_on_its_texture(self):
+        data = mesh()["m_VertexData"] | {"m_Channels": channels((0, (0, 0, 3)), (4, (16, 1, 2)), (6, (12, 1, 2)))}
+        lists = self.lists(mesh(m_VertexData=data))
+        self.assertEqual([lists.mesh(("one", 7)), lists.mesh(("one", 7), 6), lists.mesh(("one", 7), 6)], [0, 1, 1])
+        self.assertEqual([row["uv"] for row in lists.meshes], [[16, 2], [12, 2]])
+
     def test_things_next_to_each_other_share_a_piece(self):
         lists = self.lists(mesh())
         listing = Listing(lists._parts)
@@ -106,7 +113,13 @@ class Lists(unittest.TestCase):
         self.assertEqual((len(listing.pieces), listing.files), (2, [["key", 500 + self.start.first]]))
 
     def test_a_mesh_in_an_unknown_form_is_not_taken(self):
-        for more in ({"m_MeshCompression": 1}, {"m_SubMeshes": [mesh()["m_SubMeshes"][0] | {"topology": 2}]}):
+        apart = mesh()["m_VertexData"]
+        apart = apart | {"m_Channels": [c | {"stream": i // 4} for i, c in enumerate(apart["m_Channels"])]}
+        for more in (
+            {"m_MeshCompression": 1},
+            {"m_SubMeshes": [mesh()["m_SubMeshes"][0] | {"topology": 2}]},
+            {"m_VertexData": apart},
+        ):
             with self.assertRaises(ValueError):
                 self.lists(mesh(**more)).mesh(("one", 7))
 
@@ -162,7 +175,7 @@ class Trees(unittest.TestCase):
             "others": Things(others),
         }
         parts = some_parts(files, inner={"others": "others"})
-        parts._where = {"a" * 32: "inner"}
+        parts.where = {"a" * 32: "inner"}
         parts._reader = type("Reader", (), {"names": files})
         self.gatherer = g.Gatherer(parts)
 

@@ -405,8 +405,19 @@ class Build(unittest.TestCase):
         self.assertEqual(json.loads(text), frames | expected)
         frames["frames"] |= dict.fromkeys(["HERO", "LOCATION", "SPELL", "WEAPON"], {"normal": {}, "golden": {}})
         index["cards"][1]["type"] = "SOMETHING_NEW"
-        problems = ["no golden frame for a minion", "only 1 cards with the icon of their set"]
-        self.assertEqual(b.check_frames(index, frames), problems)
+        problems = ["no golden frame for a minion", "no diamond frame for a minion"]
+        self.assertEqual(b.check_frames(index, frames), [*problems, "only 1 cards with the icon of their set"])
+
+    def test_the_file_for_models(self):
+        models = {"version": "37", "files": [["aa11", 10]], "cards": {"A": 1, "GONE": 0}, "models": [{}, {}]}
+        art = PLAIN | {"cards": {"A": {"golden": {}}}}
+        index, _, _ = b.build([self.card("A"), self.card("B")], TABLE, "2026-12-24", SILENT, art)
+        text = b.add_models(index, models)
+        self.assertEqual(index["models"], hashlib.sha1(text.encode()).hexdigest()[:12])
+        self.assertEqual(json.loads(text), models | {"files": [{"key": "aa11", "start": 10}], "cards": {"A": 1}})
+        versions = {card["id"]: card.get("versions") for card in index["cards"]}
+        self.assertEqual(versions, {"A": ["golden", "diamond"], "B": None})
+        self.assertEqual(b.check_models(index), ["only 1 diamond cards"])
 
     def test_flavor_text_is_cleaned(self):
         self.assertEqual(b.clean("[x]One\n<i>two</i>\u00a0three "), "One two three")

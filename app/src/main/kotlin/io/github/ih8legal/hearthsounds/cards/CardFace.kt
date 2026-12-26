@@ -21,6 +21,9 @@ class CardFace(
     companion object {
         /** The kind of frame that heroes have who can't be played as a card. */
         const val SKIN = "SKIN"
+
+        /** What a card has that shows a scene with a figure instead of its art. */
+        const val MODEL = "model"
     }
 }
 

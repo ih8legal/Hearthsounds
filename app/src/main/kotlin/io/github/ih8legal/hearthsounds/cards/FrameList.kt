@@ -1,5 +1,6 @@
 package io.github.ih8legal.hearthsounds.cards
 
+import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.art.TextureSource
 import io.github.ih8legal.hearthsounds.data.GameFile
 import io.github.ih8legal.hearthsounds.data.GamePlace
@@ -27,7 +28,7 @@ class FrameList(
     private val runes: Map<String, TexturePart>,
     /** By rarity: the part of the texture with the gems, and the color of its light. */
     private val gems: Map<String, List<List<Float>>>,
-    /** The color of each class's ribbon on golden cards. */
+    /** The color of each class's ribbon on golden and diamond cards. */
     private val ribbons: Map<String, List<Float>>,
     private val cards: Map<String, CardLook>,
 ) {
@@ -44,16 +45,23 @@ class FrameList(
 
     fun frame(
         kind: String,
-        golden: Boolean,
-    ): Frame =
-        frames[kind]?.get(if (golden) "golden" else "normal")
-            ?: throw IOException("The list doesn't say how to draw a ${if (golden) "golden " else ""}$kind")
+        version: ArtVersion,
+    ): Frame {
+        val name = version.code.ifEmpty { "normal" }
+        return frames[kind]?.get(name) ?: throw IOException("The list doesn't say how to draw a $name $kind")
+    }
 
     /** What to paint for a card. The first things come first. */
     fun layers(
         face: CardFace,
-        golden: Boolean,
-    ): List<CardLayer> = frame(face.kind, golden).parts.filter { face.has.containsAll(it.only) }.map { layer(it, face) }
+        version: ArtVersion,
+    ): List<CardLayer> {
+        val isDiamond = version == ArtVersion.DIAMOND
+        val has = if (isDiamond) face.has + CardFace.MODEL else face.has
+        val parts = frame(face.kind, version).parts.filter { has.containsAll(it.only) }
+        // A diamond card has a scene in the place of its art.
+        return parts.filterNot { isDiamond && PartUse.ART in it.use }.map { layer(it, face) }
+    }
 
     private fun layer(
         part: FramePart,
@@ -84,6 +92,8 @@ class FrameList(
     ): CardLayer =
         when (use) {
             PartUse.ART -> copy(first = CardLayer.ART)
+            PartUse.MODEL -> copy(first = CardLayer.MODEL)
+            PartUse.BACKDROP -> copy(first = CardLayer.BACKDROP)
             PartUse.CLASS -> {
                 val own = classes.getValue(face.kind)
                 val two = face.classes.size == 2
@@ -218,6 +228,9 @@ enum class PartPaint {
 
     @SerialName("clear")
     CLEAR,
+
+    @SerialName("add")
+    ADD,
 }
 
 /** What the card itself puts in place of a part's texture or color. */
@@ -225,6 +238,12 @@ enum class PartPaint {
 enum class PartUse {
     @SerialName("art")
     ART,
+
+    @SerialName("model")
+    MODEL,
+
+    @SerialName("backdrop")
+    BACKDROP,
 
     @SerialName("class")
     CLASS,
@@ -280,7 +299,7 @@ data class CardLayer(
     val piece: Int,
     val at: List<Float>,
     val paint: PartPaint,
-    /** The number of its texture, or [ART] or [NOTHING]. */
+    /** The number of its texture, or [ART], [MODEL], [BACKDROP] or [NOTHING]. */
     val first: Int,
     val firstPart: List<Float>,
     val second: Int,
@@ -297,6 +316,12 @@ data class CardLayer(
     companion object {
         const val ART = -1
         const val NOTHING = -2
+
+        /** The picture of a diamond card's scene. */
+        const val MODEL = -3
+
+        /** What can be seen behind the scene. */
+        const val BACKDROP = -4
 
         /** The mesh of a flat square. */
         const val SQUARE = -1

@@ -2,15 +2,16 @@
 """Make the small card index that the app reads.
 
     python3 tools/build_index.py --game-sounds game-sounds.json --game-art game-art.json \\
-        --game-frames game-frames.json --out app/src/main/assets/index.json
+        --game-frames game-frames.json --game-models game-models.json --out app/src/main/assets/index.json
 
 Cards and their normal art come from HearthstoneJSON. Which sounds a card has, how its golden and signature
-art and the whole card are drawn, and where Blizzard's server keeps all that comes from the game itself, in
-the lists from game_sounds.py, game_art.py and game_frames.py. The app only ever reads what this makes, so a
-source can be swapped here without touching it.
+art, the whole card and the model on its diamond version are drawn, and where Blizzard's server keeps all
+that comes from the game itself, in the lists from game_sounds.py, game_art.py, game_frames.py and
+diamond_models.py. The app only ever reads what this makes, so a source can be swapped here without touching
+it.
 
 Next to the index it makes a folder "art", with a file for each set that says how to draw its golden and
-signature art, and one for whole cards. The app only gets the ones it needs.
+signature art, one for whole cards and one for the models. The app only gets the ones it needs.
 """
 
 import argparse
@@ -33,9 +34,11 @@ SETS_FILE = pathlib.Path(__file__).with_name("sets.json")
 
 # The number of the index's layout. It goes up when apps made for the old layout can't read the new one, or
 # when apps need something that older lists don't have.
-SCHEMA = 5
+SCHEMA = 6
 
-FRAMES = "frames"  # the name of the file for whole cards. The others are named after sets.
+# The names of the files for whole cards and for the models on diamond cards. The others are named after sets.
+FRAMES, MODELS = "frames", "diamonds"
+DIAMOND = "diamond"
 
 GROUPS = [
     "Sounds",
@@ -443,6 +446,21 @@ def add_frames(index, frames):
     return text
 
 
+def add_models(index, models):
+    """The file that says how to draw the models on diamond cards, for which the index gets a mark too. Those cards get
+    another version. `models` is from diamond_models.py."""
+    cards = {}
+    for card in index["cards"]:
+        if card["id"] in models["cards"]:
+            cards[card["id"]] = models["cards"][card["id"]]
+            card["versions"] = [*card.get("versions", ()), DIAMOND]
+    text = json.dumps(
+        models | {"files": [stored_file(file) for file in models["files"]], "cards": cards}, separators=(",", ":")
+    )
+    index["models"] = hashlib.sha1(text.encode()).hexdigest()[:12]
+    return text
+
+
 def game_files(game, names, used):
     """Where the game keeps the sounds in `used`, with a line for each: its name, the file's number, and its
     place in that file (see sound_places.py)."""
@@ -593,7 +611,7 @@ def check_frames(index, frames):
     problems = [
         f"no {version} frame for a {kind.lower()}"
         for kind in TYPES
-        for version in ("normal", "golden")
+        for version in ("normal", "golden", *([DIAMOND] if kind == "MINION" else []))
         if version not in frames["frames"].get(kind, {})
     ]
     marked = sum(1 for c in cards if "mark" in frames["cards"].get(c["id"], {}))
@@ -602,12 +620,19 @@ def check_frames(index, frames):
     return problems
 
 
+def check_models(index):
+    """The same for the models on diamond cards."""
+    diamonds = sum(DIAMOND in c.get("versions", ()) for c in index["cards"])
+    return [] if diamonds >= 100 else [f"only {diamonds} diamond cards"]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--game-sounds", required=True, type=pathlib.Path, help="made by game_sounds.py")
     parser.add_argument("--game-art", required=True, type=pathlib.Path, help="made by game_art.py")
     parser.add_argument("--game-frames", required=True, type=pathlib.Path, help="made by game_frames.py")
+    parser.add_argument("--game-models", required=True, type=pathlib.Path, help="made by diamond_models.py")
     args = parser.parse_args()
 
     cards = fetch(CARDS_URL)
@@ -619,8 +644,9 @@ def main():
     files = add_art(index, art)
     frames = json.loads(args.game_frames.read_text())
     files[FRAMES] = add_frames(index, frames)
+    files[MODELS] = add_models(index, json.loads(args.game_models.read_text()))
 
-    problems = check(index) + check_frames(index, frames)
+    problems = check(index) + check_frames(index, frames) + check_models(index)
     if problems:
         sys.exit("Index not written: " + "; ".join(problems))
     args.out.parent.mkdir(parents=True, exist_ok=True)

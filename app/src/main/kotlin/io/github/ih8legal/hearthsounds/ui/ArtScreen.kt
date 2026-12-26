@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -34,6 +35,7 @@ import androidx.core.view.WindowCompat
 import coil3.compose.AsyncImage
 import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.art.artRequest
+import io.github.ih8legal.hearthsounds.cards.CardBox
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 
@@ -78,13 +80,18 @@ fun ArtScreen(
                 translationY = zoomed.offset.y
             }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (moving?.painter != null) {
-            SideEffect { art = moving.painter.intrinsicSize }
-            Image(moving.painter, card.name, zoomable, contentScale = ContentScale.Fit)
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        val shown = moving?.shown
+        if (shown != null) SideEffect { art = shown.size }
+        if (shown is MovingPicture) {
+            Image(shown.painter, card.name, zoomable, contentScale = ContentScale.Fit)
         } else if (view.isWhole) {
             // The normal version stays until the other one is there.
-            WholeCardImage(card, index, zoomable, large = true, onSize = { art = it })
+            if (shown == null) WholeCardImage(card, index, zoomable, large = true, onSize = { art = it })
+            moving?.scene?.let {
+                // The gestures belong to the whole screen, and not only to the card.
+                Box(zoomable, contentAlignment = Alignment.Center) { DiamondCard(it, card.name, Modifier.aspectRatio(CardBox.RATIO)) }
+            }
         } else {
             AsyncImage(
                 model = artRequest(LocalContext.current, index.artUrl(card.id)),

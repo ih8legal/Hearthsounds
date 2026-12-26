@@ -5,13 +5,18 @@ package io.github.ih8legal.hearthsounds.art
  * programs, "UberGoldenCard" for layers and "GoldenPortraitUber" for effects.
  *
  * It is written in AGSL, Android's language for this, which can't pick a texture by its number. So the program is put
- * together from the layers or effects that the look has.
+ * together from the layers or effects that the look has. Things in the scenes of diamond cards can have a look too, and
+ * those are drawn with OpenGL. Its language only has other words for the same.
  *
+ * @param forModel if it is for a thing in a scene. The place on the picture comes with the mesh then.
+ * @param isSolid if nothing can be seen through that thing, whatever the picture's alpha says
  * @param size the width and height of a texture in pixels, by its number
  */
 class LookShader(
     private val look: Look,
-    private val size: (Int) -> Pair<Int, Int>,
+    private val forModel: Boolean = false,
+    private val isSolid: Boolean = true,
+    private val size: (Int) -> Pair<Int, Int> = { 1 to 1 },
 ) {
     private val layers = look.layers.withIndex().filter { it.value.texture != null }
     private val effects = look.effects.withIndex().filter { it.value.texture != null }
@@ -33,8 +38,10 @@ class LookShader(
 
     val source: String =
         buildString {
-            for (name in textures.keys) appendLine("uniform shader $name;")
-            appendLine("uniform float4 window;") // where the drawing starts on the picture, and how large a pixel is there
+            if (forModel) append(MODEL_START)
+            for (name in textures.keys) appendLine("uniform ${if (forModel) "sampler2D" else "shader"} $name;")
+            // Where the drawing starts on the picture, and how large a pixel is there. Or which part of the picture it is.
+            appendLine("uniform float4 ${if (forModel) "part" else "window"};")
             val count = maxOf(look.layers.size, look.effects.size)
             if (count > 0) {
                 appendLine("uniform float3 place[${2 * count}];")
@@ -47,12 +54,23 @@ class LookShader(
                 appendLine("uniform float4 push[$count];")
                 append(PAINT)
             }
-            appendLine("half4 main(float2 at) {")
-            appendLine("  float2 uv = window.xy + at * window.zw;")
+            appendLine(if (forModel) "void main() {" else "half4 main(float2 at) {")
+            appendLine(if (forModel) "  float2 uv = a * part.xy + part.zw;" else "  float2 uv = window.xy + at * window.zw;")
             appendLine("  float3 here = float3(uv, 1.0);")
             appendLine("  float4 m = ${look.mask?.let { sample("mask", it, "uv") } ?: "float4(1.0)"};")
-            if (layers.isNotEmpty()) layered() else if (effects.isNotEmpty()) effects() else appendLine("  float3 c = ${picture("uv")}.rgb;")
-            appendLine("  return half4(half3(clamp(c, 0.0, 1.0)), 1.0);")
+            if (layers.isNotEmpty()) {
+                layered()
+            } else if (effects.isNotEmpty()) {
+                effects()
+            } else {
+                appendLine("  float4 whole = ${picture("uv")};")
+                appendLine("  float3 c = whole.rgb;")
+            }
+            if (forModel) {
+                appendLine("  o = float4(clamp(c, 0.0, 1.0), ${if (isSolid) "1.0" else "whole.a"});")
+            } else {
+                appendLine("  return half4(half3(clamp(c, 0.0, 1.0)), 1.0);")
+            }
             appendLine("}")
         }
 
@@ -61,6 +79,7 @@ class LookShader(
         texture: Int,
         at: String,
     ): String {
+        if (forModel) return "texture($name, $at)"
         val (width, height) = size(texture)
         return "float4($name.eval(($at) * float2($width.0, $height.0)))"
     }
@@ -100,7 +119,8 @@ class LookShader(
             appendLine("  bend += t$i.xy * push[$i].xy * m$i${if (i > 0) " * m$i" else ""};")
             appendLine("  below += t$i.xy * push[$i].zw * m$i${if (i > 1) " * m$i" else ""};")
         }
-        appendLine("  float4 b = ${picture("uv + bend * 0.001")};")
+        appendLine("  float4 whole = ${picture("uv + bend * 0.001")};")
+        appendLine("  float4 b = whole;")
         for ((i, _) in layers) appendLine("  b = paint(b, t$i * color[$i], m$i, blend[$i]);")
         appendLine("  float3 c = b.rgb;")
     }
@@ -125,7 +145,8 @@ class LookShader(
             appendLine("  a = mix((a + b) * 0.5, a * b, float(${look.mix[1]}));")
         }
         val where = if (look.thirdCovers) "m.r + m.g" else "m.r + m.g + m.b"
-        appendLine("  float3 c = ${picture("uv + shift * float2(${look.warp[0]}, ${look.warp[1]})")}.rgb;")
+        appendLine("  float4 whole = ${picture("uv + shift * float2(${look.warp[0]}, ${look.warp[1]})")};")
+        appendLine("  float3 c = whole.rgb;")
         appendLine("  c += clamp($where, 0.0, 1.0) * (a + float(${look.glow}));")
         if (look.thirdCovers && 2 in here) appendLine("  c = mix(c, t2.rgb * color[2].rgb, t2.a * m.b * color[2].a);")
         if (3 in here) {
@@ -186,6 +207,18 @@ class LookShader(
     }
 
     private companion object {
+        val MODEL_START =
+            """
+            #version 300 es
+            precision highp float;
+            #define float2 vec2
+            #define float3 vec3
+            #define float4 vec4
+            in vec2 a;
+            out vec4 o;
+
+            """.trimIndent()
+
         /** Paints `p` over `base`. The four numbers in `how` are how much to add, multiply, overlay and cover. */
         val PAINT =
             """

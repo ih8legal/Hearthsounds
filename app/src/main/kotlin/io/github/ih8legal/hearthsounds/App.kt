@@ -19,6 +19,8 @@ import io.github.ih8legal.hearthsounds.data.CardRepository
 import io.github.ih8legal.hearthsounds.data.DrawingLists
 import io.github.ih8legal.hearthsounds.data.GameServers
 import io.github.ih8legal.hearthsounds.data.PartStore
+import io.github.ih8legal.hearthsounds.models.DiamondCards
+import io.github.ih8legal.hearthsounds.models.ModelList
 import io.github.ih8legal.hearthsounds.share.Sharing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +56,7 @@ class App :
     private val gameParts by lazy { PartStore(File(cacheDir, "textures"), gameServers) }
     val art by lazy { ArtStore(lists { json.decodeFromString<ArtList>(it) }, gameParts, scope) }
     val cards by lazy { CardPictures(lists { json.decodeFromString<FrameList>(it) }, gameParts, { loadArt(this, it, whole = true) }, scope) }
+    val diamonds by lazy { DiamondCards(lists { json.decodeFromString<ModelList>(it) }, gameParts, cards, scope) }
     val player by lazy { SoundPlayer(this, scope) }
     val sharing by lazy { Sharing(this) }
 

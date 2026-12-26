@@ -21,6 +21,7 @@ import collections
 import concurrent.futures
 import json
 import pathlib
+import struct
 import sys
 
 from art_looks import Material, look
@@ -102,8 +103,13 @@ def textures_in(job):
         width, height, kind = texture["m_Width"], texture["m_Height"], texture["m_TextureFormat"]
         where = texture["m_StreamData"]
         begins = start.files.get(where["path"].split("/")[-1])
+        if not where["path"]:  # Small ones can be right there.
+            pixels = bytes(texture["image data"])
+            raw, there = things.raw(place)
+            begins = start.files[start.name] + there + raw.index(struct.pack("<I", len(pixels)) + pixels) + 4
+            where = {"offset": 0, "size": len(pixels)}
         if kind not in FORMATS or begins is None:
-            odd[f"format {kind}" if kind not in FORMATS else "inline"] += 1
+            odd[f"format {kind}" if kind not in FORMATS else "in an unknown file"] += 1
             continue
         at, size = where["offset"], bytes_in(kind, width, height)
         for _ in range(1, texture["m_MipCount"]):

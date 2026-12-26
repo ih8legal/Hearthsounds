@@ -16,6 +16,8 @@ data class CardIndex(
     val game: GameFiles,
     /** The start of the SHA-1 of the file that says how to draw whole cards. */
     val frames: String = "",
+    /** The same for the scenes on diamond cards. */
+    val models: String = "",
 ) {
     private val byId: Map<String, Card> by lazy { cards.associateBy { it.id } }
 
@@ -75,7 +77,7 @@ data class Card(
     val artist: String? = null,
     /** A reprint of a card that is also in the index under its first set. */
     val copy: Boolean = false,
-    /** The other versions of its art, "golden" or "signature". */
+    /** Its other versions, "golden", "signature" or "diamond". */
     val versions: List<String> = emptyList(),
     /** A line for each row on the card's page, with tabs in it. */
     @SerialName("sounds") private val rows: String = "",

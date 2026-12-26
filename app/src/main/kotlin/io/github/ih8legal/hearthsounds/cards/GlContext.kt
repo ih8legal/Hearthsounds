@@ -4,12 +4,19 @@ import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLExt
 import android.opengl.GLES30
+import android.view.Surface
 import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** OpenGL that shows nothing on the screen. It belongs to the thread that makes it. */
-internal class HiddenGl {
+/**
+ * OpenGL for the thread that makes it.
+ *
+ * @param window where to show what is drawn, or null if it isn't for the screen
+ */
+internal class GlContext(
+    private val window: Surface? = null,
+) {
     private val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
     private var context = EGL14.EGL_NO_CONTEXT
     private var surface = EGL14.EGL_NO_SURFACE
@@ -31,7 +38,7 @@ internal class HiddenGl {
                 EGL14.EGL_RENDERABLE_TYPE,
                 EGLExt.EGL_OPENGL_ES3_BIT_KHR,
                 EGL14.EGL_SURFACE_TYPE,
-                EGL14.EGL_PBUFFER_BIT,
+                if (window == null) EGL14.EGL_PBUFFER_BIT else EGL14.EGL_WINDOW_BIT,
                 EGL14.EGL_RED_SIZE,
                 8,
                 EGL14.EGL_GREEN_SIZE,
@@ -47,15 +54,23 @@ internal class HiddenGl {
         val version = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE)
         context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, version, 0)
         checkEgl(context != EGL14.EGL_NO_CONTEXT)
-        // Everything is drawn into buffers of its own. This one is only here because there has to be one.
+        // Cards are drawn into buffers of their own. If they aren't shown, this one is only here because there has to be one.
         val tiny = intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE)
-        surface = EGL14.eglCreatePbufferSurface(display, configs[0], tiny, 0)
+        surface =
+            if (window == null) {
+                EGL14.eglCreatePbufferSurface(display, configs[0], tiny, 0)
+            } else {
+                EGL14.eglCreateWindowSurface(display, configs[0], window, intArrayOf(EGL14.EGL_NONE), 0)
+            }
         checkEgl(surface != EGL14.EGL_NO_SURFACE)
         use()
     }
 
     /** Makes everything that comes next go here, and not to another one of this thread. */
     fun use() = checkEgl(EGL14.eglMakeCurrent(display, surface, surface, context))
+
+    /** Shows what was drawn. This fails if the window is gone, or if Android has taken away what is on the graphics chip. */
+    fun show() = checkEgl(EGL14.eglSwapBuffers(display, surface))
 
     /** Lets go of it, and of everything that was made with it. */
     fun close() {
@@ -84,13 +99,13 @@ internal fun glProgram(
         GLES30.glShaderSource(shader, source)
         GLES30.glCompileShader(shader)
         GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, state, 0)
-        check(state[0] != 0) { "The card painter doesn't compile: ${GLES30.glGetShaderInfoLog(shader)}" }
+        check(state[0] != 0) { "A program for OpenGL doesn't compile: ${GLES30.glGetShaderInfoLog(shader)}" }
         GLES30.glAttachShader(program, shader)
         GLES30.glDeleteShader(shader) // It stays as long as the program needs it.
     }
     GLES30.glLinkProgram(program)
     GLES30.glGetProgramiv(program, GLES30.GL_LINK_STATUS, state, 0)
-    check(state[0] != 0) { "The card painter doesn't link: ${GLES30.glGetProgramInfoLog(program)}" }
+    check(state[0] != 0) { "A program for OpenGL doesn't link: ${GLES30.glGetProgramInfoLog(program)}" }
     return program
 }
 

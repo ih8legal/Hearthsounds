@@ -1,3 +1,4 @@
+import struct
 import unittest
 from unittest import mock
 
@@ -49,13 +50,16 @@ class Starts(unittest.TestCase):
 
 
 class Textures(unittest.TestCase):
-    def read(self, texture, asked=5):
+    def read(self, texture, asked=5, raw=None):
         """Reads a texture that starts 100 bytes into the file with pictures, which is 1,000 bytes into the bundle."""
         stream = {"path": "archive:/CAB-1/CAB-1.resS", "offset": 100, "size": 4_000}
         tree = {"m_Width": 64, "m_Height": 32, "m_TextureFormat": 10, "m_StreamData": stream, "m_MipCount": 7}
         tree |= {"m_TextureSettings": {"m_WrapU": 1, "m_WrapV": 0}} | texture
         things = mock.Mock(
-            inside={"n" * 32: 5}, tree=lambda _: tree, kind=lambda place: "Texture2D" if place == 5 else None
+            inside={"n" * 32: 5},
+            tree=lambda _: tree,
+            kind=lambda place: "Texture2D" if place == 5 else None,
+            raw=lambda _: raw,
         )
         start = g.Start(
             None, 0, [s.Block(300, 9_000, 0, 9_000, s.PLAIN)], {"CAB-1": 0, "CAB-1.resS": 1_000}, "CAB-1", b""
@@ -72,13 +76,21 @@ class Textures(unittest.TestCase):
             found, _ = self.read({"m_TextureFormat": kind, "m_StreamData": stream})
             self.assertEqual(found[5], [64, 32, kind, 1, 0, 1_300, size])
 
+    def test_a_small_texture_can_be_right_in_its_thing(self):
+        pixels = bytes(range(64)) * 16
+        inline = {"m_StreamData": {"path": "", "offset": 0, "size": 0}, "image data": pixels}
+        raw = b"fields" + struct.pack("<I", 1_024) + pixels  # 50 bytes into a file that is 300 bytes into the bundle
+        found, odd = self.read(inline, raw=(raw, 50))
+        self.assertEqual((found[5][5:], odd), ([350 + 10, 1_024], {}))
+
     def test_of_a_huge_texture_a_smaller_copy_is_listed(self):
         with mock.patch.object(g, "LARGEST", 16):  # the copies before it are 64 by 32 and 32 by 16
             self.assertEqual(self.read({})[0][5], [16, 8, 10, 1, 0, 1_400 + 1_024 + 256, 64])
 
     def test_a_texture_the_app_cannot_use_is_counted(self):
         self.assertEqual(self.read({"m_TextureFormat": 25}), ({}, {"format 25": 1}))
-        self.assertEqual(self.read({"m_StreamData": {"path": "", "offset": 0, "size": 0}}), ({}, {"inline": 1}))
+        nowhere = {"path": "CAB-9.resS", "offset": 0, "size": 9_000}
+        self.assertEqual(self.read({"m_StreamData": nowhere}), ({}, {"in an unknown file": 1}))
         self.assertEqual(self.read({"m_Width": 512}), ({}, {"packed in an unknown way": 1}))
         self.assertEqual(self.read({}, asked=6), ({}, {}))
 
