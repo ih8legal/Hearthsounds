@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -86,9 +87,11 @@ class ArrivalTest : ScreenTest(details = true, slams = true) {
     @Test
     fun aCardThatIsHigherThanTheScreenKeepsItsSize() {
         Phone.turn(UiAutomation.ROTATION_FREEZE_90)
-        val tile = findCard("Loatheb")
-        // The keyboard leaves no room for any cards.
-        compose.onNode(hasSetTextAction()).performImeAction()
+        chooseAllCards()
+        val search = compose.onNode(hasSetTextAction())
+        search.performTextReplacement("Loatheb")
+        search.performImeAction() // The keyboard leaves no room for any cards.
+        val tile = button("Loatheb")
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         tile.performClick()
