@@ -10,7 +10,8 @@ Everything in the list comes from the game's own files. build_index.py makes the
 - cards: for each collectible card with sounds, its moments and their clips. See card_links.py.
 - starts: {card: {clip: [seconds, volume]}} for what is heard when a card is played, if it doesn't start
   right away or isn't as loud as it could be.
-- casts: {spell: [[clip, seconds, volume]]} for what is heard when it is cast, and when. See spell_effects.py.
+- casts: {spell: [[clip, seconds, volume, maybe how long]]} for what is heard when it is cast, and when. See
+  spell_effects.py.
 - landings: the clips that the game plays when a cheap, a dearer and an expensive minion hit the board.
 - heroes, characters, names: which character a hero is, what characters are called, and the names of
   cards that are in a condition.

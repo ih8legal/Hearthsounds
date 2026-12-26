@@ -4,7 +4,8 @@ A card's definition names an effect for when it is played. An effect is a prefab
 have a state machine (see playmaker.py), and the game tells it what to do: "Birth", "Action" or "Death". A "SuperSpell"
 also has other effects for its parts, and most have only these:
 
-- start: something around the one who casts it. The rest waits until its Birth is over.
+- start: something around the one who casts it. The rest waits until its Birth is over. It gets its Death when
+  everything is on its way.
 - area: something over one side of the board, or over all of it.
 - missile: something that flies to a target.
 - impact: something at the target, as soon as the missile is there, or right away without one.
@@ -13,7 +14,8 @@ also has other effects for its parts, and most have only these:
 Nothing is shown or drawn here. This only follows the machines through time and writes down which clip begins when.
 """
 
-import collections
+import dataclasses
+import math
 
 from card_links import number
 from game_files import check, unpack
@@ -29,6 +31,9 @@ PARTS = {
     "m_ImpactInfo": "impact",
     "m_ChainInfo": "chain",
 }
+
+
+NUMBERS = {"m_SpawnDelaySecMin", "m_SpawnDelaySecMax", "m_PathDurationMin", "m_PathDurationMax"}
 
 
 class Reading:
@@ -67,9 +72,7 @@ class Reading:
             info = script.get(field)
             if isinstance(info, dict) and info.get("m_Enabled") and self.reference(info.get("m_Prefab")):
                 part = {"effect": self.reference(info["m_Prefab"])}
-                for key, value in info.items():
-                    if key in ("m_SpawnDelaySecMin", "m_SpawnDelaySecMax", "m_PathDurationMin", "m_PathDurationMax"):
-                        part[key] = value
+                part |= {key: value for key, value in info.items() if key in NUMBERS}
                 out["parts"].setdefault(name, part)
         delay = script.get("m_ActionInfo")
         if isinstance(delay, dict):
@@ -116,7 +119,7 @@ class Reading:
             return {"variable": value.get("name")} if value["useVariable"] else self.value(value.get("value"))
         if "curve" in value:
             keys = value["curve"]["m_Curve"]
-            return {"lasts": keys[-1]["time"] if keys else 0}
+            return {"lasts": keys[-1]["time"] if keys else 0, "keys": keys}
         if set(value) == {"m_FileID", "m_PathID"}:
             return self.reference(value)
         return {key: self.parameter(one, owner) for key, one in value.items()}
@@ -210,8 +213,20 @@ AIMS = 1.5
 # What an effect does first if nobody tells it.
 FIRST = ("Birth", "Idle", "Action", "Death")
 UNKNOWN = 1  # How many seconds something takes that only the game can tell.
+# What makes a thing silent, with the seconds that it takes.
+SILENCES = {"AudioStopAction": "", "AudioVolumeFadeAction": "m_FadeTime", "AudioLoopingEndAction": "m_FadeOutTime"}
 
-Heard = collections.namedtuple("Heard", "at clips volume")
+
+@dataclasses.dataclass
+class Heard:
+    """A sound: when it begins, the clips that the game chooses from, how loud it is, and when it is over if that is
+    before its end. `source` is the thing that plays it, if that can be told to stop."""
+
+    at: float
+    clips: list
+    volume: float
+    source: tuple = None
+    ends: float = math.inf
 
 
 def middle(part, what):
@@ -248,15 +263,16 @@ class Cast:
         self.run(key, self.guess(key), begins)
         if "area" in found:
             self.play(found["area"], begins + middle(parts["area"], "m_SpawnDelaySec"))
-        arrives = begins
+        arrives, leaves = begins, None
         if "missile" in found:
             appears, before = begins + middle(parts["missile"], "m_SpawnDelaySec"), len(self.heard)
             leaves = self.over(self.run(found["missile"], "Birth", appears), appears)
             arrives = leaves + middle(parts["missile"], "m_PathDuration")
             self.heard[before:] = [one for one in self.heard[before:] if one.at < arrives]
             self.run(found["missile"], "Death", arrives)
-        if "start" in found and "Action" not in told:
-            self.run(found["start"], "Action", begins)
+        if "start" in found:
+            acts = told if "Action" in told else self.run(found["start"], "Action", begins)
+            self.run(found["start"], "Death", acts.get("End", begins) if leaves is None else leaves)
         if "impact" in found:
             self.play(found["impact"], arrives + middle(parts["impact"], "m_SpawnDelaySec"))
         if "chain" in found:
@@ -345,11 +361,21 @@ class Cast:
         return 0, True
 
     def hear(self, key, name, given, variables, now):
-        if "Audio" not in name or name.startswith(("AudioStop", "AudioVolume", "AudioSet", "AudioLooping")):
-            return
-        waits, clips, volume = self.sound(key, given, variables)
-        if clips and volume:
-            self.heard.append(Heard(round(now + waits, 3), clips, round(min(volume, 1), 3)))
+        source = (key[0], self.speaker(given)) if "m_GameObject" in given else None
+        if name in SILENCES and not given.get("m_TargetVolume"):
+            for one in self.heard:
+                if source and one.source == source and one.at <= now:
+                    one.ends = min(one.ends, now + (given.get(SILENCES[name]) or 0))
+        elif "Audio" in name and not name.startswith(("AudioStop", "AudioVolume", "AudioSet", "AudioLoopingEnd")):
+            waits, clips, volume = self.sound(key, given, variables)
+            if clips and volume:
+                self.heard.append(Heard(round(now + waits, 3), clips, round(min(volume, 1), 3), source))
+
+    @staticmethod
+    def speaker(given):
+        """The thing that an action wants to be heard from."""
+        thing = given.get("m_GameObject") or given.get("m_DefaultSource")
+        return thing[1] if isinstance(thing, tuple) else thing if isinstance(thing, int) else None
 
     def sound(self, key, given, variables):
         """What an action plays: (after how many seconds, [clips to choose from], how loud)."""
@@ -365,16 +391,14 @@ class Cast:
             if isinstance(given.get(field), tuple) and not clips:
                 clips, volume = self.clips(key[0], given[field])
         if not clips:
-            thing = given.get("m_GameObject") or given.get("m_DefaultSource")
-            thing = thing[1] if isinstance(thing, tuple) else thing
-            sound = self.things[key][1]["sounds"].get(thing) if isinstance(thing, int) else None
+            sound = self.things[key][1]["sounds"].get(self.speaker(given))
             if sound:
                 clips, volume = sound["clips"], sound.get("loud", 1) * sound.get("volume", 1)
         for one in given.values():
             if isinstance(one, list) and not clips:
                 found = [self.clips(key[0], ref) for ref in one if isinstance(ref, tuple)]
                 clips = [clip for some, _ in found for clip in some]
-        volume *= number("m_Volume", 1) * number("m_VolumeScale", 1)
+        volume *= number("m_Volume", 1) * number("m_VolumeScale", 1) * number("m_TargetVolume", 1)
         if "m_MaxVolume" in given:
             volume *= (number("m_MinVolume", 1) + number("m_MaxVolume", 1)) / 2
         return number("m_Delay", 0), clips, volume
@@ -390,13 +414,17 @@ class Cast:
 
 
 def cast(things, key, beside, lengths):
-    """[[clip, seconds, volume]] for what is heard when an effect is played. Of several clips the game picks one at
-    random, and this the first one."""
+    """[[clip, seconds, volume]] for what is heard when an effect is played. If a sound is over before its clip is, the
+    seconds that it lasts come after that. Of several clips the game picks one at random, and this the first one."""
     play = Cast(things, beside, lengths)
     play.play(key, 0)
     heard = {}
     for one in sorted(play.heard, key=lambda one: one.at):
-        at, volume = heard.get(one.clips[0], (one.at, 0))
-        heard[one.clips[0]] = (at, max(volume, one.volume))  # Two parts of an effect can play the same at once.
-    first = min((at for at, _ in heard.values()), default=0)
-    return [[clip, round(at - first, 3), volume] for clip, (at, volume) in heard.items()]
+        known = heard.setdefault(one.clips[0], one)
+        if known.at == one.at:  # Two parts of an effect can play the same at once.
+            known.volume, known.ends = max(known.volume, one.volume), max(known.ends, one.ends)
+    first, out = min((one.at for one in heard.values()), default=0), []
+    for clip, one in heard.items():
+        lasts = round(one.ends - one.at, 3) if one.ends < one.at + lengths.get(clip, 0) else None
+        out.append([clip, round(one.at - first, 3), one.volume, *([lasts] if lasts is not None else [])])
+    return [row for row in out if len(row) < 4 or row[3] > 0]
