@@ -2,7 +2,7 @@
 id: T11
 title: The app in a browser
 agent: codex
-status: ready
+status: blocked
 ---
 
 # T11: The app in a browser
@@ -81,9 +81,9 @@ Commit and push after each one. The Android app has to build after every step.
 
 ## Handoff
 
-**Done:** steps 2 and 3. What needs no Android is in `shared/src/commonMain`, and so are all texts and `ic_*.xml` icons, with helpers for the numbers in them in `Format.kt`. Both builds and all tests in CI were green with that. After it, the manager merged the app's newest state: some cards slam and some don't, a board behind the card, and the sounds of spells. `cards/FrameLists.kt` and `landing/LandingPictures.kt` stay in `app`, because they need Android.
-**Next step:** step 1, which isn't there yet, and then step 4: the small interfaces with their halves for Android and the browser.
-**Tried and failed:** nothing
+**Done:** steps 2 and 3 remain complete as described above.
+**Next step:** complete step 1 by generating the schema-6 card index and its art directory, then commit and push that step. Afterward begin step 4 (platform interfaces and Android/browser implementations).
+**Tried and failed:** The published `card-list` branch currently contains only `index-4.json.gz`, not the required `index-6.json.gz`, so it cannot supply the app's current schema. The documented fallback requires running the card-list generation action (Unity game-file extraction plus `tools/build_index.py`). This environment cannot resolve `github.com` for a local clone, and the GitHub connector cannot execute that generation or decompress the binary asset. No code or generated assets were changed, and no build/test could be run. Please provide a runner with repository checkout and network access, or run the documented card-list action and push its schema-6 output to this branch.
 **Lesson for others:** none
 
 If your machine can't build this, because it has no internet or too little room: change the code, push after each step, and say so here. CI builds every push, and the manager writes what went wrong into this brief.
