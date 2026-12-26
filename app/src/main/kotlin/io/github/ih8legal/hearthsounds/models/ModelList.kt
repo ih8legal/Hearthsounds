@@ -53,6 +53,8 @@ class Model(
     val idle: List<Float>? = null,
     /** What its picture shows: the middle, to the right and up, and how wide and high it is. */
     val view: List<Float>,
+    /** What its picture is filled with before anything is painted. It is see-through, but gets into edges and glows. */
+    val clear: List<Float> = listOf(0f, 0f, 0f),
     /** The texture with what is behind it. Without one, it covers everything there. */
     val backdrop: Int? = null,
     /** The mesh that its picture is painted on, if it isn't the one of the card's frame. */

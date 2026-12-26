@@ -20,6 +20,9 @@ A model has:
 - length: how many seconds it takes until everything has happened.
 - idle: [from, to]. This part of it usually comes again when it is over. If there is none, everything repeats.
 - view: the part of the scene that the picture shows, as [middle, middle, size]. The scene is seen from the front.
+- clear: what the picture is filled with before the scene is painted, if it isn't black. It is see-through there, but
+  this color still gets into the edges and glows over it, because the game lays the picture on the card as if its colors
+  weren't mixed yet: color * alpha + what is there * (1 - alpha).
 - backdrop: the texture with what is behind the scene. Without one, the scene covers everything there.
 - plane, wall: the meshes for the picture and for what is behind it, if they aren't the ones of the card's frame.
 - recordings: how the points of meshes move, see model_motion.read_recording. Each also has its texture.
@@ -79,6 +82,7 @@ from unity_file import UnityFile
 
 MODEL = "m_DiamondModel"
 FIELDS = {
+    "clear": "m_DiamondPlaneRTT_CearColor",
     "plane": "m_DiamondPlaneRTT_Hand",
     "wall": "m_DiamondBackground_Hand",
     "backdrop": "m_DiamondPortraitTexturePath",
@@ -549,6 +553,9 @@ class Models:
         model = {"length": rounded([length], 3)[0], "view": VIEW, "recordings": recordings}
         if timeline.idle and timeline.idle[1] - timeline.idle[0] < length - 0.05:
             model["idle"] = rounded(timeline.idle, 3)
+        clear = rounded([about["clear"][part] for part in "rgb"], 3)
+        if any(clear):
+            model["clear"] = clear
         behind = number(about["backdrop"]) and self.parts.numbered(number(about["backdrop"]), "Texture2D")
         if behind:
             model["backdrop"] = self.lists.texture(behind)

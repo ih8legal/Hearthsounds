@@ -184,6 +184,7 @@ class Models(unittest.TestCase):
     a texture for what is behind the scene."""
 
     NUMBERS = {"plane": "in.fbx:" + "a" * 32, "wall": "behind.fbx:" + "a" * 32, "backdrop": "sky.png:" + "c" * 32}
+    BLACK = dict.fromkeys("rgba", 0.0)
 
     def model(self, own, share=1):
         """`share` is how much of the picture's width the mesh shows. It is as wide as high, and shows all of its height."""
@@ -199,14 +200,14 @@ class Models(unittest.TestCase):
             model=lambda mesh, fields: fields["uv"],
             texture=lambda texture: texture,
         )
-        return models.model(("one", 1), own)
+        return models.model(("one", 1), {"clear": self.BLACK} | own)
 
     def test_a_card_can_bring_its_own(self):
-        found = self.model(self.NUMBERS)
-        self.assertEqual([found[name] for name in self.NUMBERS], [4, 6, ("one", 7)])
+        found = self.model(self.NUMBERS | {"clear": {"r": 1.0, "g": 0.0, "b": 0.0118, "a": 1.0}})
+        self.assertEqual([found[name] for name in (*self.NUMBERS, "clear")], [4, 6, ("one", 7), [1, 0, 0.012]])
 
     def test_most_cards_do_not(self):
-        self.assertFalse(self.NUMBERS.keys() & self.model(dict.fromkeys(self.NUMBERS, "")).keys())
+        self.assertFalse({*self.NUMBERS, "clear"} & self.model(dict.fromkeys(self.NUMBERS, "")).keys())
 
     def test_a_mesh_that_stretches_the_picture_is_left_out(self):
         self.assertEqual(["plane" in self.model(self.NUMBERS, share) for share in (0.92, 0.99)], [False, True])
