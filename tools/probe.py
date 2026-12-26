@@ -1,2 +1,2 @@
-import shade_probe
-if __name__ == '__main__': shade_probe.main()
+import flow_probe
+if __name__ == '__main__': flow_probe.main()
