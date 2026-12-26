@@ -4,7 +4,6 @@ package io.github.ih8legal.hearthsounds.audio
 
 import io.github.ih8legal.hearthsounds.data.IOException
 import io.github.ih8legal.hearthsounds.data.putIntLE
-import io.github.ih8legal.hearthsounds.data.putLongLE
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.await
 import kotlin.js.JsAny
@@ -223,4 +222,8 @@ private class ByteAccumulator {
         }
         return result
     }
+}
+
+private fun ByteArray.putLongLE(at: Int, value: Long) {
+    for (index in 0 until 8) this[at + index] = (value ushr (index * 8)).toByte()
 }

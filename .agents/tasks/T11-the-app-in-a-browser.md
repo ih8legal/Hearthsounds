@@ -81,11 +81,11 @@ Commit and push after each one. The Android app has to build after every step.
 
 ## Handoff
 
-**Done:** steps 1, 2 and 3. Step 4 platform services are implemented and pushed. The browser has Cache Storage-backed card/drawing lists, game ranges and decoded WAV sounds, Web Audio playback, Web Share/download support, and browser implementations of the shared platform interfaces. Android adapters preserve the existing OkHttp transport, Media3 player and native sharing.
+**Done:** steps 1, 2 and 3. Step 4 platform services are implemented and pushed. Android now builds successfully with the shared interfaces and adapters. The browser has Cache Storage-backed card/drawing lists, game ranges and decoded WAV sounds, Web Audio playback, Web Share/download support, and browser implementations of the shared platform interfaces.
 
-**Build status:** CI found one Android compile error: `App.kt` imported `AndroidShareService` from the wrong package. This commit corrects that import. The Android unit tests and emulator suite have not yet run against the platform-services commit; the previous emulator job on the preceding commit reached its 45-minute limit and was cancelled. The browser SHA-1 promise interop issue was also corrected in the platform-services commit.
+**Build status:** the latest Android build job passed. The web compile exposed one missing little-endian 64-bit writer in the browser Ogg/Vorbis decoder; the local helper is prepared in the next fix commit. The on-device emulator suite is still running; wait for it before pushing another commit, because a new push cancels that job. The previous emulator attempt on the pre-adapter commit hit its 45-minute limit.
 
-**Next step:** run CI again after this import fix. Once the platform-services commit builds, push the prepared shared UI and browser-navigation step.
+**Next step:** push the Ogg helper fix after the emulator job finishes, verify the browser build, then push the prepared shared UI and browser-navigation step.
 
 **Tried and failed:** a local clone still fails because this environment cannot resolve `github.com`; use the GitHub connection to push and CI as the compiler.
 
