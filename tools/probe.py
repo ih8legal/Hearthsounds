@@ -1,2 +1,2 @@
-import acts_probe
-if __name__ == '__main__': acts_probe.main()
+import props_probe
+if __name__ == '__main__': props_probe.main()
