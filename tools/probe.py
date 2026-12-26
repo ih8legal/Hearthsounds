@@ -30,12 +30,21 @@ if __name__ == '__main__':
                     if on:
                         f2 = parts.file(on[0]); own = f2.owner(on[1]) if f2.kind(on[1]) != "GameObject" else on[1]
                         print("USES", title, k, {a: b for a, b in v.items() if isinstance(b, (int, float)) and b}); deep((on[0], own), f"{title} > {k}", seen)
+    import re
+    def rows(title, ref):
+        thing = parts.numbered(ref, "GameObject"); out = {}
+        for t in parts.file(thing[0]).parts(thing[1]):
+            for k, v in t.items():
+                if isinstance(v, list):
+                    for row in v:
+                        if isinstance(row, dict) and "m_Type" in row:
+                            m = re.search(r"([\w ]+)\.prefab:([0-9a-f]{32})", str(row)); out[row["m_Type"]] = m and (m[1], m[2])
+        print("ROWS", title, {k: v[0] if v else None for k, v in out.items() if k in (1, 2, 3, 4, 5, 6, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 80, 81, 82, 83, 84, 85) or (v and ("ummon" in v[0] or "Play" in v[0] and "In" in v[0]))}, flush=True)
+        return out
+    W = [m for m in re.findall(r"REF (Card_Play_Weapon\w*)\.prefab:([0-9a-f]{32})", open("/dev/null").read())]
     seen = set()
-    deep("x.prefab:563aacc1b2a435441988eae90cf8de94", "Fireball", seen)
-    from plays import found_in
-    from card_links import read_tables
-    want = {"CORE_EX1_298": "Ragnaros", "CORE_EX1_543": "KingKrush", "CORE_ICC_314": "LichKing", "RLK_116": "newer"}
-    defs = {parts.cards[c]: c for c in want if c in parts.cards}
-    for _, got in reader.many("Card definitions", set(defs), parts.where, found_in):
-        for n, d in got.items():
-            for ref in d["uses"].get("m_CustomSummonSpellPath", []): deep(ref, want[defs[n]], seen)
+    loc = rows("LOCATION", "61e7cfa731bbf0f4da2199efe5d4b6a5"); hero = rows("HERO", "c7908ae61ab34412aa7f5a9bf3c89cf2")
+    for k in (2, 24, 25): 
+        if loc.get(k): deep("x.prefab:" + loc[k][1], f"LOCATION {k}", seen)
+    if hero.get(2): deep("x.prefab:" + hero[2][1], "HERO 2", seen)
+    tables(parts, 'WEAPON', '71f767d4f10681a45ac853936d1db800')
