@@ -291,7 +291,7 @@ class Stage(Cast):
         thing = self.thing(given)
         visible = bool(self.now(visible, now))
         if thing == ACTOR:
-            self.show.actor.shown.append((now, visible))
+            self.show.actor.seen.append((now, visible))
         elif isinstance(thing, int):
             for i in self.show.below(thing) if below else [thing]:
                 self.show.visible[i].append((now, visible))

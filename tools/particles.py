@@ -10,8 +10,8 @@ degrees for shapes and in radians for the particles themselves:
 - rate: how many particles come in a second. far: how many for each unit that the system moves.
 - bursts: [[second, how many, how often, how many seconds in between, how likely], ...]
 - shape: where particles begin and which way they fly, see below. Without one they all begin in the middle.
-- life, speed, size, turn, color, gravity: what a particle starts with. Size and turn are three numbers if each direction
-  has its own. flips: the share of particles that turn the other way.
+- life, speed, size, turn, color, gravity: what a particle starts with. Size and turn are {x, y, z} if each direction has
+  its own. flips: the share of particles that turn the other way.
 - grows, spins, fades: what becomes of the size, turn and color over a particle's life. Size and color are multiplied with
   that, and "spins" is how fast it turns.
 - moves: {x, y, z, orbit, around, out, times, world}. This speed comes on top of a particle's own.
@@ -96,7 +96,7 @@ def curves(fields, separate, first, others, times=1):
     """One number for all directions, or one for each."""
     if not separate:
         return curve(fields[first], times)
-    return [curve(fields[name], times) for name in others]
+    return {axis: curve(fields[name], times) for axis, name in zip("xyz", others)}
 
 
 def _gradient(fields):
@@ -182,10 +182,10 @@ def shape(fields):
 
 def _velocity(fields):
     out = _directions(fields)
-    orbit = [curve(fields[f"orbital{axis}"]) for axis in "XYZ"]
-    if not is_always(orbit, 0):
+    orbit = {axis.lower(): curve(fields[f"orbital{axis}"]) for axis in "XYZ"}
+    if not all(is_always(turn, 0) for turn in orbit.values()):
         out["orbit"] = orbit
-        out["around"] = [curve(fields[f"orbitalOffset{axis}"]) for axis in "XYZ"]
+        out["around"] = {axis.lower(): curve(fields[f"orbitalOffset{axis}"]) for axis in "XYZ"}
     if not is_always(curve(fields["radial"]), 0):
         out["out"] = curve(fields["radial"])
     if not is_always(curve(fields["speedModifier"]), 1):
@@ -372,6 +372,8 @@ def longest(made, stops):
     """After how many seconds the last particle is gone. `stops` is when it makes no new ones, or None."""
 
     def most(value):
+        if isinstance(value, dict):
+            return max(most(x) for x in value.values())
         if not isinstance(value, list):
             return value
         return max(most(x) for row in value for x in (row[1:] if isinstance(row, list) else [row]))
