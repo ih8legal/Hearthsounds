@@ -208,6 +208,7 @@ data class Affine(
 
     companion object {
         val NONE = Affine(1f, 0f, 0f, 0f, 1f, 0f)
+        val SWAPPED = Affine(0f, 1f, 0f, 1f, 0f, 0f)
 
         fun move(
             x: Float,

@@ -126,7 +126,6 @@ class Common(unittest.TestCase):
             "_TEXTURETYPE_AAAA", "_SECONDTEXTURE_MASK", "_SECONDTEXTURETYPE_RGBR", floats={"_TextureType": 1}
         )
         self.assertEqual((found["main"]["kind"], found["with"]["kind"]), (2, 1))
-        self.assertEqual(found["with"]["color"], [1, 1, 1, 1])
 
     def test_a_second_texture(self):
         move = [0.5, 0, 0.1, 0.2]
@@ -135,6 +134,10 @@ class Common(unittest.TestCase):
         found = self.of("_SECONDTEXTURE_ADD", floats={"_ColorMul2": 3}, Color2=[1, 0, 0, 0.5])
         self.assertEqual((found["with"]["adds"], found["with"]["color"]), (True, [3, 0, 0, 0.5]))
         self.assertNotIn("with", self.of("_SECONDTEXTURE_FLOWMAP"))
+
+    def test_a_mask_only_says_how_much_can_be_seen(self):
+        found = self.of("_SECONDTEXTURE_MASK", Color2=[0, 0, 0, 0], floats={"_SecondTexSwapUV": 1})
+        self.assertEqual((found["with"]["fades"], found["with"]["swap"], "color" in found["with"]), (True, True, False))
 
     def test_colors_from_dark_to_light(self):
         ramp = {"LastColor": [0, 0, 1, 0], "MidColor": [0, 1, 1, 0], "WhiteColor": [1, 1, 1, 0]}

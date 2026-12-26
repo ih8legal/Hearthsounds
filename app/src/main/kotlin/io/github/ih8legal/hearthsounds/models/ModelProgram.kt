@@ -60,7 +60,7 @@ class ModelProgram(
 
     private fun spot(name: String): String {
         val step = steps.getValue(name)
-        val from = (if (step.global) "ground" else if (step.second) "b" else "a") + if (step.swap) ".yx" else ""
+        val from = if (step.global) "ground" else if (step.second) "b" else "a"
         return "spot($from, ${name}X, ${name}Y)"
     }
 
@@ -95,7 +95,9 @@ class ModelProgram(
                 appendLine("  vec4 s = ${sample("with")};")
                 kind("s", second.kind)
                 if (second.color != null) appendLine("  s *= withColor;")
-                if (second.by == null) appendLine(if (second.adds) "  t.rgb += s.rgb;" else "  t *= s;")
+                if (second.by == null) {
+                    appendLine(if (second.adds) "  t.rgb += s.rgb;" else if (second.fades) "  t.a *= s.a;" else "  t *= s;")
+                }
             }
             if (paint.ramp != null) {
                 appendLine("  float v = clamp(t.r, 0.0, 1.0);")
@@ -104,7 +106,10 @@ class ModelProgram(
             }
             if (paint.dissolve != null) appendLine("  float k = ${if (paint.dissolvesWithSecond) "s" else "t"}.a;")
             // How much of it there is, whatever its texture says about that.
-            if (paint.mixed) appendLine("  float all = ${if (paint.color != null) "color.a" else "1.0"}${if (paint.points) " * tinted.a" else ""};")
+            if (paint.mixed) {
+                val others = listOfNotNull("color.a".takeIf { paint.color != null }, "tinted.a".takeIf { paint.points }, "s.a".takeIf { second?.fades == true })
+                appendLine("  float all = ${others.ifEmpty { listOf("1.0") }.joinToString(" * ")};")
+            }
             if (paint.color != null) appendLine("  t *= color;")
             if (paint.points) appendLine("  t *= tinted;")
             if (paint.rim != null) {
@@ -246,7 +251,8 @@ class ModelProgram(
         tiles: Pair<Boolean, Boolean>,
     ): Affine {
         val (wide, high, right, up) = part.at(moment)
-        val start = Affine.size(wide, high, 0f, 0f).then(Affine.move(right, up))
+        val placed = Affine.size(wide, high, 0f, 0f).then(Affine.move(right, up))
+        val start = if (swap) placed.then(Affine.SWAPPED) else placed
         if (size != null && move != null) {
             // An effect stretches, turns and moves. With a flow map its own part of the texture doesn't count.
             val (width, height, middleX, middleY) = size.at(moment)

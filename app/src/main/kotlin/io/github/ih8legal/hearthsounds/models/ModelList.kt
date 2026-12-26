@@ -216,6 +216,7 @@ class PaintTexture(
     /** Which part of it: how wide and high, and how far to the right and up. */
     val part: Numbers,
     val second: Boolean = false,
+    /** Right and up are swapped after that. */
     val swap: Boolean = false,
     val turn: Numbers? = null,
     val roll: Numbers? = null,

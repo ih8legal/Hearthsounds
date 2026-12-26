@@ -10,7 +10,7 @@ the ones that show. The app does them in this order:
 - fade: [height, share]. The texture has two pictures of this height, one above the other. The share is of the upper
   one.
 - with: a second texture whose colors are added to the main one ("adds"), or that it is multiplied with, or that moves
-  its place about like push does ("by": [right, up]).
+  its place about like push does ("by": [right, up]). If it "fades", only the alphas are multiplied.
 - ramp: three colors one after the other, for dark, for the place "at", and for light. The main texture's red says
   which.
 - color: what all of that is multiplied with.
@@ -40,7 +40,7 @@ the ones that show. The app does them in this order:
 A texture is {"texture": which, "part": [width, height, right, up]}, and maybe with
 
 - second: it is placed by the points' second place on textures
-- swap: right and up are swapped before anything else
+- swap: right and up are swapped after that
 - turn: [angle, angle for each second], around its middle
 - roll: how far it moves in a second
 - kind: 1 if red is the alpha too, 2 if the alpha is everything, 3 if its brightness is everything, and 4 if the
@@ -554,10 +554,12 @@ def _common(stuff):
         )
         if second and how == 1:
             out["with"] = second | {"by": move[2:]}
-        elif second:
+        elif second and how == 2:
             own = stuff.vector("_Color2")
-            second["color"] = [*times(own[:3], stuff.number("_ColorMul2", 1)), own[3]]
-            out["with"] = second | ({"adds": True} if how == 2 else {})
+            out["with"] = second | {"color": [*times(own[:3], stuff.number("_ColorMul2", 1)), own[3]], "adds": True}
+        elif second:
+            # A mask has a color too, but it is black for most of them, and they still show the main texture's colors.
+            out["with"] = second | {"fades": True}
     if pick("Coloring", ("NONE", "RAMP", "LOOKUP")) == 1:
         colors = [stuff.vector(name)[:3] for name in ("_LastColor", "_MidColor", "_WhiteColor")]
         out["ramp"] = {

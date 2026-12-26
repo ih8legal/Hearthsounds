@@ -140,7 +140,7 @@ class ModelTest {
     fun `a program only has the steps of its paint`() {
         val program = program(moving)
         assertEquals(mapOf("mainTexture" to 0, "maskTexture" to 2), program.textures)
-        for (step in listOf("texture(mainTexture, p)", "t *= texture(maskTexture, spot(b.yx, maskX, maskY))", "t *= color", "(t.rgb + light) * t.a")) {
+        for (step in listOf("texture(mainTexture, p)", "t *= texture(maskTexture, spot(b, maskX, maskY))", "t *= color", "(t.rgb + light) * t.a")) {
             assertTrue(step, step in program.fragment)
         }
         for (other in listOf("effectTexture", "glowTexture", "recording", "smoothstep")) assertFalse(other, other in program.fragment)
@@ -167,6 +167,20 @@ class ModelTest {
         assertTrue("float k = s.a;" in pushes.fragment)
         assertFalse("s *= withColor;" in pushes.fragment)
         assertTrue("s *= withColor;" in program(""""with": {$second, "color": [1, 0, 0, 1]}""").fragment)
+    }
+
+    @Test
+    fun `a mask only says how much can be seen`() {
+        val mask = """"with": {"texture": 1, "part": [1, 1, 0, 0], "fades": true}"""
+        assertTrue("t.a *= s.a;" in program(mask).fragment)
+        assertTrue("float all = color.a * s.a;" in program("""$mask, "mixed": true""").fragment)
+    }
+
+    @Test
+    fun `a texture is placed before it is swapped, and then it moves`() {
+        val numbers = program(""""mask": {"texture": 1, "part": [2, 1, 0, 0.7], "swap": true, "roll": [0.1, 0]}""").numbers(moment = 0.0, seconds = 1.0)
+        assertArrayEquals(floatArrayOf(0f, 1f, 0.8f), numbers.getValue("maskX"), 0.0001f)
+        assertArrayEquals(floatArrayOf(2f, 0f, 0f), numbers.getValue("maskY"), 0.0001f)
     }
 
     @Test

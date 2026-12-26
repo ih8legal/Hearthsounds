@@ -186,6 +186,16 @@ class OldAnimations(unittest.TestCase):
         self.assertEqual(self.animation.material(e.crc(""), {1: ("_Color", True)}, 1), {"_Color": {3: 0.5}})
         self.assertEqual([e.inside_of(self.animation, t) for t in (0.5, 2.5, 5)], [0.5, 0.5, 1])
 
+    def test_the_oldest_ones_say_it_in_another_way(self):
+        curves = {"_TintColor.a": 0.5, "_MainTex.offset.y": 2, "_Strength": 3}
+        floats = [
+            {"path": "", "classID": 21, "attribute": name, "curve": {"m_Curve": [key(0, value)]}}
+            for name, value in curves.items()
+        ]
+        names = {1: ("_TintColor", True), 2: ("_MainTex_ST", True), 3: ("_Strength", False)}
+        found = e.OldAnimation({"m_FloatCurves": floats}).material(e.crc(""), names, 1)
+        self.assertEqual(found, {"_TintColor": {3: 0.5}, "_MainTex_ST": {3: 2}, "_Strength": 3})
+
     def test_one_that_is_over_lets_go(self):
         actor = e.Actor(mock.Mock(posed=e.Show.posed, matrix=lambda *_: NOWHERE))
         self.animation.repeats = False
