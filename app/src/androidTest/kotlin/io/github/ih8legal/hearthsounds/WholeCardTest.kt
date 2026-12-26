@@ -48,6 +48,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Response
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -161,6 +162,15 @@ class WholeCardTest {
             }
             assertTrue("It didn't try to draw them", asked.isNotEmpty())
             loader.shutdown()
+        }
+
+    /** The server has none for this card, but for the one that was printed again. */
+    @Test
+    fun aReprintHasTheArtOfTheOriginal() =
+        runBlocking {
+            val (reprint, original) = listOf("LEG_RLK_079", "RLK_079").map { id -> loadArt(app, index.artUrl(id), whole = true) }
+            assertTrue(checkNotNull(reprint).sameAs(original))
+            assertNull(loadArt(app, index.artUrl("LEG_NO_SUCH_CARD"), whole = true))
         }
 
     @Test

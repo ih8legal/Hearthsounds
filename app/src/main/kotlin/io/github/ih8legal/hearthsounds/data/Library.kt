@@ -65,11 +65,6 @@ enum class Sort(
     }
 }
 
-data class ClassSection(
-    val classId: String,
-    val cards: List<Card>,
-)
-
 /** Lower case with accents, apostrophes and other marks removed, so "ghuun" finds "G'huun". */
 fun searchKey(text: String): String =
     Normalizer
@@ -105,16 +100,3 @@ fun CardIndex.matching(
         card.isIn(setId) && filters.matches(card) && words.all(card.searchName::contains)
     }
 }
-
-/** Matching cards grouped by class. A card with several classes is in each of them. */
-fun CardIndex.sections(
-    setId: String,
-    query: String,
-    filters: Filters,
-    sort: Sort,
-): List<ClassSection> =
-    matching(setId, query, filters)
-        .flatMap { card -> card.classes.map { it to card } }
-        .groupBy({ it.first }, { it.second })
-        .map { (classId, cards) -> ClassSection(classId, sort.sort(cards)) }
-        .inClassOrder(ClassSection::classId)

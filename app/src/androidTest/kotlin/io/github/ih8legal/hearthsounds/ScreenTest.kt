@@ -94,9 +94,12 @@ abstract class ScreenTest(
         Phone.screenshot(name)
     }
 
-    /** Scrolls the list that is on top. The library's pages and the list below an open sheet can scroll as well. */
+    /** The list that is on top. The one below an open sheet can scroll as well, and so can pages, but not up and down. */
+    protected fun list(): SemanticsNodeInteraction =
+        compose.onAllNodes(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onLast()
+
     protected fun scrollTo(text: String) {
-        compose.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(text, substring = true))
+        list().performScrollToNode(hasText(text, substring = true))
     }
 
     protected val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
@@ -109,16 +112,18 @@ abstract class ScreenTest(
     /** The pages next to this one are made ahead of time, so what is on them can be found before it has a place. */
     protected val isOnScreen = SemanticsMatcher("is on the screen") { it.layoutInfo.isPlaced && !it.boundsInRoot.isEmpty }
 
-    protected fun chooseAllCards() {
+    protected fun chooseSet(name: String) {
         button("change set").performClick()
-        text("All cards").performClick()
+        text("Choose a set")
+        scrollTo(name)
+        text(name).performClick()
         // The pages change a moment later, together with the name at the top.
-        button("All cards, change set")
+        button("$name, change set")
         compose.waitForIdle()
     }
 
     protected fun findCard(name: String): SemanticsNodeInteraction {
-        chooseAllCards()
+        button("All cards, change set")
         compose.onNode(hasSetTextAction()).performTextReplacement(name)
         // Whole cards have their name in the picture.
         val card = (hasText(name) or hasContentDescription(name)) and !hasSetTextAction()

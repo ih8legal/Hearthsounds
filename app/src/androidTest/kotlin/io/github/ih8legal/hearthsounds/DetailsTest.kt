@@ -2,7 +2,9 @@ package io.github.ih8legal.hearthsounds
 
 import android.os.Build
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -11,9 +13,14 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -64,6 +71,13 @@ class DetailsTest : ScreenTest(details = true) {
         moves: Boolean = true,
     ) {
         text(view).performScrollTo().performClick()
+        waitFor(view, moves)
+    }
+
+    private fun waitFor(
+        view: String,
+        moves: Boolean,
+    ) {
         compose.waitUntilAtLeastOneExists(hasText(view) and isSelected(), WAIT_MS)
         compose.waitUntil("the picture is loaded", WAIT_MS) {
             compose.onAllNodesWithTag("loading art", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
@@ -106,6 +120,29 @@ class DetailsTest : ScreenTest(details = true) {
         compose.onNodeWithTag("picture").performClick()
         button("Close")
         shot("37-card-full-screen")
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
+    fun aSwipeOnTheCardGoesToTheNextView() {
+        openCard("Dark Deacon")
+        val picture = compose.onNodeWithTag("picture")
+        val card = picture.getUnclippedBoundsInRoot().height
+        picture.performTouchInput { swipeLeft() }
+        waitFor("Golden card", moves = true)
+        picture.performTouchInput { swipeLeft() }
+        waitFor("Art", moves = false)
+        assertTrue(picture.getUnclippedBoundsInRoot().height < card)
+        // The last button only comes into view when its picture does.
+        picture.performTouchInput { swipeLeft() }
+        waitFor("Golden art", moves = true)
+        picture.performTouchInput { swipeLeft() }
+        waitFor("Signature art", moves = true)
+        compose.onNode(hasText("Signature art")).assertIsDisplayed()
+        assertTrue(picture.getUnclippedBoundsInRoot().height > card)
+        repeat(4) { picture.performTouchInput { swipeRight() } }
+        waitFor("Card", moves = false)
+        assertEquals(card, picture.getUnclippedBoundsInRoot().height)
     }
 
     @Test
