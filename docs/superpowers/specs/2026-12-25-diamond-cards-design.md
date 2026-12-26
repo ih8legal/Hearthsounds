@@ -24,8 +24,9 @@ A diamond card has no art. Its definition names a model instead (`m_DiamondModel
 
 Blizzard's card library has no diamond cards, but some of Blizzard's news do, for example [Stormwind](https://hearthstone.blizzard.com/en-us/news/23686106), [Alterac Valley](https://hearthstone.blizzard.com/en-us/news/23751630), [Sunken City](https://news.blizzard.com/en-us/article/23784367), [Castle Nathria](https://news.blizzard.com/en-us/article/23831402), [Lich King](https://news.blizzard.com/en-gb/article/23882861), [Titans](https://news.blizzard.com/en-gb/article/23973122), [Badlands](https://news.blizzard.com/en-us/article/24008692) and [Black Empire](https://hearthstone.blizzard.com/en-us/news/24297200). Our cards were compared with those. For all others, what the paint programs do was worked out from what their materials have, and every scene was looked at in four moments, on its card. `DiamondCardTest` tries every program on the emulator, and draws some cards.
 
-- `m_DiamondPlaneRTT_CearColor` is not what can be seen behind a scene. The game only clears the scene's picture with it.
-- Isiset's own mesh for the opening (`m_DiamondPlaneRTT_Hand`) would stretch her scene. Blizzard's picture of her card doesn't show that, so the list leaves such a mesh out.
+- `m_DiamondPlaneRTT_CearColor` is not what can be seen behind a scene. The game fills the scene's picture with it, but see-through. It only gets into the edges, like the thin red line around the scene on Blizzard's picture of Rommath.
+- The game lays that picture on the card as if its colors weren't mixed with their alpha yet. So a glow over the frame is much weaker than one over the figure. Blizzard's pictures of Rommath and Varian show it.
+- Some cards have a mesh of their own for the opening (`m_DiamondPlaneRTT_Hand`). Two of them are left out. Isiset's would stretch her scene, which Blizzard's picture of her card doesn't show. Y'Shaarj's has no gap under the name, so a strip of his scene would hide half of the gem there. There is no picture of that card to compare with.
 - Blizzard's pictures up to June 2026 have the kind of a minion in white. In the game's files it is dark blue on diamond cards by now, and the app goes by those.
 
 ## Approaches

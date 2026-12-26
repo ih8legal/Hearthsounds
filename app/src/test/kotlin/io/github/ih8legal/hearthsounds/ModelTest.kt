@@ -22,7 +22,7 @@ class ModelTest {
             "textures": [[0, 64, 32, 10, 0, 1, 100, 200], [0, 256, 8, 4, 1, 1, 300, 400], [0, 16, 16, 4, 0, 0, 500, 600]],
             "meshes": [{"points": [1, 4, 288, 9], "corners": [0, 6, 2], "pieces": [[0, 6], [6, 12]], "at": [0, 4, 32], "uv": [24, 2, 32], "uv2": [26, 2, 32], "number": [28, 4, 32]}],
             "cards": {"ID": 0},
-            "models": [{"length": 10, "idle": [2, 8], "view": [0, 0.3, 3], "backdrop": 0, "plane": 0,
+            "models": [{"length": 10, "idle": [2, 8], "view": [0, 0.3, 3], "clear": [1, 0, 0.5], "backdrop": 0, "plane": 0,
               "recordings": [{"texture": 1, "points": 100, "frames": 5, "rate": 10, "span": 5.5}],
               "things": [
                 {"mesh": 0, "piece": 1, "paint": {"cuts": true}, "when": [[1, 3], [5, 6]],
@@ -45,7 +45,7 @@ class ModelTest {
     fun `the list says what a card's scene needs`() {
         assertNull(list.model("OTHER"))
         assertEquals(setOf(0, 1, 2), model.textures)
-        assertEquals(listOf(setOf(0), 0, null), listOf(model.meshes, model.backdrop, model.wall))
+        assertEquals(listOf(setOf(0), listOf(1f, 0f, 0.5f), 0, null), listOf(model.meshes, model.clear, model.backdrop, model.wall))
         assertEquals(16L..35L, list.piece(0).range)
         val mesh = list.mesh(0)
         assertEquals(listOf(listOf(0, 6), listOf(6, 12), listOf(6, 12)), listOf(0, 1, 2).map(mesh::piece))

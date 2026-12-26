@@ -184,14 +184,21 @@ class Models(unittest.TestCase):
     a texture for what is behind the scene."""
 
     NUMBERS = {"plane": "in.fbx:" + "a" * 32, "wall": "behind.fbx:" + "a" * 32, "backdrop": "sky.png:" + "c" * 32}
+    BLACK = dict.fromkeys("rgba", 0.0)
 
-    def model(self, own, share=1):
-        """`share` is how much of the picture's width the mesh shows. It is as wide as high, and shows all of its height."""
-        points = struct.pack("<10f", 0, 0, 0, 0, 0, 2, 9, 2, share, 1)
+    def model(self, own, share=1, corners=(0, 1, 2)):
+        """The mesh is a square whose corners go around, and whose upper right one is the third. `share` is how much of
+        the picture's width it shows."""
+        square = [(0, 0), (0, 1), (1, 1), (1, 0)]
+        points = b"".join(struct.pack("<5f", right * 2, 9, up * 2, right * share, up) for right, up in square)
         used = channels((0, (0, 0, 3)), (4, (12, 0, 2)))
-        data = {"m_VertexCount": 2, "m_DataSize": list(points), "m_Channels": used}
+        data = {"m_VertexCount": 4, "m_DataSize": list(points), "m_Channels": used}
+        triangles = list(struct.pack(f"<{len(corners)}H", *corners))
         things = {1: thing("root", 2), 2: placed(1), 3: thing("plane", 4, 5), 4: placed(3)}
-        things |= {5: ("MeshFilter", {"m_Mesh": link(6)}), 6: ("Mesh", mesh(m_VertexData=data))}
+        things |= {
+            5: ("MeshFilter", {"m_Mesh": link(6)}),
+            6: ("Mesh", mesh(m_VertexData=data, m_IndexBuffer=triangles)),
+        }
         models = d.Models(some_parts({"one": Things(things)}), "6000")
         models.parts.numbered = lambda number, kind: ("one", {"a": 3, "c": 7}[number[0]])
         models.lists = types.SimpleNamespace(
@@ -199,17 +206,22 @@ class Models(unittest.TestCase):
             model=lambda mesh, fields: fields["uv"],
             texture=lambda texture: texture,
         )
-        return models.model(("one", 1), own)
+        return models.model(("one", 1), {"clear": self.BLACK} | own)
 
     def test_a_card_can_bring_its_own(self):
-        found = self.model(self.NUMBERS)
-        self.assertEqual([found[name] for name in self.NUMBERS], [4, 6, ("one", 7)])
+        found = self.model(self.NUMBERS | {"clear": {"r": 1.0, "g": 0.0, "b": 0.0118, "a": 1.0}})
+        self.assertEqual([found[name] for name in (*self.NUMBERS, "clear")], [4, 6, ("one", 7), [1, 0, 0.012]])
 
     def test_most_cards_do_not(self):
-        self.assertFalse(self.NUMBERS.keys() & self.model(dict.fromkeys(self.NUMBERS, "")).keys())
+        self.assertFalse({*self.NUMBERS, "clear"} & self.model(dict.fromkeys(self.NUMBERS, "")).keys())
 
     def test_a_mesh_that_stretches_the_picture_is_left_out(self):
         self.assertEqual(["plane" in self.model(self.NUMBERS, share) for share in (0.92, 0.99)], [False, True])
+
+    def test_a_mesh_that_shows_the_scene_under_the_name_is_left_out(self):
+        for corners in ((0, 1, 2, 2, 3, 0), (0, 3, 2), (0, 2, 3)):
+            self.assertNotIn("plane", self.model(self.NUMBERS, corners=corners))
+        self.assertIn("plane", self.model(self.NUMBERS, corners=(0, 1, 2, 0, 3, 3)))
 
 
 class Meshes(unittest.TestCase):
