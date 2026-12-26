@@ -8,7 +8,7 @@ degrees for shapes and in radians for the particles themselves:
 - world: its particles stay where they are when the system moves. scaling: 0 if it is as large as everything above it
   makes it, 1 if only its own size counts, and 2 if that is only so for where its particles begin.
 - rate: how many particles come in a second. far: how many for each unit that the system moves.
-- bursts: [[second, how many, how often, how many seconds in between, how likely], ...]
+- bursts: [{at, count, times, every, likely}, ...]: when, how many, how often, how many seconds in between, and how likely
 - shape: where particles begin and which way they fly, see below. Without one they all begin in the middle.
 - life, speed, size, turn, color, gravity: what a particle starts with. Size and turn are {x, y, z} if each direction has
   its own. flips: the share of particles that turn the other way.
@@ -17,13 +17,13 @@ degrees for shapes and in radians for the particles themselves:
 - moves: {x, y, z, orbit, around, out, times, world}. This speed comes on top of a particle's own.
 - pulls: {x, y, z, world}: how much faster it gets in each second.
 - brakes: {most, x, y, z, world, damp, drag, bySize, bySpeed}: how it is slowed down.
-- inherits: [0 for once or 1 for always, how much]: what it gets of the speed that the system moves with.
+- inherits: {always, share}: how much it gets of the speed that the system moves with, once or always.
 - noise: {strength, x, y, z, often, octaves, weaker, denser, scrolls, moves, turns, sizes, calm}
 - sheet: {across, down, frame, start, cycles, row}: its texture has several pictures. "row" is there if only one row is
   used: -1 for any, or which one.
-- spinsBySpeed: [how fast it turns, slowest, fastest]
-- subs: [[system, when, what it takes along, how likely], ...]: other systems that start at a particle: 0 when it begins, and
-  2 when it is over.
+- spinsBySpeed: {turn, from, to}: how fast it turns, for its speed between those two.
+- subs: [{system, dies, takes, likely}, ...]: other systems that start at a particle, or where it dies, and what they take
+  along: 1 for its color, 2 for its size, 4 for its turn, or the sum.
 - trail: {life, width, ratio, ...}: a ribbon that a particle leaves behind.
 - face: how it is painted: {mode, align, pivot, stretch, flip, largest}. The modes are 0 for a square that looks at us, 1 for
   one that is stretched along its way, 2 for one that lies flat, 3 for one that stands, and 4 for a mesh.
@@ -154,6 +154,16 @@ def _directions(fields, names="xyz"):
     """{direction: number} for the ones that aren't nothing."""
     made = {name[-1].lower(): curve(fields[name]) for name in names}
     return {name: value for name, value in made.items() if not is_always(value, 0)}
+
+
+def _burst(fields):
+    out = {"at": number(fields["time"]), "count": curve(fields["countCurve"])}
+    given = {
+        "times": (fields["cycleCount"], 1),
+        "every": (number(fields["repeatInterval"]) if fields["cycleCount"] != 1 else 0, 0),
+        "likely": (number(fields["probability"]), 1),
+    }
+    return out | {name: value for name, (value, usual) in given.items() if value != usual}
 
 
 def shape(fields):
@@ -322,18 +332,8 @@ def system(fields):
         for name, field in (("rate", "rateOverTime"), ("far", "rateOverDistance")):
             if not is_always(curve(emits[field]), 0):
                 out[name] = curve(emits[field])
-        out["bursts"] = [
-            [
-                number(b["time"]),
-                curve(b["countCurve"]),
-                b["cycleCount"],
-                number(b["repeatInterval"]),
-                number(b["probability"]),
-            ]
-            for b in emits["m_Bursts"][: emits["m_BurstCount"]]
-        ]
-        if not out["bursts"]:
-            del out["bursts"]
+        bursts = [_burst(burst) for burst in emits["m_Bursts"][: emits["m_BurstCount"]]]
+        out |= {"bursts": bursts} if bursts else {}
     if module("Shape"):
         out["shape"] = shape(module("Shape"))
     made = {
@@ -343,11 +343,15 @@ def system(fields):
         "moves": _velocity,
         "pulls": lambda m: (found := _directions(m)) and found | ({"world": True} if m["inWorldSpace"] else {}),
         "brakes": _brakes,
-        "inherits": lambda m: [m["m_Mode"], curve(m["m_Curve"])],
+        "inherits": lambda m: {"share": curve(m["m_Curve"])} | ({"always": True} if m["m_Mode"] == 1 else {}),
         "noise": _noise,
         "sheet": _sheet,
         "trail": _trail,
-        "spinsBySpeed": lambda m: [curve(m["curve"]), *(number(m["range"][a]) for a in "xy")],
+        "spinsBySpeed": lambda m: {
+            "turn": curve(m["curve"]),
+            "from": number(m["range"]["x"]),
+            "to": number(m["range"]["y"]),
+        },
     }
     names = {"grows": "Size", "spins": "Rotation", "fades": "Color", "moves": "Velocity", "pulls": "Force"}
     names |= {"brakes": "ClampVelocity", "inherits": "InheritVelocity", "noise": "Noise", "sheet": "UV"}
@@ -360,12 +364,20 @@ def system(fields):
     return out
 
 
+BIRTH, DEATH = 0, 2
+
+
 def after(fields):
-    """[(reference to another system, when, what it takes along, how likely)] for the ones that start at a particle."""
+    """[(reference to another system, about)] for the ones that start at a particle."""
     module = fields["SubModule"]
-    if not module["enabled"]:
-        return []
-    return [(s["emitter"], s["type"], s["properties"], number(s["emitProbability"])) for s in module["subEmitters"]]
+    out = []
+    for sub in module["subEmitters"] if module["enabled"] else ():
+        if sub["type"] in (BIRTH, DEATH):
+            about = {"dies": True} if sub["type"] == DEATH else {}
+            about |= {"takes": sub["properties"]} if sub["properties"] else {}
+            likely = number(sub["emitProbability"])
+            out.append((sub["emitter"], about | ({"likely": likely} if likely != 1 else {})))
+    return out
 
 
 def longest(made, stops):

@@ -26,7 +26,7 @@ and places on Blizzard's server, and no picture or model.
 - things: like in diamond_models.py, in the order in which they are painted. Things with "system" are particles, see
   particles.py. They have no mesh, or the one that each of the particles is. "plays" has [from, until it makes no new
   ones, until all are gone], and the last two are null if that never happens. "subs" has other systems that start at a
-  particle: [number of the thing, when, what it takes along, how likely]. Those have no "plays".
+  particle. Those have no "plays".
 
 All places are around the middle of the minion's place on the board: to the right, up from the board, and away from us.
 """
@@ -95,7 +95,7 @@ class Entrances(Models):
         self.odd.update({f"{what}" for what in show.odd} | {f"action {what}" for what in show.stage.unknown})
         length = min(LONGEST, show.lands + AFTER)
         found, subs = [], self._subs(show)
-        started = {j for some in subs.values() for j, *_ in some}
+        started = {j for some in subs.values() for j, _ in some}
         for i, node in enumerate(show.nodes):
             if not node.materials or not (node.mesh or node.system) or not (node.drawn or i in show.visible):
                 continue
@@ -109,7 +109,7 @@ class Entrances(Models):
         found.sort(key=lambda one: one[:-1])
         numbers = {i: at for at, (*_, i, _, made) in enumerate(found) if "system" in made}
         for *_, i, _, made in found:
-            own = [[numbers[j], *about] for j, *about in subs.get(i, ()) if j in numbers]
+            own = [{"system": numbers[j]} | about for j, about in subs.get(i, ()) if j in numbers]
             if own and "system" in made:
                 made["subs"] = own
         things = [made for *_, made in found]
@@ -135,13 +135,13 @@ class Entrances(Models):
         return out, heard(show.stage), rounded([show.stage.voice], 3)[0]
 
     def _subs(self, show):
-        """{thing: [(another thing, when, what it takes along, how likely)]} for particles that start others."""
+        """{thing: [(another thing, about that)]} for particles that start others."""
         out = {}
         for i, node in enumerate(show.nodes):
-            for reference, *about in particles.after(node.system) if node.system else ():
+            for reference, about in particles.after(node.system) if node.system else ():
                 other = show.by_place(reference["m_PathID"]) if not reference["m_FileID"] else None
                 if other is not None and other != i:
-                    out.setdefault(i, []).append((other, *about))
+                    out.setdefault(i, []).append((other, about))
         return out
 
     def _order(self, show, i, made):
