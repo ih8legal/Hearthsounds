@@ -9,7 +9,7 @@ import kotlinx.coroutines.sync.withPermit
  * Fetches parts of the game's files. Android asks Blizzard directly; the browser asks our same-origin relay.
  * The transport is platform-specific, while retrying servers and unpacking game files are shared.
  */
-class GameServers {
+class GameServers(\n    private val fetchRange: suspend (server: String, path: String, range: LongRange) -> ByteArray = ::downloadRange,\n) {
     private val downloads = Semaphore(MAX_DOWNLOADS)
     private val silentSince = mutableMapOf<String, Long>()
     private val silenceLock = Mutex()
@@ -51,7 +51,7 @@ class GameServers {
 
     private suspend fun download(server: String, place: GamePlace): ByteArray {
         try {
-            val bytes = downloadRange(server, place.path, place.range)
+            val bytes = fetchRange(server, place.path, place.range)
             val unpacked = place.unpack(bytes)
             silenceLock.withLock { silentSince.remove(server) }
             return unpacked
