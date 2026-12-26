@@ -1,9 +1,8 @@
 package io.github.ih8legal.hearthsounds.audio
 
 import io.github.ih8legal.hearthsounds.data.SoundStart
-import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import io.github.ih8legal.hearthsounds.data.putIntLE
+import io.github.ih8legal.hearthsounds.data.putShortLE
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -93,19 +92,24 @@ object Waveform {
 object WavWriter {
     private const val HEADER_BYTES = 44
 
-    fun write(
-        pcm: Pcm,
-        file: File,
-    ) {
+    fun bytes(pcm: Pcm): ByteArray {
         val dataBytes = pcm.samples.size * 2
         val frameBytes = pcm.channels * 2
-        val buffer = ByteBuffer.allocate(HEADER_BYTES + dataBytes).order(ByteOrder.LITTLE_ENDIAN)
-        buffer.put("RIFF".toByteArray()).putInt(HEADER_BYTES - 8 + dataBytes).put("WAVE".toByteArray())
-        buffer.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(pcm.channels.toShort())
-        buffer.putInt(pcm.sampleRate).putInt(pcm.sampleRate * frameBytes)
-        buffer.putShort(frameBytes.toShort()).putShort(16)
-        buffer.put("data".toByteArray()).putInt(dataBytes)
-        buffer.asShortBuffer().put(pcm.samples)
-        file.writeBytes(buffer.array())
+        val out = ByteArray(HEADER_BYTES + dataBytes)
+        "RIFF".encodeToByteArray().copyInto(out, 0)
+        out.putIntLE(4, HEADER_BYTES - 8 + dataBytes)
+        "WAVE".encodeToByteArray().copyInto(out, 8)
+        "fmt ".encodeToByteArray().copyInto(out, 12)
+        out.putIntLE(16, 16)
+        out.putShortLE(20, 1)
+        out.putShortLE(22, pcm.channels.toShort())
+        out.putIntLE(24, pcm.sampleRate)
+        out.putIntLE(28, pcm.sampleRate * frameBytes)
+        out.putShortLE(32, frameBytes.toShort())
+        out.putShortLE(34, 16)
+        "data".encodeToByteArray().copyInto(out, 36)
+        out.putIntLE(40, dataBytes)
+        for (i in pcm.samples.indices) out.putShortLE(HEADER_BYTES + i * 2, pcm.samples[i])
+        return out
     }
 }

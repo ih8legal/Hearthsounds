@@ -79,8 +79,9 @@ class LetterPainter(
                 }
             }
 
-        if (room.outline > 0 && room.outlineColor != null) {
-            paint.color = color(room.outlineColor)
+        val outlineColor = room.outlineColor
+        if (room.outline > 0 && outlineColor != null) {
+            paint.color = color(outlineColor)
             paint.style = Paint.Style.FILL_AND_STROKE
             paint.strokeJoin = Paint.Join.ROUND
             paint.strokeWidth = 2 * room.outline * size

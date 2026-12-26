@@ -2,7 +2,6 @@ package io.github.ih8legal.hearthsounds.data
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -25,7 +24,7 @@ class Loads<K : Any, V : Any>(
     private val running = HashMap<K, Deferred<V>>()
 
     /** Least recently used first. */
-    private val kept = LinkedHashMap<K, V>(16, 0.75f, true)
+    private val kept = LinkedHashMap<K, V>()
 
     /** What [load] makes, or made before. If it failed then, it is tried again. */
     suspend fun get(
@@ -34,8 +33,11 @@ class Loads<K : Any, V : Any>(
     ): V {
         val loading =
             lock.withLock {
-                kept[key]?.let { return it }
-                running.getOrPut(key) { scope.async(Dispatchers.IO) { keep(key, runCatching { load() }) } }
+                kept.remove(key)?.let {
+                    kept[key] = it
+                    return it
+                }
+                running.getOrPut(key) { scope.async(ioDispatcher) { keep(key, runCatching { load() }) } }
             }
         return loading.await()
     }

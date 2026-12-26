@@ -1,6 +1,6 @@
 package io.github.ih8legal.hearthsounds.data
 
-import java.io.IOException
+import io.github.ih8legal.hearthsounds.data.IOException
 
 /** Unpacks LZ4 blocks. The game packs some of its files with it, and Android has no decoder for it. */
 object Lz4 {

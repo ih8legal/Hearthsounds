@@ -1,7 +1,6 @@
 package io.github.ih8legal.hearthsounds.data
 
 import kotlinx.serialization.Serializable
-import java.text.Normalizer
 
 const val ALL_CARDS = "ALL"
 const val ALL_CLASSES = "ALL"
@@ -72,8 +71,7 @@ data class ClassSection(
 
 /** Lower case with accents, apostrophes and other marks removed, so "ghuun" finds "G'huun". */
 fun searchKey(text: String): String =
-    Normalizer
-        .normalize(text, Normalizer.Form.NFD)
+    normalizeNfd(text)
         .lowercase()
         .filter { it.isLetterOrDigit() || it == ' ' }
         .trim()

@@ -1,8 +1,8 @@
 package io.github.ih8legal.hearthsounds.data
 
 import kotlinx.serialization.Serializable
-import java.io.IOException
-import java.util.Base64
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
  * Where Blizzard's servers keep each sound inside the game's files, so the app can fetch one sound without the
@@ -28,7 +28,8 @@ class GameFiles(
         return if (numbers.size < 3) null else GamePlace(file, numbers.drop(1))
     }
 
-    fun header(checksum: Long): ByteArray? = headers[checksum]?.let(Base64.getDecoder()::decode)
+    @OptIn(ExperimentalEncodingApi::class)
+    fun header(checksum: Long): ByteArray? = headers[checksum]?.let(Base64.Default::decode)
 }
 
 /** One of the game's files, or an archive with several. The pieces that hold the contents begin at [start]. */

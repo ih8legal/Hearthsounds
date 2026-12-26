@@ -2,6 +2,7 @@ package io.github.ih8legal.hearthsounds.models
 
 import io.github.ih8legal.hearthsounds.art.Affine
 import io.github.ih8legal.hearthsounds.art.LookShader
+import kotlin.math.PI
 
 /**
  * The OpenGL program that paints one thing in a scene, and the numbers it needs for each moment. The program is put
@@ -220,7 +221,7 @@ class ModelProgram(
         angle: Float,
         speed: Float,
         seconds: Double,
-    ): Float = (angle + speed * seconds).mod(2 * Math.PI).toFloat()
+    ): Float = (angle + speed * seconds).mod(2 * PI).toFloat()
 
     companion object {
         private const val MIDDLE = 0.5f

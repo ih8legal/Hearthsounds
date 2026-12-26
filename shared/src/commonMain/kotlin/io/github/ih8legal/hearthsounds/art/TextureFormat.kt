@@ -1,6 +1,6 @@
 package io.github.ih8legal.hearthsounds.art
 
-import java.io.IOException
+import io.github.ih8legal.hearthsounds.data.IOException
 
 /** The formats that the game's textures have, with Unity's numbers for them. */
 object TextureFormat {

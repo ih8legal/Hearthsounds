@@ -35,6 +35,8 @@ kotlin {
             api(libs.multiplatform.foundation)
             api(libs.multiplatform.material3)
             api(libs.multiplatform.resources)
+            api(libs.kotlinx.coroutines.core)
+            api(libs.kotlinx.serialization.json)
         }
     }
 }

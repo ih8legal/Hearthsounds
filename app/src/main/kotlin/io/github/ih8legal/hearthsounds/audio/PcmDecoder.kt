@@ -34,8 +34,8 @@ object PcmDecoder {
         sound: GameSound,
         header: (Long) -> ByteArray?,
     ): Pcm {
-        if (sound.header == null) return Pcm(sound.plain(), sound.channels, sound.rate)
-        val codes = header(sound.header) ?: throw IOException("Unknown Vorbis header ${sound.header}")
+        val checksum = sound.header ?: return Pcm(sound.plain(), sound.channels, sound.rate)
+        val codes = header(checksum) ?: throw IOException("Unknown Vorbis header $checksum")
         val packets = sound.packets()
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_VORBIS, sound.rate, sound.channels)
         format.setByteBuffer("csd-0", ByteBuffer.wrap(sound.identification()))

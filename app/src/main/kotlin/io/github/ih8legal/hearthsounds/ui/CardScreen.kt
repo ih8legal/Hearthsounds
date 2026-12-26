@@ -398,9 +398,10 @@ private fun Title(
                 Text(cardText(it), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.bodyLarge)
             }
         }
-        if (!card.flavor.isNullOrBlank()) {
+        val flavor = card.flavor
+        if (!flavor.isNullOrBlank()) {
             Text(
-                card.flavor,
+                flavor,
                 style = MaterialTheme.typography.bodyLarge,
                 fontStyle = FontStyle.Italic,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -457,7 +458,7 @@ private fun Facts(
             R.string.card_class to card.classes.joinToString { Names.of(Names.classes, it) },
             // With all the details, the mana is already below the card's name.
             R.string.card_type to
-                if (card.cost == null || details) type else stringResource(R.string.type_and_mana, type, card.cost),
+                card.cost.let { if (it == null || details) type else stringResource(R.string.type_and_mana, type, it) },
             (if (card.type == "SPELL") R.string.card_school else R.string.card_minion_type) to kinds.takeIf { details },
             R.string.card_runes to card.runes.takeIf { details },
             R.string.card_rarity to card.rarity.takeIf(String::isNotBlank)?.let { Names.of(Names.rarities, it) },

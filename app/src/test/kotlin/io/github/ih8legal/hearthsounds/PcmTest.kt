@@ -3,6 +3,7 @@ package io.github.ih8legal.hearthsounds
 import io.github.ih8legal.hearthsounds.audio.Pcm
 import io.github.ih8legal.hearthsounds.audio.PcmMixer
 import io.github.ih8legal.hearthsounds.audio.WavWriter
+import io.github.ih8legal.hearthsounds.audio.write
 import io.github.ih8legal.hearthsounds.audio.Waveform
 import io.github.ih8legal.hearthsounds.data.SoundStart
 import org.junit.Assert.assertArrayEquals

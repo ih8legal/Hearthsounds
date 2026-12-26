@@ -6,7 +6,7 @@ import io.github.ih8legal.hearthsounds.data.GameFile
 import io.github.ih8legal.hearthsounds.data.GamePlace
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import java.io.IOException
+import io.github.ih8legal.hearthsounds.data.IOException
 
 /**
  * How the game draws whole cards, and where Blizzard's servers keep the textures, meshes and fonts for that. Made by
@@ -137,7 +137,7 @@ class CardLook(
 
 /** The texture's number, and which part of it: how wide and high, and how far to the right and up. */
 @Serializable
-@JvmInline
+@kotlin.jvm.JvmInline
 value class TexturePart(
     private val numbers: List<Float>,
 ) {
