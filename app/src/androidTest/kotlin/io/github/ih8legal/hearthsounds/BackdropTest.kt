@@ -97,12 +97,38 @@ class BackdropTest {
             }
         }
 
+    /** Every card in a quiet moment, and in the middle of what comes after it. */
+    @Test
+    fun allOfThem() =
+        runBlocking {
+            val cards = index.cards.filter { ArtVersion.DIAMOND in ArtVersion.of(it) }.distinctBy { it.name }
+            for ((k, some) in cards.chunked(12).withIndex()) {
+                val sheet = Bitmap.createBitmap(6 * SMALL, 4 * high(SMALL), Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(sheet)
+                canvas.drawColor(Color.rgb(20, 26, 54))
+                some.forEachIndexed { i, card ->
+                    val scene = app.diamonds.load(card, index, SMALL)
+                    val length = scene.model.length.toDouble()
+                    val idle = scene.model.idle
+                    val busy =
+                        when {
+                            idle == null -> length * 0.5
+                            idle[0] < 0.05f -> idle[1] + (length - idle[1]) * 0.45
+                            else -> idle[0] * 0.45
+                        }
+                    draw(scene, SMALL, listOf(0.02, busy / length)).forEachIndexed { j, picture ->
+                        canvas.drawBitmap(picture, i % 3 * 2f * SMALL + j * SMALL, i / 3 * high(SMALL).toFloat(), null)
+                    }
+                }
+                Phone.save(sheet, "83-all-${k.toString().padStart(2, '0')}-large")
+                println("SHEET $k " + some.joinToString { it.id })
+            }
+        }
+
     private companion object {
+        const val SMALL = 300
         const val LARGE = 600
         val LOOK =
-            listOf(
-                "SCH_351@1", "SCH_351@9", "RLK_803", "AV_143", "AV_284", "TSC_087", "TSC_908", "CATA_470", "REV_934", "SW_081", "SW_448", "BAR_048",
-                "BAR_048@5", "BAR_078", "EX1_298", "BE_259", "RLK_924", "LOE_011@8", "DMF_188", "GIL_820", "TOY_357", "TLC_810", "MIS_026", "REV_022@6.9",
-            )
+            listOf("SCH_351@5", "SCH_351@7", "DMF_188", "AV_100@5.87", "LOE_011@5", "BAR_048@9", "TSC_087@8.12", "AV_284@8.18", "FP1_030@7.5", "REV_022@2.4", "SW_081@4", "SW_448@3")
     }
 }
