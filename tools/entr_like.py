@@ -118,7 +118,7 @@ class Shower:
                     va.render(moderngl.TRIANGLES, n, first=a)
             self.fbo.color_mask = (True,) * 4; self.fbo.depth_mask = True; g.copy_framebuffer(self.flat, self.fbo); im = np.frombuffer(self.flat.read(components=4), np.uint8).reshape(self.size[1], self.size[0], 4)[::-1].astype("f4") / 255; self.raw.append(im)
             board = np.array(backdrop, "f4")[None, None] * np.array(f.get("shade") or [1, 1, 1], "f4") * (1 - .12 * ((np.indices(self.size[::-1]).sum(0) // 24) % 2))[..., None]; pic = np.clip(im[..., :3] + board * (1 - im[..., 3:]), 0, 1); out.append((f["time"], Image.fromarray((pic * 255).astype("u1"))))
-        for t in self.tex.values(): t.release()
+        for t in self.tex.values() if not getattr(self, 'keep', False) else (): t.release()
         return out
 def sheet(frames, across=6, title=""):
     w, h = frames[0][1].size; rows = (len(frames) + across - 1) // across; s = Image.new("RGB", (w * across, h * rows + 14), (20, 20, 20)); dr = ImageDraw.Draw(s); dr.text((4, 1), title, (255, 255, 255))

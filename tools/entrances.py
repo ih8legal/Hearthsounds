@@ -113,7 +113,7 @@ class Entrances(Models):
         self.lists = Lists(self.parts, self._unity)
         self.odd.update({f"{what}" for what in show.odd} | {f"action {what}" for what in show.stage.unknown})
         length = min(LONGEST, show.lands + AFTER)
-        if any(show.seen(i, length) != [] for i in show.films):
+        if any(show.shows(i, time) for i in show.films for time in moments(length)):
             raise LeftOut("it shows pictures of its own parts")
         found, subs = [], self._subs(show)
         started = {j for some in subs.values() for j, _ in some}
