@@ -18,6 +18,12 @@ for png in shots/*.png; do
   echo "SHOT-END"
 done
 rm -f shots/small.jpg
+ls shots/film | wc -l
+ffmpeg -loglevel error -y -framerate 60 -i shots/film/%03d.jpg -c:v libx264 -preset slow -crf 24 -pix_fmt yuv420p -movflags +faststart shots/film.mp4
+ls -l shots/film.mp4
+echo "FILM-BEGIN"
+base64 -w 4000 shots/film.mp4
+echo "FILM-END"
 [ -f shots/report.txt ] && echo "REPORT" && cat shots/report.txt
 if [ $result -ne 0 ]; then
   echo "FAILED TESTS"
