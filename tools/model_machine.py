@@ -10,22 +10,14 @@ its part is, as if the scene had a timeline. In the game the machine picks what 
 One machine leaves the recording alone, which begins again whenever it is over. There the states come one after the
 other, and then nothing happens until the recording is over again.
 
-The machines are made with PlayMaker. A state has a list of actions, each with some parameters. What those are is kept
-in more lists, one for each kind, and each parameter only says which kind it is and which place in the list.
+How to read a machine is in playmaker.py.
 """
 
 import math
 
 from model_motion import Clip, curve_at, read_recording
+from playmaker import actions, plain
 
-# Which list has the parameters of a kind, by PlayMaker's number for it.
-LISTS = {
-    15: "fsmFloatParams",
-    16: "fsmIntParams",
-    18: "fsmStringParams",
-    20: "fsmOwnerDefaultParams",
-    22: "animationCurveParams",
-}
 ANIMATED = {"AnimateFloat", "AnimateFloatV2"}
 STARTED = {"AnimatorPlayAction", "AnimatorPlaythroughAction"}
 RIGHT, UP = 2, 3  # where a texture's offset is among the four numbers for its place
@@ -57,27 +49,6 @@ class Started(Clip):
 
 def piece(begins, length):
     return {"m_Start": begins, "m_Duration": length, "m_TimeScale": 1, "m_ClipIn": 0}
-
-
-def actions(state):
-    """[(the action's name, {parameter: what the list has for it})] for what isn't switched off."""
-    data, out = state["actionData"], []
-    ends = [*data["actionStartIndex"][1:], len(data["paramName"])]
-    for i, (name, first, last) in enumerate(zip(data["actionNames"], data["actionStartIndex"], ends)):
-        given = {}
-        for p in range(first, last):
-            found, place = data.get(LISTS.get(data["paramDataType"][p]), ()), data["paramDataPos"][p]
-            if 0 <= place < len(found):
-                given[data["paramName"][p]] = found[place]
-        if data["actionEnabled"][i]:
-            out.append((name.split(".")[-1], given))
-    return out
-
-
-def plain(given, name, default=None):
-    """The value of a parameter if it isn't a variable."""
-    found = given.get(name)
-    return default if not found or found["useVariable"] else found["value"]
 
 
 def animated(name, given):

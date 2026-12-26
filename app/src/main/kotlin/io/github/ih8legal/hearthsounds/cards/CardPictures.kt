@@ -1,7 +1,6 @@
 package io.github.ih8legal.hearthsounds.cards
 
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.graphics.RectF
 import android.util.Half
 import io.github.ih8legal.hearthsounds.art.ArtVersion
@@ -107,23 +106,25 @@ class CardPictures(
     /** The full screen shows the same one as the card's page. */
     private val goldenFrames = Loads<String, GoldenFrame>(scope, most = 2)
 
-    private val dusts = Loads<String, Bitmap>(scope, most = 1)
-
     /** What is being drawn for more than one place. It isn't kept here, because Coil does that. */
     private val shared = Loads<String, Bitmap>(scope, most = 0)
 
     /** More at once would push each other's textures out. */
     private val drawing = Semaphore(MOST_AT_ONCE)
 
-    /** @throws IOException if something for it can't be loaded */
+    /**
+     * @param asHero see [face]
+     * @throws IOException if something for it can't be loaded
+     */
     suspend fun draw(
         card: Card,
         index: CardIndex,
         width: Int,
+        asHero: Boolean = false,
     ): Bitmap =
         withKit(index) { kit ->
             val art = artOf(index.artUrl(card.id)) ?: throw IOException("The art of ${card.id} can't be loaded")
-            kit.draw(card.face(kit.list.look(card.id)), ArtVersion.NORMAL, width, art)
+            kit.draw(card.face(kit.list.look(card.id), asHero), ArtVersion.NORMAL, width, art)
         }
 
     /** The same, but only once if two places want it at the same time. A card on its way to its page is there as well. */
@@ -131,7 +132,8 @@ class CardPictures(
         card: Card,
         index: CardIndex,
         width: Int,
-    ): Bitmap = shared.get("${card.id} ${index.built} $width") { draw(card, index, width) }
+        asHero: Boolean = false,
+    ): Bitmap = shared.get("${card.id} ${index.built} $width $asHero") { draw(card, index, width, asHero) }
 
     /** @throws IOException if something for it can't be loaded */
     suspend fun goldenFrame(
@@ -167,28 +169,6 @@ class CardPictures(
         wall: LoadedMesh?,
     ): DiamondFrame = withKit(index) { kit -> kit.diamondFrame(card.face(kit.list.look(card.id)), width, backdrop, window, wall) }
 
-    /**
-     * Clouds of dust for when a card lands. There are four, two by two.
-     *
-     * @throws IOException if they can't be loaded
-     */
-    suspend fun dust(index: CardIndex): Bitmap =
-        dusts.get(index.frames) {
-            val list = lists.get(FRAMES, index.frames, index.schema).content
-            val source = list.texture(list.dust ?: throw IOException("The list has no dust"))
-            parts.load(source.place, list.servers) { bytes ->
-                val rgba = source.pixels(bytes)
-
-                fun part(at: Int) = rgba[at].toInt() and 0xff
-                val colors =
-                    IntArray(source.width * source.height) { i ->
-                        fun color(k: Int) = (part(i * 4 + k) * DUST[k]).toInt()
-                        Color.argb(part(i * 4 + 3), color(0), color(1), color(2))
-                    }
-                Bitmap.createBitmap(colors, source.width, source.height, Bitmap.Config.ARGB_8888)
-            }
-        }
-
     private suspend fun <T> withKit(
         index: CardIndex,
         draw: suspend (Kit) -> T,
@@ -218,7 +198,7 @@ class CardPictures(
     private suspend fun kitFor(index: CardIndex): Kit {
         val last = kit?.takeIf { it.mark == index.frames }
         if (last?.isGood == true) return last
-        val list = lists.get(FRAMES, index.frames, index.schema)
+        val list = lists.of(index)
         if (last != null && !list.isRight) return last.also { it.asked = TimeSource.Monotonic.markNow() }
         // It could be that nobody needs the parts for an older list any longer.
         scope.launch(Dispatchers.IO) { parts.makeRoom() }
@@ -479,10 +459,6 @@ class CardPictures(
         /** This is what the game has behind some scenes that cover everything there. */
         val BLACK = listOf(0f, 0f, 0f, 1f)
 
-        /** How much of its red, green and blue is left in the light on the game's board. */
-        val DUST = floatArrayOf(0.8f, 0.73f, 0.65f)
-
-        const val FRAMES = "frames"
         const val MOST_AT_ONCE = 3
 
         /** How long to wait until the right list is asked for again, if only an older one could be had. */

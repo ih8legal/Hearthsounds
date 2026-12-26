@@ -60,6 +60,11 @@ class PcmTest {
         assertArrayEquals(shortArrayOf(1, 2, 1, 2, 0, 0, 5, 6), PcmMixer.mix(listOf(late, later)).samples)
         // The others may be missing.
         assertArrayEquals(shortArrayOf(500, 250), PcmMixer.mix(listOf(pcm(1000, 500) to SoundStart(0.7f, 0.5f))).samples)
+
+        // A sound can be over before its end. It gets quieter over the last quarter of a second then.
+        val hum = pcm(100, 100, 100, 100, 100, 100, 100, 100, rate = 8)
+        assertArrayEquals(shortArrayOf(100, 100, 100, 100, 50), PcmMixer.mix(listOf(hum to SoundStart(lasts = 0.625f))).samples)
+        assertEquals(8, PcmMixer.mix(listOf(hum to SoundStart(lasts = 9f))).samples.size)
     }
 
     @Test

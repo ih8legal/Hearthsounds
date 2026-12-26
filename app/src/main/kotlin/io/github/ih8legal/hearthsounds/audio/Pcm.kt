@@ -20,20 +20,24 @@ class Pcm(
 }
 
 object PcmMixer {
+    /** In seconds. */
+    private const val FADES = 0.25f
+
     /**
      * Plays several sounds together as one, which is only turned down if it would clip. Nobody has to wait for the first
      * one.
      */
     fun mix(sounds: List<Pair<Pcm, SoundStart>>): Pcm {
         require(sounds.isNotEmpty())
-        sounds.singleOrNull()?.let { (pcm, start) -> if (start.volume == 1f) return pcm }
+        sounds.singleOrNull()?.let { (pcm, start) -> if (start.volume == 1f && start.lasts == null) return pcm }
         val rate = sounds.maxOf { it.first.sampleRate }
         val channels = sounds.maxOf { it.first.channels }
         val first = sounds.minOf { it.second.seconds }
         val aligned =
             sounds.map { (pcm, start) ->
                 val waits = ((start.seconds - first) * rate).roundToInt() * channels
-                Triple(resample(pcm, rate, channels), waits, start.volume)
+                val samples = resample(pcm, rate, channels)
+                Triple(start.lasts?.let { samples.until((it * rate).roundToInt(), channels, rate) } ?: samples, waits, start.volume)
             }
         val sum = IntArray(aligned.maxOf { (samples, waits) -> samples.size + waits })
         for ((samples, waits, volume) in aligned) {
@@ -42,6 +46,17 @@ object PcmMixer {
         val loudest = sum.maxOfOrNull(::abs) ?: 0
         val divisor = max(loudest, Short.MAX_VALUE.toInt())
         return Pcm(ShortArray(sum.size) { (sum[it].toLong() * Short.MAX_VALUE / divisor).toShort() }, channels, rate)
+    }
+
+    /** The start of a sound. It isn't cut off, but gets quieter until it is over. */
+    private fun ShortArray.until(
+        frames: Int,
+        channels: Int,
+        rate: Int,
+    ): ShortArray {
+        if (frames * channels >= size) return this
+        val fades = (rate * FADES).toInt().coerceIn(1, frames.coerceAtLeast(1))
+        return ShortArray(frames * channels) { (this[it] * ((frames - it / channels).toFloat() / fades).coerceAtMost(1f)).toInt().toShort() }
     }
 
     private fun resample(

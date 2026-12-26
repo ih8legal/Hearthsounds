@@ -24,6 +24,7 @@ def game(cards, *more, **rest):
         for card, moments in cards.items()
     }
     empty = {"heroes": {}, "characters": {}, "names": {}, "runes": {}, "headers": {}, "version": "1", "servers": []}
+    empty |= {"casts": {}}
     sounds = {number: [name, 0, 0, 1, 1] for name, number in numbers.items()}
     return empty | {"cards": links, "sounds": sounds, "files": [["aa11", 0]]} | rest
 
@@ -116,6 +117,25 @@ class CardSounds(unittest.TestCase):
         self.assertEqual(
             [sounds.starts(card, sounds.of(card)) for card in cards], [{"VO_Play": [0.25, 1], "Horns": [0, 0.8]}, {}]
         )
+
+    def test_a_spell_has_what_is_heard_when_it_is_cast(self):
+        found = game({"A": [one("music", "Horns")]}, "whoosh", "bang", "Lost", "A_Effect")
+        clip = {sound[0]: number for number, sound in found["sounds"].items()}
+        del found["sounds"][clip["Lost"]][1:]
+        found["casts"] = {
+            "A": [
+                [clip["whoosh"], 0, 1],
+                [clip["Lost"], 0.5, 1],
+                [clip["bang"], 1.4, 0.7],
+                [clip["A_Effect"], 2, 1, 0.5],
+            ]
+        }
+        card = {"id": "A", "name": "A", "type": "SPELL"}
+        sounds = b.Sounds(found, [card])
+        rows = sounds.of(card)
+        self.assertEqual([label for _, label, _ in rows], ["Cast", "Music"])
+        self.assertEqual(rows[0][2], ["Horns", "whoosh", "bang", "A_Effect"])
+        self.assertEqual(sounds.starts(card, rows), {"bang": [1.4, 0.7], "A_Effect": [2, 1, 0.5]})
 
     def test_what_belongs_to_the_same_moment_plays_together(self):
         found = game({"A": [one("attack", "VO_Attack"), one("attack", "1H_Staff_Underlay_Attack")]})
@@ -496,6 +516,7 @@ class GameFiles(unittest.TestCase):
         found = {
             "version": "37.2.2.1",
             "servers": ["https://one/", "https://two/"],
+            "casts": {},
             "cards": {"A": [one("play", clip) for clip in clips]},
             "heroes": {},
             "characters": {},

@@ -4,7 +4,6 @@ import android.view.Surface
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.AndroidEmbeddedExternalSurface
-import androidx.compose.foundation.SurfaceCoroutineScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,11 +60,15 @@ fun DiamondCard(
         isOpaque = false,
     ) {
         onSurface { surface, width, height ->
+            var size by mutableStateOf(IntSize(width, height))
+            io.github.ih8legal.hearthsounds.Moves.say("surface $width x $height")
+            surface.onChanged { nowWide, nowHigh -> size = IntSize(nowWide, nowHigh) }
             // Android can take away what is on the graphics chip. Then it starts again, and until then the last picture stays.
             repeat(MOST_STARTS) {
                 try {
-                    play(card.scene, surface, IntSize(width, height)) { card.isDrawn.value = true }
-                } catch (_: IllegalStateException) {
+                    play(card.scene, surface, { size }) { card.isDrawn.value = true }
+                } catch (e: IllegalStateException) {
+                    io.github.ih8legal.hearthsounds.Moves.say("stopped by $e")
                     currentCoroutineContext().ensureActive() // Without its part of the screen it is no wonder.
                 }
             }
@@ -74,15 +77,17 @@ fun DiamondCard(
     }
 }
 
-/** Draws the scene until it isn't on the screen any longer. */
-private suspend fun SurfaceCoroutineScope.play(
+/**
+ * Draws the scene until it isn't on the screen any longer.
+ *
+ * @param size how large its part of the screen is now
+ */
+private suspend fun play(
     scene: DiamondScene,
     surface: Surface,
-    start: IntSize,
+    size: () -> IntSize,
     onDrawn: () -> Unit,
 ) {
-    var size by mutableStateOf(start)
-    surface.onChanged { width, height -> size = IntSize(width, height) }
     // Everything that has to do with OpenGL happens on a thread of its own.
     Executors.newSingleThreadExecutor { Thread(it, "diamond card") }.asCoroutineDispatcher().use { thread ->
         var stage: DiamondStage? = null
@@ -91,14 +96,17 @@ private suspend fun SurfaceCoroutineScope.play(
             val phone = currentCoroutineContext()[MotionDurationScale]
             // It stands still while the phone's animations are switched off.
             val stands = snapshotFlow { phone?.scaleFactor == 0f }
-            combine(stands, snapshotFlow { size }) { still, now -> still to now }.collectLatest { (still, now) ->
+            combine(stands, snapshotFlow(size)) { still, now -> still to now }.collectLatest { (still, now) ->
+                io.github.ih8legal.hearthsounds.Moves.say("still $still size $now after ${io.github.ih8legal.hearthsounds.Moves.frames} frames")
                 do {
                     checkNotNull(stage).draw(thread, scene, now)
+                    io.github.ih8legal.hearthsounds.Moves.frames++
                     onDrawn()
                     if (!still) withInfiniteAnimationFrameNanos(scene.clock::goTo)
                 } while (!still)
             }
         } finally {
+            io.github.ih8legal.hearthsounds.Moves.say("closed after ${io.github.ih8legal.hearthsounds.Moves.frames} frames")
             withContext(NonCancellable + thread) { stage?.close() }
         }
     }

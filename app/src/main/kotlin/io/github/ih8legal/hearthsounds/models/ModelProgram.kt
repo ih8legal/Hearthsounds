@@ -83,7 +83,7 @@ class ModelProgram(
             if (second != null && (second.by == null || paint.dissolvesWithSecond)) {
                 appendLine("  vec4 s = ${sample("with")};")
                 kind("s", second.kind)
-                appendLine("  s *= withColor;")
+                if (second.color != null) appendLine("  s *= withColor;")
                 if (second.by == null) appendLine(if (second.adds) "  t += s;" else "  t *= s;")
             }
             if (paint.ramp != null) {

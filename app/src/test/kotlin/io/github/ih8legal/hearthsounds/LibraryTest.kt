@@ -16,7 +16,6 @@ import io.github.ih8legal.hearthsounds.data.Stat
 import io.github.ih8legal.hearthsounds.data.classes
 import io.github.ih8legal.hearthsounds.data.count
 import io.github.ih8legal.hearthsounds.data.matching
-import io.github.ih8legal.hearthsounds.data.sections
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -54,32 +53,32 @@ class LibraryTest {
         query: String = "",
         filters: Filters = Filters(),
         sort: Sort = Sort.MANA_UP,
-    ) = index.sections(set, query, filters, sort).map { s -> s.classId to s.cards.map { it.name } }
+    ) = sort.sort(index.matching(set, query, filters)).map { it.name }
 
     @Test
-    fun `cards are grouped by class with the cheapest first`() {
+    fun `the cheapest cards come first, whatever their class`() {
         val index = index(card("Big", 7, "MAGE"), card("Bear", 3, "DRUID"), card("Small", 1, "MAGE"), card("Also", 1, "MAGE"))
-        assertEquals(listOf("DRUID" to listOf("Bear"), "MAGE" to listOf("Also", "Small", "Big")), names(index))
+        assertEquals(listOf("Also", "Small", "Bear", "Big"), names(index))
     }
 
     @Test
     fun `heroes come after the cards that cost something`() {
         val index = index(card("Jaina", null, "MAGE", type = "HERO"), card("Big", 10, "MAGE"))
-        assertEquals(listOf("MAGE" to listOf("Big", "Jaina")), names(index))
+        assertEquals(listOf("Big", "Jaina"), names(index))
     }
 
     @Test
     fun `neutral comes last and an unknown class comes after it`() {
         val index = index(card("X", 1, "TINKER"), card("N", 1, "NEUTRAL"), card("W", 1, "WARRIOR"))
-        assertEquals(listOf("WARRIOR", "NEUTRAL", "TINKER"), names(index).map { it.first })
+        assertEquals(listOf("WARRIOR", "NEUTRAL", "TINKER"), index.classes("BE"))
         assertEquals("Tinker", Names.of(Names.classes, "TINKER"))
     }
 
     @Test
-    fun `a card with two classes is in both sections but counted once`() {
+    fun `a card with two classes belongs to both but is there once`() {
         val index = index(card("Both", 2, "DRUID", "MAGE"))
-        assertEquals(listOf("DRUID", "MAGE"), names(index).map { it.first })
-        assertEquals(1, index.matching("BE", "", Filters()).size)
+        assertEquals(listOf("DRUID", "MAGE"), index.classes("BE"))
+        assertEquals(listOf("Both"), names(index))
     }
 
     @Test
@@ -99,7 +98,7 @@ class LibraryTest {
     }
 
     @Test
-    fun `cards are sorted within their class`() {
+    fun `cards are sorted like in Blizzard's library`() {
         val index =
             index(
                 card("Newest", 4, "MAGE", attack = 4, health = 5),
@@ -110,7 +109,7 @@ class LibraryTest {
                 card("Dear", 5, "MAGE", attack = 4, health = 5),
             )
 
-        fun sorted(sort: Sort) = names(index, sort = sort).single().second.joinToString()
+        fun sorted(sort: Sort) = names(index, sort = sort).joinToString()
         assertEquals("Spell, Élan, Newest, Dear, \"Big\", Hero", sorted(Sort.MANA_UP))
         assertEquals("\"Big\", Dear, Newest, Élan, Spell, Hero", sorted(Sort.MANA_DOWN))
         assertEquals("\"Big\", Dear, Élan, Hero, Newest, Spell", sorted(Sort.NAME_UP))
@@ -125,14 +124,14 @@ class LibraryTest {
     @Test
     fun `the top mana filter covers everything above it`() {
         val index = index(card("Ten", 10, "MAGE"), card("Twenty", 20, "MAGE"), card("Nine", 9, "MAGE"), card("None", null, "MAGE"))
-        assertEquals(listOf("MAGE" to listOf("Ten", "Twenty")), names(index, filters = Filters(costs = setOf(10))))
+        assertEquals(listOf("Ten", "Twenty"), names(index, filters = Filters(costs = setOf(10))))
     }
 
     @Test
     fun `filters combine`() {
         val index = index(card("A", 1, "MAGE", type = "SPELL"), card("B", 1, "MAGE", type = "SPELL", rarity = "EPIC"))
         val filters = Filters(types = setOf("SPELL"), rarities = setOf("EPIC"))
-        assertEquals(listOf("MAGE" to listOf("B")), names(index, filters = filters))
+        assertEquals(listOf("B"), names(index, filters = filters))
     }
 
     @Test
@@ -195,6 +194,9 @@ class LibraryTest {
         assertEquals(mapOf("VO" to SoundStart(0f, 0.5f), "Horns" to SoundStart()), odd.starts)
         assertEquals(SoundStart(), entrance(rows, """VO\tNaN\tNaN""")?.starts?.get("VO"))
         assertEquals(CardSound(0, "Play 1", listOf("VO")), entrance("""0\tAttack\tHa\n0\tPlay 1\tVO\n0\tPlay 2\tVO2""", """VO\t1\t1"""))
+        val fireball = checkNotNull(entrance("""0\tCast\twhoosh\tbang\n1\tJaina\tVO""", """bang\t1.4\t0.7\nwhoosh\t0\t1\t1.5"""))
+        assertEquals("Cast", fireball.label)
+        assertEquals(mapOf("bang" to SoundStart(1.4f, 0.7f), "whoosh" to SoundStart(lasts = 1.5f)), fireball.starts)
         assertEquals("Music", entrance("""0\tMusic\tHorns\n2\tPlay\tEmote""")?.label)
         assertNull(entrance("""0\tPlay against Uther\tVO\n0\tDeath\tAah"""))
     }

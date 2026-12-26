@@ -11,7 +11,7 @@ adb pull /sdcard/Download/shots shots
 for png in shots/*.png; do
   [ -f "$png" ] || continue
   # Sheets with several pictures have to be larger to see anything on them.
-  case "$png" in *-large.png) width=2400 ;; *) width=600 ;; esac
+  case "$png" in *-large.png) width=1200 ;; *) width=400 ;; esac
   convert "$png" -resize "${width}x>" -quality 62 shots/small.jpg
   echo "SHOT-BEGIN $(basename "$png" .png)"
   base64 -w 2000 shots/small.jpg

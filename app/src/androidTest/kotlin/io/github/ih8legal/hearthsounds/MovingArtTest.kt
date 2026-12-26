@@ -14,7 +14,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.ih8legal.hearthsounds.data.ALL_CARDS
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,11 +35,16 @@ class MovingArtTest {
     @After
     fun tidy() = animations(speedBefore)
 
+    /**
+     * Android remembers what it was told about the screen, and what changes just then can be missed for good. So every
+     * node is asked again.
+     */
     private fun find(
         node: AccessibilityNodeInfo?,
         fits: (AccessibilityNodeInfo) -> Boolean,
     ): AccessibilityNodeInfo? {
-        if (node == null || fits(node)) return node
+        if (node == null || !node.refresh()) return null
+        if (fits(node)) return node
         return (0 until node.childCount).firstNotNullOfOrNull { find(node.getChild(it), fits) }
     }
 
@@ -58,6 +62,7 @@ class MovingArtTest {
             listOfNotNull(node.text, node.contentDescription).forEach(texts::add)
             false
         }
+        Phone.screenshot("failed-to-find")
         throw AssertionError("$what isn't on the screen, but $texts")
     }
 
@@ -93,7 +98,6 @@ class MovingArtTest {
                 clear()
                 putBoolean("details", true)
                 putBoolean("entrances", false)
-                putString("set", ALL_CARDS)
             }
         ActivityScenario.launch(MainActivity::class.java).use {
             val name = Bundle()
@@ -107,13 +111,23 @@ class MovingArtTest {
     }
 
     /** It should notice a change of this setting while it is open. */
-    private fun moveUnlessAnimationsAreOff(what: String) {
+    private fun moveUnlessAnimationsAreOff(
+        what: String,
+        shot: String,
+    ) {
+        var n = 0
+        Phone.screenshot("$shot-${n++}")
         val changes =
             listOf(true, false, true).map { moving ->
                 animations(if (moving) 1f else 0f)
+                Moves.say("test: animations $moving")
                 Thread.sleep(1_000)
+                Phone.screenshot("$shot-${n++}")
                 change()
             }
+        Moves.say("test: over")
+        Moves.lines.forEach { Phone.report(it) }
+        Phone.screenshot(shot)
         Phone.report("Of $what, ${changes.map { "${(it * 100).toInt()} %" }} changed with, without and with animations")
         assertTrue("$changes", changes[0] > 0.02f && changes[2] > 0.02f)
         assertEquals(0f, changes[1], 0f)
@@ -123,15 +137,13 @@ class MovingArtTest {
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
     fun goldenCardsMoveUnlessThePhonesAnimationsAreOff() =
         open("Dark Deacon", "Golden card") {
-            moveUnlessAnimationsAreOff("a golden card")
-            Phone.screenshot("36-moving")
+            moveUnlessAnimationsAreOff("a golden card", "36-moving")
         }
 
     @Test
     fun diamondCardsMoveUnlessThePhonesAnimationsAreOff() =
         open("Loatheb", "Diamond card") {
-            moveUnlessAnimationsAreOff("a diamond card")
-            Phone.screenshot("44-moving-diamond-card")
+            moveUnlessAnimationsAreOff("a diamond card", "44-moving-diamond-card")
         }
 
     private companion object {

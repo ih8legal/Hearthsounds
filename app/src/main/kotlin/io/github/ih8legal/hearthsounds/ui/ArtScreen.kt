@@ -87,7 +87,7 @@ fun ArtScreen(
             Image(shown.painter, card.name, zoomable, contentScale = ContentScale.Fit)
         } else if (view.isWhole) {
             // The normal version stays until the other one is there.
-            if (shown == null) WholeCardImage(card, index, zoomable, large = true, onSize = { art = it })
+            if (shown == null) WholeCardImage(card, index, zoomable, large = true, asHero = view == CardView.HERO, onSize = { art = it })
             moving?.scene?.let {
                 // The gestures belong to the whole screen, and not only to the card.
                 Box(zoomable, contentAlignment = Alignment.Center) { DiamondCard(it, card.name, Modifier.aspectRatio(CardBox.RATIO)) }

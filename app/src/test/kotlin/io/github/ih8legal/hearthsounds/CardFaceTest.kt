@@ -5,12 +5,15 @@ import io.github.ih8legal.hearthsounds.cards.CardLayer
 import io.github.ih8legal.hearthsounds.cards.CardLook
 import io.github.ih8legal.hearthsounds.cards.FrameList
 import io.github.ih8legal.hearthsounds.cards.PartPaint
+import io.github.ih8legal.hearthsounds.cards.becomesHero
 import io.github.ih8legal.hearthsounds.cards.face
 import io.github.ih8legal.hearthsounds.data.Card
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
@@ -66,8 +69,16 @@ class CardFaceTest {
         val skin = card("HERO", "HERO_SKINS", cost = null).face(CardLook())
         assertEquals("SKIN", skin.kind)
         assertEquals(setOf("gem"), skin.has)
-        assertEquals("HERO", card("HERO", armor = 5).face(CardLook()).kind)
+        assertFalse(card("HERO", "HERO_SKINS").becomesHero)
         assertEquals("All", card(kinds = listOf("ALL")).face(CardLook()).texts["kind"])
+    }
+
+    @Test
+    fun `a hero card also has the frame that its hero has on the board`() {
+        val hero = card("HERO", armor = 5)
+        assertTrue(hero.becomesHero)
+        assertEquals(listOf("HERO", "SKIN"), listOf(false, true).map { hero.face(CardLook(), asHero = it).kind })
+        assertFalse(card().becomesHero)
     }
 
     @Test

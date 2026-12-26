@@ -46,6 +46,11 @@ class EntranceTest : ScreenTest(details = true, slams = true, entrances = true) 
 
     @Test
     fun aCardCanBeHeardWhenItOpensUnlessThatIsOff() {
+        // The first time it can take too long to get it.
+        openCard("Loatheb")
+        shot("52-entrance")
+        button("Back").performClick()
+        heard.clear()
         openCard("Loatheb")
         compose.waitUntil("its entrance plays", WAIT_MS) { heard.isNotEmpty() }
         val key = heard.single()
@@ -76,8 +81,17 @@ class EntranceTest : ScreenTest(details = true, slams = true, entrances = true) 
     }
 
     @Test
+    fun aSpellSoundsLikeItIsCast() {
+        openCard("Fireball")
+        compose.waitUntil("it is cast", WAIT_MS) { heard.isNotEmpty() }
+        assertTrue(heard.first(), "Cast" in heard.first() && "Shared_Fire_Impact" in heard.first())
+        text("Cast")
+        shot("53-cast")
+    }
+
+    @Test
     fun everyLandingHasAThud() {
-        chooseAllCards()
+        button("change set") // Now the sounds are being loaded.
         val index = runBlocking { app.repository.load().getOrThrow() }
         for (landing in Landing.entries) {
             compose.waitUntil("$landing can be heard", WAIT_MS) { app.thuds.play(landing, index) }

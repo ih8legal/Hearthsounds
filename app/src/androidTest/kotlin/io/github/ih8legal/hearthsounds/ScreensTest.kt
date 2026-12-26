@@ -9,7 +9,6 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -74,7 +73,8 @@ class ScreensTest : ScreenTest(details = false) {
         button("change set").performClick()
         text("Choose a set")
         shot("3-sets")
-        text("All cards").performClick()
+        text("Cataclysm").performClick()
+        button("Cataclysm, change set")
         text("Rarity").performScrollTo().performClick()
         text("Legendary").performClick()
         shot("4-filters")
@@ -82,7 +82,6 @@ class ScreensTest : ScreenTest(details = false) {
 
     @Test
     fun classesAndSorting() {
-        chooseAllCards()
         waitForPage("All")
         compose.onNode(hasText("Mage") and isTab).performScrollTo().performClick()
         waitForPage("Mage")
@@ -112,7 +111,6 @@ class ScreensTest : ScreenTest(details = false) {
 
     @Test
     fun aCardThatIsInAnotherClass() {
-        chooseAllCards()
         waitForPage("All")
         compose.onNode(hasText("Druid") and isTab).performScrollTo().performClick()
         waitForPage("Druid")
@@ -126,16 +124,10 @@ class ScreensTest : ScreenTest(details = false) {
 
     @Test
     fun aSetWithOneClassAndTheNotice() {
-        button("change set").performClick()
-        text("Choose a set")
-        scrollTo("Path of Arthas")
-        text("Path of Arthas").performClick()
-        button("Path of Arthas, change set")
-        compose.waitForIdle()
+        chooseSet("Path of Arthas")
         compose.onNode(isTab).assertDoesNotExist()
-        text("Death Knight")
         scrollTo("Unofficial fan app")
-        compose.onAllNodes(hasScrollToNodeAction()).onLast().performTouchInput { swipeUp() }
+        list().performTouchInput { swipeUp() }
         shot("20-notice")
         button("Settings").performClick()
         text("trademarks", substring = true)
@@ -209,8 +201,7 @@ class ScreensTest : ScreenTest(details = false) {
         shot("11-dark-card")
         button("Back").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("")
-        button("change set").performClick()
-        text("Cataclysm").performClick()
+        chooseSet("Cataclysm")
         shot("12-dark-library")
     }
 }

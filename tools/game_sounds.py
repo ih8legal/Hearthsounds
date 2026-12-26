@@ -10,6 +10,8 @@ Everything in the list comes from the game's own files. build_index.py makes the
 - cards: for each collectible card with sounds, its moments and their clips. See card_links.py.
 - starts: {card: {clip: [seconds, volume]}} for what is heard when a card is played, if it doesn't start
   right away or isn't as loud as it could be.
+- casts: {spell: [[clip, seconds, volume, maybe how long]]} for what is heard when it is cast, and when. See
+  spell_effects.py.
 - landings: the clips that the game plays when a cheap, a dearer and an expensive minion hit the board.
 - heroes, characters, names: which character a hero is, what characters are called, and the names of
   cards that are in a condition.
@@ -26,17 +28,17 @@ No sound is saved. There are over 2 GB to read, so run it once per game version.
 import argparse
 import base64
 import collections
-import concurrent.futures
 import json
 import pathlib
-import re
 import sys
 
+import spell_effects
 import vorbis_headers
-from card_links import match_case, read_definition, read_manifest, read_sound, read_starts, read_tables
+from card_links import match_case, read_definition, read_effect, read_sound, read_starts, read_tables
 from game_files import Game, check, unpack
+from game_parts import Parts
 from sound_places import PCM_16, VORBIS, find, pieces_start, read_bank, read_bundle, span, take
-from unity_file import UnityFile
+from unity_file import Reader, UnityFile
 
 # FX_MinionSummon_Drop, FX_MinionSummonMedium_Drop and FX_MinionSummonLarge_Drop.
 LANDINGS = [
@@ -44,36 +46,6 @@ LANDINGS = [
     "e8156a1774bc01842997caafeda10dff",
     "6333c47f94721cf47973194066d58cb7",
 ]
-
-UNITY_VERSION = re.compile(rb"\d{4}\.\d+\.\d+[abfp]\d+")
-AT_ONCE = 16
-
-
-class Reader:
-    """Opens the game's Unity files, one by one or many at a time."""
-
-    def __init__(self, game):
-        self._game = game.open("Windows", "enUS", "Production")
-        self.names = {file[0].rsplit("/", 1)[-1]: file for file in game.files}
-        self.unity = UNITY_VERSION.search(game.read(self.names["level0"])).group().decode()
-
-    def one(self, name):
-        return UnityFile(self._game.read(self.names[name]), self.unity)
-
-    def many(self, what, numbers, where, work):
-        """Runs `work` on each file that has things with these numbers. Gives (file, what it returned)."""
-        wanted = collections.defaultdict(list)
-        for number in sorted(numbers):
-            if where.get(number) in self.names:
-                wanted[where[number]].append(number)
-        files = sorted((self.names[name] for name in wanted), key=lambda file: -file[2])
-        print(f"{what}: {len(files)} files, {sum(f[2] for f in files) / 1e6:.0f} MB", file=sys.stderr, flush=True)
-        with concurrent.futures.ThreadPoolExecutor(8) as net, concurrent.futures.ProcessPoolExecutor() as cpu:
-            for i in range(0, len(files), AT_ONCE):
-                part = files[i : i + AT_ONCE]
-                stored = net.map(self._game.download, part)
-                jobs = [(f, s, wanted[f[0].rsplit("/", 1)[-1]], self.unity) for f, s in zip(part, stored)]
-                yield from zip(part, cpu.map(work, jobs))
 
 
 def _read_all(job, read):
@@ -84,7 +56,7 @@ def _read_all(job, read):
 
 
 def definitions_in(job):
-    return _read_all(job, read_definition)
+    return _read_all(job, lambda file, card: (read_definition(file, card), read_effect(file, card)))
 
 
 def prefabs_in(job):
@@ -92,14 +64,15 @@ def prefabs_in(job):
 
 
 def clips_in(job):
-    """All sounds in one file: where its pieces start, and {number: [name, checksum, *place] or [name]}."""
+    """All sounds in one file: where its pieces start, {number: [name, checksum, *place] or [name]}, and
+    {number: how many seconds it lasts}."""
     file, stored, _, unity = job
     data = check(file, unpack(stored))
     blocks, files = read_bundle(data)
     first = pieces_start(stored)
     things = UnityFile(data, unity)
     numbers = {place: number for number, place in things.inside.items()}
-    out = {}
+    out, lengths = {}, {}
     for thing in things.places("AudioClip"):
         clip = things.tree(thing)
         at = clip["m_Resource"]
@@ -110,7 +83,8 @@ def clips_in(job):
         checksum, place = read_back(stored, first, place)
         if thing in numbers:
             out[numbers[thing]] = [clip["m_Name"], checksum, *place] if place else [clip["m_Name"]]
-    return first, out
+            lengths[numbers[thing]] = clip["m_Length"]
+    return first, out, lengths
 
 
 def read_back(stored, first, place):
@@ -133,21 +107,22 @@ def music_of(moment):
 
 def read_game(game):
     reader = Reader(game)
-    cards, where = read_manifest(reader.one("asset_manifest.unity3d"))
+    parts = Parts(game, reader)
+    where = parts.where
     tables = read_tables(reader.one("dbf.unity3d"))
-    cards = {card: number for card, number in cards.items() if card in tables.collectible}
+    cards = {card: number for card, number in parts.cards.items() if card in tables.collectible}
 
     definitions, prefabs = {}, {}
     for _, found in reader.many("Card definitions", set(cards.values()), where, definitions_in):
         definitions |= found
-    wanted = {prefab for moments in definitions.values() for _, prefab in moments}
+    wanted = {prefab for moments, _ in definitions.values() for _, prefab in moments}
     for _, found in reader.many("Sound prefabs", wanted, where, prefabs_in):
         prefabs |= found
 
     links, starts = {}, {}
     for card, number in cards.items():
         entries, own = [], {}
-        for moment, prefab in definitions.get(number, []):
+        for moment, prefab in definitions.get(number, ([], None))[0]:
             music, lines, waits = prefabs.get(prefab, (False, [], {}))
             if lines:
                 entries.append([music_of(moment) if music else moment, lines])
@@ -158,20 +133,27 @@ def read_game(game):
         if own:
             starts[card] = own
 
+    effects = {card: definitions[number][1] for card, number in cards.items() if number in definitions}
+    effects = {card: effect for card, effect in effects.items() if effect and card in tables.spells}
+    things, roots = spell_effects.load(reader, parts, effects.values())
+
     lines = [line for entries in links.values() for _, lines in entries for line in lines]
     match_case(lines, tables.names)
-    files, sounds = [], {}
-    wanted = {clip for line in lines for clip in line[0]} | {*LANDINGS}
-    for file, (first, found) in reader.many("Sounds", wanted, where, clips_in):
+    files, sounds, lengths = [], {}, {}
+    wanted = {clip for line in lines for clip in line[0]} | {*LANDINGS} | spell_effects.clips_of(things)
+    for file, (first, found, lasts) in reader.many("Sounds", wanted, where, clips_in):
+        lengths |= lasts
         key, start, _ = game.where(file)
         for number, (name, *place) in found.items():
             sounds[number] = [name, place[0], len(files), *place[1:]] if place else [name]
         files.append([key, start + (first or 0)])
 
+    heard = {effect: spell_effects.cast(things, key, parts.beside, lengths) for effect, key in roots.items()}
     asked = {line[1][2] for line in lines if len(line) > 1 and line[1][1] == "card"}
     return {
         "cards": links,
         "starts": starts,
+        "casts": {card: heard[effect] for card, effect in effects.items() if heard.get(effect)},
         "landings": LANDINGS,
         "heroes": {card: who for card, who in tables.heroes.items() if card in cards or card in asked},
         "characters": tables.characters,

@@ -8,6 +8,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import io.github.ih8legal.hearthsounds.art.ArtList
 import io.github.ih8legal.hearthsounds.art.ArtStore
+import io.github.ih8legal.hearthsounds.art.OriginalArt
 import io.github.ih8legal.hearthsounds.art.loadArt
 import io.github.ih8legal.hearthsounds.audio.SoundPlayer
 import io.github.ih8legal.hearthsounds.audio.SoundStore
@@ -20,6 +21,7 @@ import io.github.ih8legal.hearthsounds.data.CardRepository
 import io.github.ih8legal.hearthsounds.data.DrawingLists
 import io.github.ih8legal.hearthsounds.data.GameServers
 import io.github.ih8legal.hearthsounds.data.PartStore
+import io.github.ih8legal.hearthsounds.landing.LandingPictures
 import io.github.ih8legal.hearthsounds.models.DiamondCards
 import io.github.ih8legal.hearthsounds.models.ModelList
 import io.github.ih8legal.hearthsounds.share.Sharing
@@ -48,7 +50,8 @@ class App :
                         .header("User-Agent", USER_AGENT)
                         .build(),
                 )
-            }.build()
+            }.addInterceptor(OriginalArt)
+            .build()
     }
 
     val repository by lazy { CardRepository({ assets.open("index.json") }, File(filesDir, "cards"), client) }
@@ -56,7 +59,9 @@ class App :
     val sounds by lazy { SoundStore(cacheDir, gameServers, scope) }
     private val gameParts by lazy { PartStore(File(cacheDir, "textures"), gameServers) }
     val art by lazy { ArtStore(lists { json.decodeFromString<ArtList>(it) }, gameParts, scope) }
-    val cards by lazy { CardPictures(lists { json.decodeFromString<FrameList>(it) }, gameParts, { loadArt(this, it, whole = true) }, scope) }
+    private val frames by lazy { lists { json.decodeFromString<FrameList>(it) } }
+    val cards by lazy { CardPictures(frames, gameParts, { loadArt(this, it, whole = true) }, scope) }
+    val landings by lazy { LandingPictures(frames, gameParts, scope) }
     val diamonds by lazy { DiamondCards(lists { json.decodeFromString<ModelList>(it) }, gameParts, cards, scope) }
     val player by lazy { SoundPlayer(this, scope) }
     val thuds by lazy { Thuds(sounds) }

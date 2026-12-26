@@ -148,12 +148,25 @@ class ModelTest {
         assertEquals("#version 300 es", ModelProgram.VERTEX.lines().first())
     }
 
+    private fun program(more: String): ModelProgram {
+        val paint = """{"main": {"texture": 0, "part": [1, 1, 0, 0]}, "color": [1, 1, 1, 0.5], $more}"""
+        return ModelProgram(Json.decodeFromString<ModelPaint>(paint)) { true to true }
+    }
+
     @Test
     fun `only the color can say how see-through something is`() {
-        val texture = """"main": {"texture": 0, "part": [1, 1, 0, 0]}, "color": [1, 1, 1, 0.5]"""
-        val (usual, even) = listOf("{$texture}", """{$texture, "even": true}""").map { ModelProgram(Json.decodeFromString<ModelPaint>(it)) { true to true } }
+        val (usual, even) = listOf(false, true).map { program(""""even": $it""") }
         assertFalse("t.a = color.a;" in usual.fragment)
         assertTrue("t.a = color.a;" in even.fragment)
+    }
+
+    @Test
+    fun `a texture without a color of its own isn't multiplied with one`() {
+        val second = """"texture": 1, "part": [1, 1, 0, 0]"""
+        val pushes = program(""""with": {$second, "by": [0.1, 0.1]}, "dissolve": [0.2, 0.1], "dissolvesWithSecond": true""")
+        assertTrue("float k = s.a;" in pushes.fragment)
+        assertFalse("s *= withColor;" in pushes.fragment)
+        assertTrue("s *= withColor;" in program(""""with": {$second, "color": [1, 0, 0, 1]}""").fragment)
     }
 
     @Test
