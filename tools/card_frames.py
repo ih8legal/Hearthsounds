@@ -20,11 +20,11 @@ A frame is {"parts": [...], "texts": {...}}. A part has:
 - only: conditions that all have to be true for the card. See CONDITIONS.
 - use: what the card itself puts in place of a texture or color:
   - class, art, rune 1 to 3, faction icon, faction banner: the first texture
+  - backdrop: the same, for what is behind the scene of a diamond card
   - mark: the second texture, with its set's icon
   - gem: the part of the first texture, and the color, by rarity
   - class color: the color
   - model: the picture of a diamond card's scene. The mesh lies partly over the frame, so the figure can reach out.
-  - backdrop: the color, for what is behind the scene
 - split: where a card with two classes changes from one class's texture to the other's.
 
 What can be seen through comes last. The rest is in no special order, so it takes a depth buffer to draw them.
@@ -118,7 +118,7 @@ SEE_THROUGH = {"shadow", "stain", "clear", "add"}
 COLORS = {"bare": [], "two": ["_Color", "_SecondTint"], "gem": ["_tint"]}  # and "_Color" for the others
 # The uses that replace the first and the second texture.
 OWN_TEXTURES = [
-    {"class", "art", "rune 1", "rune 2", "rune 3", "faction icon", "faction banner"},
+    {"class", "art", "rune 1", "rune 2", "rune 3", "faction icon", "faction banner", "backdrop"},
     {"mark"},
 ]
 # A letter's size in the game is the product of two numbers, of which TextMesh takes a tenth and the game's own text

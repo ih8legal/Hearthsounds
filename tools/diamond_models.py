@@ -20,7 +20,7 @@ A model has:
 - length: how many seconds it takes until everything has happened.
 - idle: [from, to]. This part of it usually comes again when it is over. If there is none, everything repeats.
 - view: the part of the scene that the picture shows, as [middle, middle, size]. The scene is seen from the front.
-- backdrop: the color behind the scene.
+- backdrop: the texture with what is behind the scene. Without one, the scene covers everything there.
 - plane, wall: the meshes for the picture and for what is behind it, if they aren't the ones of the card's frame.
 - recordings: how the points of meshes move, see model_motion.read_recording. Each also has its texture.
 - things: what to paint, the first one first.
@@ -56,7 +56,7 @@ from card_frames import NOWHERE, matrix, rounded
 from card_frames import times as put_in
 from card_links import number, read_tables
 from game_files import Game, check, unpack
-from game_parts import Lists, Parts
+from game_parts import UV, UV2, UV3, Lists, Parts
 from game_sounds import Reader
 from model_motion import (
     DEGREES,
@@ -80,7 +80,7 @@ MODEL = "m_DiamondModel"
 FIELDS = {
     "plane": "m_DiamondPlaneRTT_Hand",
     "wall": "m_DiamondBackground_Hand",
-    "backdrop": "m_DiamondPlaneRTT_CearColor",  # The game spells it like this.
+    "backdrop": "m_DiamondPortraitTexturePath",
 }
 SCENE = "PortraitScene"  # what heroes have
 # The camera that takes the picture: where it looks at, and how much it sees. From drawing all models with the frame.
@@ -88,12 +88,14 @@ VIEW = [-0.005, 0.11, 2.575]
 QUEUES = {"Background": 1000, "Geometry": 2000, "AlphaTest": 2450, "Transparent": 3000, "Overlay": 4000}
 OPAQUE, SRC_ALPHA = [1, 0, 1, 0], 5
 FRONT_ONLY = 2
-POINTS = {"at": 0, "uv": 4}  # what the app needs to know of every mesh, with Unity's numbers for that
-COLORS, SECOND = 3, 5
+POINTS = {"at": 0, "uv": UV}  # what the app needs to know of every mesh, with Unity's numbers for that
+BEHIND = {"at": 0, "uv": UV3, "uv2": UV2}  # and of the one behind the scene, see game_frames.py
+COLORS = 3
 MIDDLE = 128 / 255  # what the second number is where the first one says which point of the recording it is
 TOLERANCES = {"part": 0.0004, "fade": 0.002, "size": 0.002, "move": 0.0005, "turn": 0.002, "push": 0.002, "by": 0.0002}
 TOLERANCE = 0.004  # for colors and everything else
 ONE_PIXEL = VIEW[2] / 1024
+MOST_STRETCH = 0.03
 
 
 def models_in(job):
@@ -522,12 +524,14 @@ class Models:
         model = {"length": rounded([length], 3)[0], "view": VIEW, "recordings": recordings}
         if timeline.idle and timeline.idle[1] < length - 0.05:
             model["idle"] = rounded(timeline.idle, 3)
-        model["backdrop"] = rounded([about["backdrop"][c] for c in "rgb"], 4)
-        for name in ("plane", "wall"):
+        behind = number(about["backdrop"]) and self.parts.numbered(number(about["backdrop"]), "Texture2D")
+        if behind:
+            model["backdrop"] = self.lists.texture(behind)
+        for name, fields in (("plane", POINTS), ("wall", BEHIND)):
             own = self.parts.numbered(number(about[name]), "GameObject") if number(about[name]) else None
             mesh = own and next((n.mesh for n in Scene(self.parts, own).nodes if n.mesh), None)
-            if mesh:
-                model[name] = self._for_frame(mesh)
+            if mesh and not (name == "plane" and self._stretches(mesh)):
+                model[name] = self._for_frame(mesh, fields)
         return model | {"things": [thing for *_, thing in things]}
 
     def _recording(self, made, texture):
@@ -536,14 +540,28 @@ class Models:
             raise ValueError("there is a recording that is larger than its texture")
         return made | {"rate": rounded([made["rate"]])[0], "span": rounded([made["span"]])[0], "texture": texture}
 
-    def _for_frame(self, mesh):
+    def _for_frame(self, mesh, fields):
         """The number of a mesh that takes the place of one in the card's frame. The app needs it to be stored like
         those."""
-        number = self.lists.model(mesh, POINTS)
+        number = self.lists.model(mesh, fields)
         row = self.lists.meshes[number]
         if row["at"][:2] != [0, 4] or row["at"][2] != row["uv"][2]:
             raise ValueError("a mesh for the card's frame is stored in an unknown way")
         return number
+
+    def _stretches(self, mesh):
+        """Whether a mesh shows a picture wider or higher than it is. Isiset has one that does, and with that her scene
+        doesn't fit the opening. On Blizzard's own picture of the card it is like on the usual mesh."""
+        tree = self.parts.tree(mesh)
+        points = self._points(mesh, tree)
+
+        def size(channel, which):
+            numbers = column(tree, points, channel, which)
+            return max(numbers) - min(numbers)
+
+        # To the right and up, which is the third number of a place.
+        across, up = (size(UV, i) / size(0, place) for i, place in enumerate((0, 2)))
+        return abs(across / up - 1) > MOST_STRETCH
 
     def _corners(self, mesh, at):
         """The middle of a mesh, and how far it goes in each direction, with this matrix."""
@@ -570,7 +588,7 @@ class Models:
             return None
         fields = dict(POINTS)
         if '"second":' in json.dumps(made):
-            fields["uv2"] = SECOND
+            fields["uv2"] = UV2
         mesh = scene.nodes[i].mesh
         if made.pop("points", False) and COLORS in Lists.layout(self.parts.tree(mesh)):
             made["points"] = True
@@ -617,19 +635,23 @@ class Models:
         return self.parts.apart(mesh, apart) if apart["path"] else bytes(tree["m_VertexData"]["m_DataSize"])
 
 
+def column(tree, points, channel, which):
+    """One of the numbers that all points of a mesh have there."""
+    start, kind, each, _ = Lists.layout(tree)[channel]
+    form, size = ("<f", 4) if kind == 0 else ("<e", 2)
+    first = start + size * which
+    return [struct.unpack_from(form, points, first + each * i)[0] for i in range(tree["m_VertexData"]["m_VertexCount"])]
+
+
 def point_numbers(tree, points):
     """Which of Unity's places on textures has the numbers of a recording's points. The second number is always the same
     there. If a mesh needs more places on textures, those numbers come after them."""
-    layout, count = Lists.layout(tree), tree["m_VertexData"]["m_VertexCount"]
-    best, most = SECOND, -1
-    for channel in range(SECOND, SECOND + 3):
+    layout = Lists.layout(tree)
+    best, most = UV2, -1
+    for channel in range(UV2, UV2 + 3):
         if channel not in layout or layout[channel].kind > 1:
             continue
-        start, kind, each, _ = layout[channel]
-        form, size = ("<f", 4) if kind == 0 else ("<e", 2)
-        middle = sum(
-            abs(struct.unpack_from(form, points, start + size + each * i)[0] - MIDDLE) < 0.001 for i in range(count)
-        )
+        middle = sum(abs(n - MIDDLE) < 0.001 for n in column(tree, points, channel, 1))
         if middle > most:
             best, most = channel, middle
     return best

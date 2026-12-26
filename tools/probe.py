@@ -85,17 +85,41 @@ def plane_fit(at, uv):
     return np.array([np.linalg.lstsq(A, uv[:, k], rcond=None)[0] for k in (0, 1)])
 
 if __name__ == "__main__":
+    from PIL import ImageDraw
     game = Game(); reader = Reader(game); parts = Parts(game, reader)
-    collectible = card_links.read_tables(reader.one("dbf.unity3d")).collectible
-    cards = {n: c for c, n in parts.cards.items() if c in collectible}
+    name, root = parts.numbered(PREFABS["MINION"]["diamond"]); file = parts.file(name); own = {}
+    def walk(place):
+        n = file.tree(place)["m_Name"]
+        if n.startswith("PortraitFrame"):
+            for f in file.parts(place, "MeshFilter"): own[n] = parts.follow(name, f["m_Mesh"])
+        for c in file.children(place): walk(c)
+    walk(root)
+    wall, ids = corners(parts, own["PortraitFrame_RTT_background"])
+    WANT = ("FP1_030", "ETC_080", "EDR_526", "CATA_213", "BE_004", "GDB_304", "EDR_853", "RLK_924", "LOOT_516", "REV_022", "JAM_036", "GDB_455", "CATA_470", "VAC_446")
+    cards = {n: c for c, n in parts.cards.items() if c in WANT}
     found = {}
     for _, more in reader.many("Card definitions", set(cards), parts.where, about): found |= {cards[n]: v for n, v in more.items()}
-    done = set()
-    for card, tree in sorted(found.items()):
-        path = tree["m_DiamondPlaneRTT_Hand"]
-        if card.startswith("HERO") or not path or path in done: continue
-        done.add(path); thing = parts.numbered(number(path), "GameObject"); s = Scene(parts, thing); m = next(n.mesh for n in s.nodes if n.mesh)
-        print("PLANE", card, path.split(":")[0], [(n.name, n.at) for n in s.nodes])
-        if card in ("BE_259", "BE_004", "GDB_472"): channels(parts, m)
-        else:
-            t = parts.tree(m); print("MESH", t["m_Name"], [(i, c["dimension"], c["format"]) for i, c in enumerate(t["m_VertexData"]["m_Channels"]) if c["dimension"]], "center", t["m_LocalAABB"])
+    makes = Models(parts, reader.unity); sheet = []
+    def image(t): return parts.file(t[0])._things[t[1]].read().image
+    for card in WANT:
+        tree = found.get(card)
+        if not tree: print("NONE", card); continue
+        w, i = wall, ids
+        if tree["m_DiamondBackground_Hand"]:
+            s = Scene(parts, parts.numbered(number(tree["m_DiamondBackground_Hand"]), "GameObject")); w, i = corners(parts, next(n.mesh for n in s.nodes if n.mesh))
+        art = parts.numbered(number(tree["m_PortraitTexturePath"]))
+        if art:
+            im = image(art); sheet.append((card + " art uv3", oval(im, w, i, 6))); sheet.append((card + " art uv1", oval(im, w, i, 4)))
+        scene = Scene(parts, parts.numbered(number(tree["m_DiamondModel"]), "GameObject")); seen = []
+        for node in scene.nodes:
+            for key in node.materials if node.recording else []:
+                m = key and makes.materials[key]
+                t = m and m["textures"].get("_MainTex")
+                if t and t[0] not in seen: seen.append(t[0])
+        for t in seen[:2]:
+            im = image(t); sheet.append((card + " " + parts.tree(t)["m_Name"][:26], oval(im, w, i, 6)))
+            if card == "FP1_030": show(im.convert("RGB").resize((900, 900)), "atlas-" + card + str(seen.index(t)))
+        print("CARD", card, [parts.tree(t)["m_Name"] for t in seen], "art", art)
+    out = Image.new("RGB", (300 * 8, 375 * ((len(sheet) + 7) // 8)))
+    for i, (title, im) in enumerate(sheet): out.paste(im, (i % 8 * 300, i // 8 * 375)); ImageDraw.Draw(out).text((i % 8 * 300 + 4, i // 8 * 375 + 4), title, fill="red")
+    show(out, "defaults", 82)

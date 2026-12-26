@@ -16,8 +16,8 @@ from unity_file import UnityFile
 
 # How many bytes a number takes in a mesh, by Unity's number for its kind.
 NUMBERS = {0: 4, 1: 2, 2: 1, 3: 1, 4: 2, 5: 2, 6: 1, 7: 1, 8: 2, 9: 2, 10: 4, 11: 4}
-# Where in a mesh's points Unity keeps which places on textures.
-CHANNELS = {4: "uv", 5: "uv2"}
+# Unity's numbers for the places on textures that a mesh's points can have.
+UV, UV2, UV3 = 4, 5, 6
 
 # Something that a mesh has for each of its points. `ends` is where the last point's bytes end.
 Channel = collections.namedtuple("Channel", "start kind each ends")
@@ -164,19 +164,21 @@ class Lists:
 
         return self._numbered(thing, self.textures, make)
 
-    def mesh(self, thing):
-        return -1 if thing == "quad" else self._numbered(thing, self.meshes, self._mesh)
+    def mesh(self, thing, first=UV):
+        """The number of a mesh. `first` says which places it has on the first texture."""
+        return -1 if thing == "quad" else self._numbered((*thing, first), self.meshes, self._mesh)
 
-    def _mesh(self, thing):
+    def _mesh(self, key):
+        thing, channels = key[:2], {key[2]: "uv", UV2: "uv2"}
         tree = self._parts.tree(thing)
         layout, count = self.layout(tree), tree["m_VertexData"]["m_VertexCount"]
         each = layout[0].each
-        odd = layout[0].kind or any(layout[c].kind > 1 for c in CHANNELS if c in layout)
+        odd = layout[0].kind or any(layout[c].kind > 1 for c in channels if c in layout)
         if odd or any(channel.start >= each for channel in layout.values()):
             raise ValueError(f"the mesh {tree['m_Name']} is stored in an unknown way")
         row = {"points": [*self._listing.piece(thing[0], self._points_at(thing, tree), each * count), count, each]}
         row |= self._triangles(thing, tree)
-        for channel, field in CHANNELS.items():
+        for channel, field in channels.items():
             if channel in layout:
                 row[field] = [layout[channel].start, NUMBERS[layout[channel].kind]]
         return row
