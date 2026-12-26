@@ -14,13 +14,17 @@ CARD = """#version 300 es
 precision highp float; in vec2 a; out vec4 o; uniform vec2 size;
 void main() { vec2 d = abs(a) / size; float e = max(d.x, d.y); if (e > 1.0) discard; o = e > 0.93 ? vec4(0.75, 0.55, 0.2, 1.0) : a.y > 0.0 ? vec4(0.35, 0.25, 0.5, 1.0) : vec4(0.85, 0.78, 0.62, 1.0); }
 """
+TOKEN = """#version 300 es
+precision highp float; in vec2 a; out vec4 o; uniform vec4 box; uniform sampler2D picture;
+void main() { vec2 p = (a - box.xz) / (box.yw - box.xz); if (min(p.x, p.y) < 0.0 || max(p.x, p.y) > 1.0) discard; o = texture(picture, p); if (o.a < 0.02) discard; }
+"""
 def play(jobs):
     """jobs: [(json file, out name, moments)]"""
     cp = ":".join(map(str, JARS.glob("*.jar"))); r = subprocess.run(["java", "-Xmx3g", "-cp", cp, "io.github.ih8legal.hearthsounds.entrances.PreviewKt", *[f"{a}|{b}|{c}" for a, b, c in jobs]], capture_output=True, text=True); print(r.stdout[-3000:], r.stderr[-3000:])
 class Shower:
     def __init__(self, size=(330, 380), wide=8.0, samples=4):
         g = self.gl = moderngl.create_standalone_context(backend="egl"); self.size = size; self.wide = wide
-        self.fbo = g.framebuffer([g.renderbuffer(size, 4, samples=samples)], g.depth_renderbuffer(size, samples=samples)); self.flat = g.framebuffer([g.renderbuffer(size, 4)]); self.card = g.program(FLAT, CARD); q = np.array([-2, -2.5, 2, -2.5, -2, 2.5, 2, 2.5], "f4"); self.quad = g.vertex_array(self.card, [(g.buffer(q.tobytes()), "2f", "at")])
+        self.fbo = g.framebuffer([g.renderbuffer(size, 4, samples=samples)], g.depth_renderbuffer(size, samples=samples)); self.flat = g.framebuffer([g.renderbuffer(size, 4)]); self.card = g.program(FLAT, CARD); self.token = g.program(FLAT, TOKEN); q = np.array([-2, -2.5, 2, -2.5, -2, 2.5, 2, 2.5], "f4"); self.quad = g.vertex_array(self.card, [(g.buffer(q.tobytes()), "2f", "at")]); self.quad2 = g.vertex_array(self.token, [(g.buffer(q.tobytes()), "2f", "at")])
         self.view = (2 / wide, 0.0, 2 / wide * size[0] / size[1], 0.0)
     def fetch(self, d, file, place):
         key, begins = d["files"][file].values(); f = CACHE / hashlib.sha1(f"{key} {begins} {place}".encode()).hexdigest()
@@ -69,15 +73,19 @@ class Shower:
         if name in prog:
             try: prog[name].value = tuple(v) if len(v) > 1 else v[0]
             except Exception as e: print("SET", name, v, repr(e)[:80])
-    def frames(self, path, played, only=None, backdrop=(.60, .45, .24)):
+    def frames(self, path, played, only=None, backdrop=(.60, .45, .24), token=None, box=(-1.3, 1.3, -1.45, 1.55)):
         """[(time, picture)]"""
         self.load(path); g = self.gl; p = json.loads(pathlib.Path(played + ".json").read_text()); floats = np.fromfile(played + ".bin", "<f4"); progs = {}; out = []; vert = p["vertex"]
+        if token is not None: pic_ = g.texture((token.shape[1], token.shape[0]), 4, np.ascontiguousarray(token[::-1]).tobytes()); pic_.build_mipmaps()
         for f in p["frames"]:
             self.fbo.use(); self.fbo.color_mask = (True,) * 4; self.fbo.depth_mask = True; self.fbo.clear(0, 0, 0, 0); g.enable(moderngl.DEPTH_TEST); g.depth_func = "<="; g.front_face = "cw"
             if f["card"]:
                 g.disable(moderngl.BLEND); g.disable(moderngl.CULL_FACE); m = f["card"]
-                for i in range(3): self.set(self.card, f"place{i}", m[i * 4:i * 4 + 4])
-                self.set(self.card, "view", self.view); self.set(self.card, "near", [1 / 32]); self.set(self.card, "size", [1.15, 1.6]); self.quad.render(moderngl.TRIANGLE_STRIP)
+                c = self.card if token is None else self.token
+                for i in range(3): self.set(c, f"place{i}", m[i * 4:i * 4 + 4])
+                self.set(c, "view", self.view); self.set(c, "near", [1 / 32]); self.set(c, "size", [1.15, 1.6]); self.set(c, "box", box)
+                if token is not None: pic_.use(0); c["picture"].value = 0; g.enable(moderngl.BLEND); g.blend_func = moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA
+                (self.quad if token is None else self.quad2).render(moderngl.TRIANGLE_STRIP)
             for d in f["draws"]:
                 i = d["thing"]
                 if only is not None and i not in only: continue
