@@ -39,8 +39,11 @@ actual suspend fun downloadRange(server: String, path: String, range: LongRange)
             throw IOException("The relay couldn't fetch $path", e)
         }
     if (response.status == 404) throw NotOnServer("The relay has no file at $path")
-    if (response.status != 200) throw IOException("The relay answered ${response.status} for $path")
+    if (response.status != 206) throw IOException("The relay answered ${response.status} for $path")
     return ByteArray(response.bytes.length) { response.bytes[it].toByte() }
 }
 
-actual fun monotonicMillis(): Long = js("Math.floor(performance.now())")
+@JsFun("() => Math.floor(performance.now())")
+private external fun browserMonotonicMillis(): Double
+
+actual fun monotonicMillis(): Long = browserMonotonicMillis().toLong()
