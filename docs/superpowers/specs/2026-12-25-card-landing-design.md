@@ -26,7 +26,7 @@ All of it is what the game does when a minion comes into play. `tools/game_frame
 2. The page opens right away, below the flying card. Its own card has its place, but can't be seen yet. `landingPlace` tells the `Arrival` where that is.
 3. `FlyingCard` covers the whole app and shows the card on its way, with its shadow. `Flight` says where it is at a moment, and how high. Compose's camera makes the perspective.
 4. When it has landed, the page's own card takes over in the same frame. `Dust` says where the clouds are, and they are drawn behind the card. The page shakes.
-5. `Thuds` keeps the three thuds ready, so they are in time. They can go together with a sound from `SoundPlayer`. The library loads them and the dust ahead of time, about 100 KB once.
+5. `Thuds` keeps the three thuds ready, so they are in time. They can go together with a sound from `SoundPlayer`. The library loads them and the dust ahead of time, about half a MB in all, and only once.
 
 ## Approaches
 

@@ -53,7 +53,10 @@ class ArrivalTest : ScreenTest(details = true, slams = true) {
     fun aCheapCardLandsLightly() = film("Leper Gnome", "48-light-landing")
 
     @Test
-    fun aCardInBetween() = film("Loatheb", "49-medium-landing")
+    fun aCardInBetweenAtNight() {
+        Phone.shell("cmd uimode night yes")
+        film("Loatheb", "49-medium-landing")
+    }
 
     private companion object {
         const val COLUMNS = 8

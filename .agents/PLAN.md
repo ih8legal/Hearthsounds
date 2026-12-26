@@ -4,7 +4,7 @@ Manager: Claude
 
 ## Goal
 
-A free, unofficial Android app for browsing Hearthstone card art, hearing each card's sounds and sharing them. Design: `docs/superpowers/specs/2026-12-23-hearthsounds-design.md`, for the sounds `docs/superpowers/specs/2026-12-24-game-sounds-design.md`, for golden art `docs/superpowers/specs/2026-12-25-details-and-golden-art-design.md`, for whole cards `docs/superpowers/specs/2026-12-25-whole-cards-design.md`, and for diamond cards `docs/superpowers/specs/2026-12-25-diamond-cards-design.md`. First build: `docs/superpowers/plans/2026-12-23-first-build.md`.
+A free, unofficial Android app for browsing Hearthstone card art, hearing each card's sounds and sharing them. Design: `docs/superpowers/specs/2026-12-23-hearthsounds-design.md`, for the sounds `docs/superpowers/specs/2026-12-24-game-sounds-design.md`, for golden art `docs/superpowers/specs/2026-12-25-details-and-golden-art-design.md`, for whole cards `docs/superpowers/specs/2026-12-25-whole-cards-design.md`, for diamond cards `docs/superpowers/specs/2026-12-25-diamond-cards-design.md`, and for how a card lands on its page `docs/superpowers/specs/2026-12-25-card-landing-design.md`. First build: `docs/superpowers/plans/2026-12-23-first-build.md`.
 
 ## Out of scope
 
@@ -14,6 +14,8 @@ Battlegrounds, tokens, other languages, favorites, accounts, in-app messages, iP
 
 Newest first, with the reason, so nobody reopens them by accident.
 
+- A card from the library slams down on its page like a minion in the game, and its music and voice can be heard then. The owner wanted both, with a way to turn them off, so there is a switch for each. Only whole cards do this, so nothing changes with "Art only".
+- The app and the README say that none of the art or sounds are hosted by us. That is only true as long as nothing of Blizzard's is in this repo, so change those texts if T04 is ever needed.
 - The app paints the scenes on diamond cards itself too, with OpenGL. Films of them would have to be made and kept in this repo, and they are Blizzard's art.
 - The app paints whole cards itself, normal and golden, from the game's own frames, icons and fonts on Blizzard's server. There are no pictures of newer golden cards anywhere, and ready-made normal ones would be ten times as much to download. HearthstoneJSON's pictures are only for when that fails.
 - Blizzard's card library is only for checking how a card should look. Neither the app nor the lists use its pictures.
@@ -42,13 +44,16 @@ Newest first, with the reason, so nobody reopens them by accident.
 - The numbers of the game's drawing programs are only names. Two programs draw nearly all golden and signature art, and what they do was worked out from their compiled code.
 - The game links cards to sounds by number, and `tools/card_links.py` explains how. Everything starts at two of its files: `asset_manifest.unity3d` says where each number is, and `dbf.unity3d` has the card tables.
 - About 1,470 cards have no linked sounds, mostly spells. What the game does play for them comes from inside an animation (`m_SpellPath` in a card's definition), which nothing here reads yet.
-- The game also stores a volume and a delay for each sound that plays together with others. The app ignores both.
+- The game also stores a volume and a delay for each sound that plays together with others. Only the "Entrance" rows follow them, which are a card's voice and music together.
+- What happens when a minion comes into play is in the prefabs `Card_Play_Ally_SummonIn`, `…_Medium_PM` and `…_Large_PM`: the fall and tilt is their clip `AllyInPlaySpawn`, and they have the dust, the thud and the shaking camera as well. `landing/Landing.kt` has these numbers.
+- Android's `cameraDistance` of a layer counts in 72 pixels, whatever the phone's density is.
 - The game's sounds are Vorbis without the header that describes the codes. The vgmstream project has a table of all of them, and 7 are enough for the cards. If the job prints "Unknown Vorbis header", look for a newer version of that table.
 - `ByteBuffer.position()` and the like return a plain `Buffer` on Android, so chained calls that work on a desktop don't compile.
 - GitHub stops scheduled jobs after 60 days without any activity in the repo. If the card list gets old, start the "Card list" job by hand.
 - About three in four pictures from HearthstoneJSON have flat bars around them: mostly white, sometimes gray, black or colored, and old ones can be ragged. `ArtTrim` was tuned on 780 cards. 512 px is the largest size they have.
 - Heroes and minions can share a name (Ragnaros the Firelord), so look cards up by id.
 
+- With `mainClock.autoAdvance = false`, a Compose test can stop at any moment of an animation and take a real screenshot. `ArrivalTest` puts several next to each other.
 - Compose's test clicks wait until the screen stops changing. While a sound plays that is only at its end, so tests tap with `input tap`.
 
 ## Build and check
@@ -78,4 +83,5 @@ Live status comes from `python3 .agents/relay.py status`, not this table.
 | T07 | Let people choose between art only and all the details, with golden and signature art. Merged as #6 | |
 | T08 | Show whole cards, normal and golden, in the library and on a card's page, and turn the About page into settings. In #7 | T07 |
 | T09 | Show diamond cards with their moving scenes. Not the particles, and not the twelve heroes that have one | T08 |
+| T10 | Let a card slam down on its page like in the game, with dust, thud and entrance, and add "Entrance" as a sound | T09 |
 | T03 | Release build and signing | T01, the owner's signing secrets |
