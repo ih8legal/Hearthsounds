@@ -638,6 +638,7 @@ class Models:
                 out["blend"] = blend
             else:
                 made["solid"] = True
+                made.pop("even", None)
             if blend[0] == SRC_ALPHA and "mask" in made and "effect" not in made:
                 made["mask"]["fades"] = True  # Taking the color away too would leave something dark behind.
         cull = setting(material, material["cull"])

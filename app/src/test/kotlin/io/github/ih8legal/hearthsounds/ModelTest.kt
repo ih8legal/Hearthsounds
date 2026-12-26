@@ -2,6 +2,7 @@ package io.github.ih8legal.hearthsounds
 
 import io.github.ih8legal.hearthsounds.models.ModelClock
 import io.github.ih8legal.hearthsounds.models.ModelList
+import io.github.ih8legal.hearthsounds.models.ModelPaint
 import io.github.ih8legal.hearthsounds.models.ModelProgram
 import io.github.ih8legal.hearthsounds.models.ModelThing
 import kotlinx.serialization.json.Json
@@ -145,6 +146,14 @@ class ModelTest {
         for (other in listOf("effectTexture", "glowTexture", "recording", "smoothstep")) assertFalse(other, other in program.fragment)
         assertEquals("#version 300 es", program.fragment.lines().first())
         assertEquals("#version 300 es", ModelProgram.VERTEX.lines().first())
+    }
+
+    @Test
+    fun `only the color can say how see-through something is`() {
+        val texture = """"main": {"texture": 0, "part": [1, 1, 0, 0]}, "color": [1, 1, 1, 0.5]"""
+        val (usual, even) = listOf("{$texture}", """{$texture, "even": true}""").map { ModelProgram(Json.decodeFromString<ModelPaint>(it)) { true to true } }
+        assertFalse("t.a = color.a;" in usual.fragment)
+        assertTrue("t.a = color.a;" in even.fragment)
     }
 
     @Test

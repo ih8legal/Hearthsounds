@@ -150,6 +150,7 @@ class ModelPaint(
     val light: Numbers? = null,
     val ready: Boolean = false,
     val darkens: Boolean = false,
+    val even: Boolean = false,
     val solid: Boolean = false,
 ) {
     /** The steps with a texture, by their names in the program. */
