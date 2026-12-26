@@ -21,6 +21,10 @@ private external interface CacheMutation : JsAny {
     val ok: Boolean
 }
 
+private external interface Sha1Read : JsAny {
+    val hash: String
+}
+
 private external interface FetchRead : JsAny {
     val status: Int
     val bytes: JsBytes
@@ -80,10 +84,10 @@ private external fun unzipGzip(bytes: JsAny): Promise<JsBytes>
 @JsFun(
     """async (bytes) => {
         const digest = await crypto.subtle.digest('SHA-1', bytes);
-        return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, '0')).join('');
+        return { hash: [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, '0')).join('') };
     }"""
 )
-private external fun digestSha1(bytes: JsAny): Promise<String>
+private external fun digestSha1(bytes: JsAny): Promise<Sha1Read>
 
 /** Persistent browser storage. Cache Storage survives reloads and is managed by the browser's storage quota. */
 class BrowserCache(
@@ -146,7 +150,7 @@ suspend fun browserSha1(bytes: ByteArray): String {
     val input = newUint8Array(bytes.size)
     bytes.forEachIndexed { index, byte -> putUint8(input, index, byte.toInt() and 0xFF) }
     return try {
-        digestSha1(input).await()
+        digestSha1(input).await().hash
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {

@@ -1,5 +1,6 @@
 package io.github.ih8legal.hearthsounds.data
 
+import io.github.ih8legal.hearthsounds.platform.CardIndexRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -11,8 +12,8 @@ private val browserJson = Json { ignoreUnknownKeys = true }
 /** The card list bundled beside the web page, with a newer published version checked on every visit. */
 class BrowserCardRepository(
     private val cache: BrowserCache = BrowserCache("hearthsounds-data"),
-) {
-    suspend fun load(): Result<CardIndex> =
+) : CardIndexRepository {
+    override suspend fun load(): Result<CardIndex> =
         try {
             val saved = runCatching { cache.get("index.json") }.getOrNull()?.let { runCatching { read(it) }.getOrNull() }
             val bundledResponse = runCatching { browserFetch("/lists/index.json") }.getOrNull()
@@ -35,20 +36,22 @@ class BrowserCardRepository(
         }
 
     /** A newer published list, if the owner has updated the game since this page was built. */
-    suspend fun refresh(current: CardIndex): CardIndex? =
-        try {
+    override suspend fun refresh(current: CardIndex): CardIndex? {
+        return try {
             val response = browserFetch("$PUBLISHED_LISTS/index-${current.schema}.json.gz")
-            if (response.status != 200) return null
-            val bytes = browserGunzip(response.bytes)
-            val index = read(bytes)
-            val better = index.schema == current.schema && index.built > current.built && index.cards.isNotEmpty()
-            if (better) runCatching { cache.put("index.json", bytes) }
-            index.takeIf { better }
+            if (response.status != 200) null else {
+                val bytes = browserGunzip(response.bytes)
+                val index = read(bytes)
+                val better = index.schema == current.schema && index.built > current.built && index.cards.isNotEmpty()
+                if (better) runCatching { cache.put("index.json", bytes) }
+                index.takeIf { better }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
         }
+    }
 
     private fun read(bytes: ByteArray): CardIndex =
         try {

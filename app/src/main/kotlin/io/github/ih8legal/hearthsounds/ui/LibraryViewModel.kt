@@ -1,8 +1,6 @@
 package io.github.ih8legal.hearthsounds.ui
 
 import android.app.Application
-import android.content.Context
-import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -30,77 +28,32 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
-sealed interface IndexState {
-    data object Loading : IndexState
-
-    data object Failed : IndexState
-
-    data class Ready(
-        val index: CardIndex,
-    ) : IndexState
-}
-
-/** What the person asked to see. */
-data class Choice(
-    val setId: String,
-    val query: String = "",
-    val filters: Filters = Filters(),
-    val sort: Sort = Sort.MANA_UP,
-)
-
-/** The cards for a [choice], which stays with them so the screen knows when they changed. */
-data class Results(
-    val choice: Choice,
-    /** All classes together, then each class that the set has cards for. The search and the filters don't change them. */
-    val pages: List<String>,
-    private val sections: List<ClassSection>,
-    private val total: Int,
-) {
-    fun sections(page: String): List<ClassSection> =
-        if (page == ALL_CLASSES) sections else sections.filter { it.classId == page }
-
-    /** A card with several classes counts once. */
-    fun count(page: String): Int = if (page == ALL_CLASSES) total else sections(page).sumOf { it.cards.size }
-}
-
-/**
- * What happens when a whole card is opened in the library.
- *
- * @property slams if it slams down on its page
- * @property sounds if its entrance can be heard then
- */
-data class Opening(
-    val slams: Boolean,
-    val sounds: Boolean,
-)
-
-@OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(
     app: Application,
     private val saved: SavedStateHandle,
-) : AndroidViewModel(app) {
-    private val settings = app.getSharedPreferences("library", Context.MODE_PRIVATE)
+) : AndroidViewModel(app), LibraryModel {
+    private val settings = (app as App).librarySettings
 
     private val indexState = MutableStateFlow<IndexState>(IndexState.Loading)
-    val index: StateFlow<IndexState> = indexState.asStateFlow()
+    override val index: StateFlow<IndexState> = indexState.asStateFlow()
 
     private val choiceState = MutableStateFlow<Choice?>(null)
-    val choice: StateFlow<Choice?> = choiceState.asStateFlow()
+    override val choice: StateFlow<Choice?> = choiceState.asStateFlow()
 
     /** The page that was looked at last. The chosen set may not have it. */
-    val page: StateFlow<String> = saved.getStateFlow(KEY_PAGE, ALL_CLASSES)
+    override val page: StateFlow<String> = saved.getStateFlow(KEY_PAGE, ALL_CLASSES)
 
-    private val gridState = MutableStateFlow(settings.getBoolean(KEY_GRID, true))
-    val grid: StateFlow<Boolean> = gridState.asStateFlow()
+    private val gridState = MutableStateFlow(settings.boolean(KEY_GRID, true))
+    override val grid: StateFlow<Boolean> = gridState.asStateFlow()
 
     /** If cards come with everything there is to know about them, or null if the person wasn't asked yet. */
-    private val detailsState = MutableStateFlow(if (settings.contains(KEY_DETAILS)) settings.getBoolean(KEY_DETAILS, false) else null)
-    val details: StateFlow<Boolean?> = detailsState.asStateFlow()
+    private val detailsState = MutableStateFlow(if (settings.has(KEY_DETAILS)) settings.boolean(KEY_DETAILS, false) else null)
+    override val details: StateFlow<Boolean?> = detailsState.asStateFlow()
 
-    private val openingState = MutableStateFlow(Opening(settings.getBoolean(KEY_SLAMS, true), settings.getBoolean(KEY_ENTRANCES, true)))
-    val opening: StateFlow<Opening> = openingState.asStateFlow()
+    private val openingState = MutableStateFlow(Opening(settings.boolean(KEY_SLAMS, true), settings.boolean(KEY_ENTRANCES, true)))
+    override val opening: StateFlow<Opening> = openingState.asStateFlow()
 
-    val results: StateFlow<Results?> =
+    override val results: StateFlow<Results?> =
         combine(indexState, choiceState.filterNotNull()) { index, choice -> index to choice }
             .mapLatest { (state, choice) ->
                 val index = (state as? IndexState.Ready)?.index ?: return@mapLatest null
@@ -123,10 +76,10 @@ class LibraryViewModel(
                     // Android can close the app in the background. The search and filters come back after that.
                     choiceState.value =
                         Choice(
-                            index.setOrFirst(settings.getString(KEY_SET, null)),
+                            index.setOrFirst(settings.string(KEY_SET)),
                             saved.get<String>(KEY_QUERY).orEmpty(),
                             saved.get<String>(KEY_FILTERS)?.let { json.decodeFromString<Filters>(it) } ?: Filters(),
-                            Sort.entries.find { it.name == settings.getString(KEY_SORT, null) } ?: Sort.MANA_UP,
+                            Sort.entries.find { it.name == settings.string(KEY_SORT) } ?: Sort.MANA_UP,
                         )
                     indexState.value = IndexState.Ready(index)
                     repository.refresh(index)?.let(::replace)
@@ -145,45 +98,43 @@ class LibraryViewModel(
     private fun CardIndex.setOrFirst(id: String?): String =
         id?.takeIf { it == ALL_CARDS || set(it) != null } ?: sets.firstOrNull()?.id ?: ALL_CARDS
 
-    fun chooseSet(id: String) {
-        settings.edit { putString(KEY_SET, id) }
+    override fun chooseSet(id: String) {
+        settings.putString(KEY_SET, id)
         choiceState.value = choiceState.value?.copy(setId = id)
     }
 
-    fun choosePage(page: String) {
+    override fun choosePage(page: String) {
         saved[KEY_PAGE] = page
     }
 
-    fun search(text: String) {
+    override fun search(text: String) {
         saved[KEY_QUERY] = text
         choiceState.value = choiceState.value?.copy(query = text)
     }
 
-    fun filter(filters: Filters) {
+    override fun filter(filters: Filters) {
         saved[KEY_FILTERS] = json.encodeToString(filters)
         choiceState.value = choiceState.value?.copy(filters = filters)
     }
 
-    fun sort(sort: Sort) {
-        settings.edit { putString(KEY_SORT, sort.name) }
+    override fun sort(sort: Sort) {
+        settings.putString(KEY_SORT, sort.name)
         choiceState.value = choiceState.value?.copy(sort = sort)
     }
 
-    fun showGrid(grid: Boolean) {
-        settings.edit { putBoolean(KEY_GRID, grid) }
+    override fun showGrid(grid: Boolean) {
+        settings.putBoolean(KEY_GRID, grid)
         gridState.value = grid
     }
 
-    fun showDetails(details: Boolean) {
-        settings.edit { putBoolean(KEY_DETAILS, details) }
+    override fun showDetails(details: Boolean) {
+        settings.putBoolean(KEY_DETAILS, details)
         detailsState.value = details
     }
 
-    fun openLike(opening: Opening) {
-        settings.edit {
-            putBoolean(KEY_SLAMS, opening.slams)
-            putBoolean(KEY_ENTRANCES, opening.sounds)
-        }
+    override fun openLike(opening: Opening) {
+        settings.putBoolean(KEY_SLAMS, opening.slams)
+        settings.putBoolean(KEY_ENTRANCES, opening.sounds)
         openingState.value = opening
     }
 

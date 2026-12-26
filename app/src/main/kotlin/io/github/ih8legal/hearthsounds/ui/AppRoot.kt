@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +33,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import io.github.ih8legal.hearthsounds.App
+import io.github.ih8legal.hearthsounds.platform.LocalHearthsounds
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 
@@ -44,6 +46,14 @@ private const val DAY = 10
 
 @Composable
 fun AppRoot() {
+    val app = LocalContext.current.applicationContext as App
+    CompositionLocalProvider(LocalHearthsounds provides app) {
+        AppRootContent()
+    }
+}
+
+@Composable
+private fun AppRootContent() {
     val library: LibraryViewModel = viewModel()
     val state by library.index.collectAsStateWithLifecycle()
     val chosen by library.details.collectAsStateWithLifecycle()

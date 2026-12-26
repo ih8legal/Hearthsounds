@@ -81,12 +81,17 @@ Commit and push after each one. The Android app has to build after every step.
 
 ## Handoff
 
-**Done:** steps 1, 2 and 3. CI makes the card list for the website. What needs no Android is in `shared/src/commonMain`, and so are all texts and `ic_*.xml` icons, with helpers for the numbers in them in `Format.kt`. Both builds and all tests in CI were green with that. `cards/FrameLists.kt` and `landing/LandingPictures.kt` stay in `app`, because they need Android.
-**Next step:** step 4, the small interfaces with their halves for Android and the browser. Start with fetching.
-**Tried and failed:** making a card list on Codex's machine, which had no internet. It isn't needed, see step 1.
+**Done:** steps 1, 2 and 3. Step 4 is implemented in this commit: browser card/drawing-list repositories use Cache Storage; game range downloads and decoded WAV sounds are cached; browser audio uses Web Audio with FMOD Vorbis packets wrapped as Ogg; browser sharing uses the Web Share API for audio files and falls back to downloads. Android and browser now share service contracts for card indexes, sound loading/playback, sharing, and library settings. Android adapters preserve the existing OkHttp transport, Media3 player, and native share/export behavior. The Android library model now implements the common library-model contract, and the browser has its own implementation.
+
+**Build status:** Android build and unit tests passed on the preceding commit. The emulator/screenshot job is still running; do not push until it finishes because a new push cancels it. The web job exposed a Kotlin/Wasm promise interop issue, and the SHA-1 bridge has been corrected to return a JavaScript object. The next push will verify these services together.
+
+**Next step:** move the library, card-art tiles, class and filter sheets, and settings UI into `shared`; add the browser card page and hash navigation; then complete the browser screenshot and interaction matrix.
+
+**Tried and failed:** a local clone still fails because this environment cannot resolve `github.com`; use the GitHub connection to push and CI as the compiler.
+
 **Lesson for others:** none
 
-A machine without internet, or with only GitHub's connector, is no reason to stop. Change the code, commit to this branch after each piece, and say here that it wasn't built. CI builds and tests every push and puts the results on the pull request. The next session, or the manager, fixes what it finds.
+A machine without internet, or with only GitHub's connector, is no reason to stop. Change the code, commit to this branch after each step, and say here that it wasn't built. CI builds and tests every push and puts the results on the pull request. The next session, or the manager, fixes what it finds.
 
 ## Log
 
