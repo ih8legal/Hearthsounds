@@ -142,7 +142,7 @@ private fun SwitchRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .toggleable(checked, enabled, Role.Switch, onChange)
+            .toggleable(checked, enabled, Role.Switch, onValueChange = onChange)
             .alpha(if (enabled) 1f else 0.5f)
             .padding(horizontal = 8.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
