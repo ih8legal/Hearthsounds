@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.core.content.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -42,10 +43,13 @@ class FilmTest : ScreenTest(details = true, slams = true) {
         compose.waitUntil(WAIT_MS) { compose.onAllNodes(isCard).fetchSemanticsNodes().size > 3 }
         // Once without filming, so that everything is on the phone.
         shot("60-before")
-        compose.onAllNodes(isCard)[3].performClick()
-        button("Back")
-        shot("61-page")
-        button("Back").performClick()
+        for (i in listOf(3, 0)) {
+            compose.onAllNodes(isCard)[i].performClick()
+            button("Back")
+            shot("61-page-$i")
+            button("Back").performClick()
+            button("change set")
+        }
         compose.waitForIdle()
         Thread.sleep(3_000)
         var frame = 0
@@ -59,8 +63,12 @@ class FilmTest : ScreenTest(details = true, slams = true) {
                 File(folder, "%03d.jpg".format(frame++)).outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 90, it) }
             }
         compose.mainClock.autoAdvance = false
-        take(3)
+        take(24)
         compose.onAllNodes(isCard)[3].performClick()
+        take(140)
+        compose.onNodeWithContentDescription("Back").performClick()
+        take(40)
+        compose.onAllNodes(isCard)[0].performClick()
         take(200)
         compose.mainClock.autoAdvance = true
         Phone.shell("mkdir -p /sdcard/Download/shots")
