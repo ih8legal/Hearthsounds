@@ -2,38 +2,55 @@ package io.github.ih8legal.hearthsounds
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
 import android.os.SystemClock
+import androidx.core.graphics.createBitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.ih8legal.hearthsounds.ui.OwnEntrance
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.abs
 
 /** The best minions come into play in their own way, and some cards turn into a hero first. */
 @RunWith(AndroidJUnit4::class)
 class OwnEntranceTest : OutsideTest() {
-    /** Taps a card in the library, and puts what is on the screen in the seconds after that next to each other. */
+    /** Taps a card in the library, and puts what happens then next to each other, until nothing changes any longer. */
     private fun film(
         card: String,
         name: String,
-        lastsMs: Long,
     ) {
         search(card)
         place(card)
         Thread.sleep(PICTURES_MS)
         tap(card)
-        val sheet = Bitmap.createBitmap(COLUMNS * WIDTH, ROWS * HEIGHT, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(sheet)
-        val start = SystemClock.uptimeMillis()
-        for (i in 0 until COLUMNS * ROWS) {
-            Thread.sleep((start + lastsMs * i / (COLUMNS * ROWS) - SystemClock.uptimeMillis()).coerceAtLeast(0))
+        val pictures = ArrayDeque<Bitmap>()
+        val end = SystemClock.uptimeMillis() + FILM_MS
+        var changed = SystemClock.uptimeMillis()
+        while (SystemClock.uptimeMillis() < end && (pictures.size < 2 || SystemClock.uptimeMillis() - changed < STILL_MS)) {
             val screen = checkNotNull(phone.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
-            val (left, top) = i % COLUMNS * WIDTH to i / COLUMNS * HEIGHT
-            canvas.drawBitmap(screen, Rect(0, 0, screen.width, screen.width * HEIGHT / WIDTH), Rect(left, top, left + WIDTH, top + HEIGHT), null)
+            val picture = createBitmap(WIDTH, HEIGHT)
+            Canvas(picture).drawBitmap(screen, Rect(0, 0, screen.width, screen.width * HEIGHT / WIDTH), Rect(0, 0, WIDTH, HEIGHT), null)
+            if (pictures.isNotEmpty() && picture.isLike(pictures.last())) continue
+            // While it is loading, the card hangs in the air. Only what comes after that is worth a look.
+            if (pictures.size == COLUMNS * ROWS) pictures.removeFirst()
+            pictures += picture
+            changed = SystemClock.uptimeMillis()
+        }
+        val sheet = createBitmap(COLUMNS * WIDTH, ROWS * HEIGHT)
+        pictures.forEachIndexed { i, picture ->
+            Canvas(sheet).drawBitmap(picture, (i % COLUMNS * WIDTH).toFloat(), (i / COLUMNS * HEIGHT).toFloat(), null)
         }
         Phone.save(sheet, "$name-large")
+    }
+
+    /** The clock at the top of the screen may change. */
+    private fun Bitmap.isLike(other: Bitmap): Boolean {
+        fun Bitmap.numbers() = IntArray(WIDTH * (HEIGHT - CLOCK)).also { getPixels(it, 0, WIDTH, 0, CLOCK, WIDTH, HEIGHT - CLOCK) }
+        val (mine, others) = numbers() to other.numbers()
+        return mine.indices.count { abs(Color.green(mine[it]) - Color.green(others[it])) > 12 } < mine.size / 200
     }
 
     /** Only once nothing covers the card any longer, a swipe goes to its next view. */
@@ -51,7 +68,7 @@ class OwnEntranceTest : OutsideTest() {
         animations(1f)
         OwnEntrance.patience = 90f
         open(slams = true) {
-            film("King Plush", "54-own-entrance", lastsMs = 10_000)
+            film("King Plush", "54-own-entrance")
             assertThatItIsOver()
         }
     }
@@ -60,7 +77,7 @@ class OwnEntranceTest : OutsideTest() {
     fun aCardTurnsIntoItsHeroFirst() {
         animations(1f)
         open(slams = true) {
-            film("Lord Jaraxxus", "55-hero", lastsMs = 5_000)
+            film("Lord Jaraxxus", "55-hero")
             assertThatItIsOver()
         }
     }
@@ -80,9 +97,16 @@ class OwnEntranceTest : OutsideTest() {
 
     private companion object {
         const val PICTURES_MS = 4_000L
+
+        /** A film is over when nothing has changed for longer than it takes to load an entrance, or after a minute. */
+        const val STILL_MS = 12_000L
+        const val FILM_MS = 60_000L
         const val COLUMNS = 6
-        const val ROWS = 3
+        const val ROWS = 4
         const val WIDTH = 300
         const val HEIGHT = 345
+
+        /** Up to here there is the clock. */
+        const val CLOCK = 20
     }
 }

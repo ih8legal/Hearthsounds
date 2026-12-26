@@ -166,6 +166,7 @@ class ModelPaint(
     val bright: Boolean = false,
     val darkens: Boolean = false,
     val shades: Boolean = false,
+    val shines: Boolean = false,
     val even: Boolean = false,
     val solid: Boolean = false,
 ) {
@@ -194,6 +195,8 @@ class Rim(
     val front: Numbers? = null,
     /** How it goes there. */
     val power: Numbers? = null,
+    /** That color is added instead, as much as its alpha says. */
+    val adds: Boolean = false,
 )
 
 /** Only what is in the middle of it can be seen. It can be moved over a mesh, so that one end appears first and goes first. */
@@ -221,6 +224,8 @@ class PaintTexture(
     val by: Numbers? = null,
     val mask: PaintTexture? = null,
     val adds: Boolean = false,
+    /** Its edge goes on, instead of repeating it. */
+    val clamps: Boolean = false,
     val whole: Boolean = false,
     val fades: Boolean = false,
     val free: Boolean = false,

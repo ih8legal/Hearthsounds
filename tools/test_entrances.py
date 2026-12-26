@@ -26,6 +26,7 @@ class Blending(unittest.TestCase):
     def test_the_board_can_be_seen_through_what_is_painted(self):
         self.assertEqual(self.blend(5, 10), ([5, 10, 1, 10], {}))
         self.assertEqual(self.blend(5, 1), ([5, 1, 0, 1], {}))  # Light hides nothing.
+        self.assertEqual(self.blend(1, 6), ([1, 6, 1, 10], {"shines": True}))  # Only bright light does.
         self.assertEqual(self.blend(2, 0), ([2, 0, 1, 10], {"shades": True}))
         solid = {"paint": {"solid": True}}
         e.on_board(solid)
@@ -67,12 +68,14 @@ class Files(unittest.TestCase):
         usual |= {"materials": ["paint"], "face": None, "recording": None}
         show = types.SimpleNamespace(
             nodes=[types.SimpleNamespace(**usual | node) for node in nodes],
+            films=[],
             visible={},
             lands=lands,
             odd={},
             shakes=[],
             stage=types.SimpleNamespace(unknown={}, heard=[], voice=0),
             actor=types.SimpleNamespace(shows=lambda time: time >= 0.5),
+            shows=lambda i, time: True,
             matrix=lambda thing, time: NOWHERE,
             at=lambda i, time: matrix([i, max(1 - time, 0), 0], [0, 0, 0, 1], [1] * 3),
             moves=lambda i: True,
@@ -130,6 +133,13 @@ class Files(unittest.TestCase):
         hidden, *_ = self.made(node | {"face": self.FACE | {"m_RenderMode": e.ONLY_TRAILS}})
         self.assertEqual([thing.get("when") for thing in hidden["things"]], [None, []])
 
+    def test_some_cannot_be_shown(self):
+        square = {"mesh": 10210}
+        for nodes, more in (([], {}), ([square], {"films": [0]})):
+            with self.assertRaises(e.LeftOut):
+                self.made(*nodes, **more)
+        self.made(square, films=[0], shows=lambda i, time: False)  # This one is never on.
+
     def test_the_camera_and_the_board(self):
         shakes = [(0.5, 1, 0.4, lambda share: 1 - share)]
         made, *_ = self.made({"mesh": -1}, shakes=shakes, shade=lambda time: [0.5, 0.5, 1] if time > 1 else [1, 1, 1])
@@ -151,6 +161,10 @@ class Works(unittest.TestCase):
         self.assertEqual(files[name], '{"servers":["https://a/"],"length":1}')
         self.assertEqual(found[0], ("one", name, [["roar", 0, 1]], 0.5, {}, set()))
         self.assertEqual((found[1][1], found[1][4]), (None, {"left out: not in the game any more": 1}))
+
+    def test_an_entrance_can_be_left_out(self):
+        found, files = self.work(mock.Mock(side_effect=e.LeftOut("too much")))
+        self.assertEqual((files, found[0][1:5]), ({}, (None, [], 0, {"left out: too much": 1})))
 
     def test_one_that_cannot_be_read_does_not_stop_the_others(self):
         with mock.patch.object(e.traceback, "print_exc"):

@@ -16,6 +16,7 @@ right, up from the board, and away from us.
 import collections
 import itertools
 import math
+import struct
 
 from card_frames import NOWHERE, matrix, rounded
 from card_frames import times as put_in
@@ -662,6 +663,13 @@ READ = {
 }
 
 
+# Where a script's component says if it is on, and then which script it is. Before that comes the thing it belongs to.
+ENABLED = 12
+
+# A script that takes a picture of some things all the time, and shows it on another one. The app can't do that.
+FILMS = "RenderToTexture"
+
+
 class Thing(Node):
     """A thing of an entrance's prefab. Unlike the ones of a model, it can have particles and older animations."""
 
@@ -679,6 +687,7 @@ class Show(Scene):
         self.parts, self.file = parts, thing[0]
         self.nodes, self._by_place = [], {}
         self.timeline, self.actor, self.odd = Timeline(), Actor(self), collections.Counter()
+        self.films = []  # the things that take pictures of others
         self._walk(thing[1], None, "")
 
         def events():
@@ -730,6 +739,8 @@ class Show(Scene):
         return Thing(*about)
 
     def _component(self, node, kind, place):
+        if kind == "MonoBehaviour" and self._script(place) == FILMS:
+            self.films.append(self.nodes.index(node))
         if kind not in READ:
             return
         tree = self.parts.file(self.file).tree(place)
@@ -752,6 +763,13 @@ class Show(Scene):
             node.bones = tree["m_Bones"]
         elif not node.mesh:
             node.mesh = self.mesh(tree["m_Mesh"])
+
+    def _script(self, place):
+        """The name of a component's script if it is on. There are large ones, so this doesn't read the rest of it."""
+        raw, _ = self.parts.file(self.file).raw(place)
+        is_on, *reference = struct.unpack_from("<iiq", raw, ENABLED)
+        about = is_on and self.parts.follow(self.file, dict(zip(("m_FileID", "m_PathID"), reference)))
+        return self.parts.tree(about)["m_ClassName"] if about else None
 
     def mesh(self, reference):
         """A mesh, or the number of one of Unity's own."""

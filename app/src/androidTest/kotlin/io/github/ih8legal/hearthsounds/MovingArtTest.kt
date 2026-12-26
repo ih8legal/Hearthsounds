@@ -19,7 +19,7 @@ class MovingArtTest : OutsideTest() {
     ) = open(slams = false) {
         search(card)
         tap(card)
-        tap(view)
+        choose(view)
         Thread.sleep(PICTURES_MS)
         look()
     }

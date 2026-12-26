@@ -45,11 +45,18 @@ class ModelProgram(
             if (paint.sinks != null) appendLine("uniform vec2 sinks;")
             append(SPOT)
             if (paint.window != null) append(INSIDE)
+            if (steps.values.any { it.clamps }) append(WITHIN)
             if (paint.effect != null) append(PAINT)
         }
 
     /** What a step's texture has here. */
-    private fun sample(name: String) = "texture(${name}Texture, ${spot(name)})"
+    private fun sample(name: String) = "texture(${name}Texture, ${within(name, spot(name))})"
+
+    /** Its outermost points go on. Between the first and the last one there would be a mix of both. */
+    private fun within(
+        name: String,
+        spot: String,
+    ) = if (steps.getValue(name).clamps) "within($spot, ${name}Texture)" else spot
 
     private fun spot(name: String): String {
         val step = steps.getValue(name)
@@ -81,17 +88,17 @@ class ModelProgram(
                 appendLine("  p.y *= fade.x;")
                 appendLine("  vec4 t = mix(texture(mainTexture, p), texture(mainTexture, p + vec2(0.0, fade.x)), fade.y);")
             } else {
-                appendLine("  vec4 t = texture(mainTexture, p);")
+                appendLine("  vec4 t = texture(mainTexture, ${within("main", "p")});")
             }
             kind("t", steps.getValue("main").kind)
             if (second != null && (second.by == null || paint.dissolvesWithSecond)) {
                 appendLine("  vec4 s = ${sample("with")};")
                 kind("s", second.kind)
                 if (second.color != null) appendLine("  s *= withColor;")
-                if (second.by == null) appendLine(if (second.adds) "  t += s;" else "  t *= s;")
+                if (second.by == null) appendLine(if (second.adds) "  t.rgb += s.rgb;" else "  t *= s;")
             }
             if (paint.ramp != null) {
-                appendLine("  float v = t.r;")
+                appendLine("  float v = clamp(t.r, 0.0, 1.0);")
                 appendLine("  t.rgb = v < rampAt ? mix(rampDark, rampMiddle, v / max(rampAt, 0.001))")
                 appendLine("    : mix(rampMiddle, rampLight, (v - rampAt) / max(1.0 - rampAt, 0.001));")
             }
@@ -108,8 +115,13 @@ class ModelProgram(
                         "  float f = smoothstep(1.0 - max(rimWidth, 0.01), 1.0, 1.0 - faces);"
                     },
                 )
-                appendLine(if (paint.rim.front != null) "  t *= mix(rimFront, rimColor, f);" else "  t += vec4(rimColor.rgb, rimAlpha) * f;")
-                if (paint.rim.front == null) appendLine("  t.a = min(t.a, 1.0);")
+                if (paint.rim.front == null) {
+                    appendLine("  t += vec4(rimColor.rgb, rimAlpha) * f;")
+                    appendLine("  t.a = min(t.a, 1.0);")
+                } else {
+                    appendLine("  vec4 r = mix(rimFront, rimColor, f);")
+                    appendLine(if (paint.rim.adds) "  t.rgb += r.rgb * r.a;" else "  t *= r;")
+                }
             }
             if (paint.glow?.free == false) appendLine("  t.rgb += ${sample("glow")}.rgb * glowColor * t.a;")
             if (effect != null) {
@@ -140,6 +152,7 @@ class ModelProgram(
             if (paint.glow?.free == true) appendLine("  t.rgb += ${sample("glow")}.rgb * glowColor${if (paint.points) " * tinted.a" else ""};")
             if (paint.darkens) appendLine("  t.rgb = mix(vec3(1.0), t.rgb, clamp(t.a, 0.0, 1.0));")
             if (paint.shades) appendLine("  t.a = 1.0 - dot(clamp(t.rgb, 0.0, 1.0), vec3(0.299, 0.587, 0.114));")
+            if (paint.shines) appendLine("  t.a = clamp(max(t.r, max(t.g, t.b)), 0.0, 1.0);")
             if (paint.even) appendLine("  t.a = color.a;")
             if (paint.solid) appendLine("  t.a = 1.0;")
             appendLine("  o = t;")
@@ -296,6 +309,9 @@ class ModelProgram(
             """.trimIndent()
 
         private const val SPOT = "vec2 spot(vec2 p, vec3 x, vec3 y) { return vec2(dot(x, vec3(p, 1.0)), dot(y, vec3(p, 1.0))); }\n"
+
+        private const val WITHIN =
+            "vec2 within(vec2 p, sampler2D t) { vec2 e = 0.5 / vec2(textureSize(t, 0)); return clamp(p, e, 1.0 - e); }\n"
 
         /** 1 in the middle of the window, and 0 at its edges. */
         private const val INSIDE = "float inside(vec2 p) { return 16.0 * p.x * (1.0 - p.x) * p.y * (1.0 - p.y); }\n"

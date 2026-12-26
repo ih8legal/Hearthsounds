@@ -1,4 +1,5 @@
 import math
+import struct
 import unittest
 from unittest import mock
 
@@ -193,6 +194,19 @@ class OldAnimations(unittest.TestCase):
         actor.poses["place"].append((2.5, [9, 0, 0]))
         self.assertEqual([actor.at(t)[3] for t in (1, 2.4, 3)], [2, 4, 9])
         self.assertEqual(actor.at(-math.inf, still=True), NOWHERE)
+
+
+class Films(unittest.TestCase):
+    def test_what_takes_pictures_of_other_things(self):
+        def shown(script, is_on=1):
+            things = {1: thing("root", 2, 3), 2: placed(1), 3: ("MonoBehaviour", {}), 4: ("MonoScript", script)}
+            raw = {3: (struct.pack("<iqiiq", 0, 1, is_on, 0, 4), 0)}
+            effect = {"name": "one", "machine": None, "wait": 0, "sounds": {}, "parts": {}}
+            with mock.patch.object(e.Reading, "effect", return_value=effect):
+                return e.Show(some_parts({"one": Things(things, raw=raw)}), ("one", 1)).films
+
+        films, other = {"m_ClassName": "RenderToTexture"}, {"m_ClassName": "Spell"}
+        self.assertEqual([shown(films), shown(films, is_on=0), shown(other)], [[0], [], []])
 
 
 if __name__ == "__main__":

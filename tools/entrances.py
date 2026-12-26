@@ -73,7 +73,7 @@ ONLY_TRAILS = 5  # Unity's number for particles that aren't painted themselves
 AROUND = [0, 0, 0], [1, 1, 1]  # of particles
 LOCAL_SCALE = 1
 # Unity's numbers for ways of blending: how much of the new color, and how much of the one that is there.
-ZERO, ONE, OLD_COLOR, NEW_COLOR, ONE_MINUS_ALPHA = 0, 1, 2, 3, 10
+ZERO, ONE, OLD_COLOR, NEW_COLOR, ONE_MINUS_NEW_COLOR, ONE_MINUS_ALPHA = 0, 1, 2, 3, 6, 10
 DARKENING = [[OLD_COLOR, ZERO], [ZERO, NEW_COLOR], [OLD_COLOR, NEW_COLOR]]
 
 
@@ -95,6 +95,10 @@ def with_scale(at, size):
     return [n if i % 4 == 3 else n / lengths[i % 4] * size[i % 4] for i, n in enumerate(at)]
 
 
+class LeftOut(Exception):
+    """Why the app can't show an entrance. Its cards come down like all others."""
+
+
 class Entrances(Models):
     """Makes the files."""
 
@@ -109,6 +113,8 @@ class Entrances(Models):
         self.lists = Lists(self.parts, self._unity)
         self.odd.update({f"{what}" for what in show.odd} | {f"action {what}" for what in show.stage.unknown})
         length = min(LONGEST, show.lands + AFTER)
+        if any(show.shows(i, time) for i in show.films for time in moments(length)):
+            raise LeftOut("it shows pictures of its own parts")
         found, subs = [], self._subs(show)
         started = {j for some in subs.values() for j, _ in some}
         for i, node in enumerate(show.nodes):
@@ -130,6 +136,8 @@ class Entrances(Models):
                 if not made["plays"]:
                     del made["plays"]
         things = [made for *_, made in found]
+        if not things:
+            raise LeftOut("there is nothing to see")
         for made in things:
             made.pop("queue")
             made.pop("order")
@@ -343,6 +351,8 @@ def on_board(made):
     source, target = made["blend"][:2]
     if [source, target] in DARKENING:
         made["paint"]["shades"] = True
+    if target == ONE_MINUS_NEW_COLOR:
+        made["paint"]["shines"] = True
     made["blend"] = [source, target, *([ZERO, ONE] if target == ONE else [ONE, ONE_MINUS_ALPHA])]
 
 
@@ -379,6 +389,8 @@ class Work:
                 (self._folder / f"{name}.json").write_text(text)
             else:
                 makes.odd["left out: not in the game any more"] += 1
+        except LeftOut as e:
+            makes.odd[f"left out: {e}"] += 1
         except (ValueError, KeyError, IndexError, TypeError) as e:
             # One entrance that is made in a new way shouldn't keep all others from being listed.
             traceback.print_exc()

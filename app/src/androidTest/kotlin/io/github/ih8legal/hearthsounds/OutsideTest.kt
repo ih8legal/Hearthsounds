@@ -67,9 +67,18 @@ abstract class OutsideTest {
             wait(text) { text in listOf(it.text?.toString(), it.contentDescription?.toString()) && !it.isEditable }.getBoundsInScreen(place)
         }
 
-    protected fun isChosen(text: String) = wait(text) { it.text?.toString() == text || it.contentDescription?.toString() == text }.let { it.isChecked || it.isSelected }
+    /** Whether this is what somebody chose, and has the text or something with it inside. */
+    private fun AccessibilityNodeInfo.isChosen(text: String) =
+        (isChecked || isSelected) && find(this) { it.text?.toString() == text } != null
+
+    protected fun isChosen(text: String) = find(phone.rootInActiveWindow) { it.isChosen(text) } != null
 
     protected fun tap(text: String) = place(text).let { Phone.shell("input tap ${it.centerX()} ${it.centerY()}") }
+
+    protected fun choose(text: String) {
+        tap(text)
+        wait("$text, chosen,") { it.isChosen(text) }
+    }
 
     /**
      * Opens the app like someone who wants to see all the details.

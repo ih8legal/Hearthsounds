@@ -40,6 +40,12 @@ class Paints(unittest.TestCase):
         self.assertEqual(paint(own, {})["color"], [2, 2, 0, 1])
         self.assertEqual(paint(own, {"_Intensity": 0.5, "_Color": {3: 1}})["color"], [0.5, 0.5, 0, 0.5])
 
+    def test_a_shadow_is_never_darker_than_its_color(self):
+        found = paint(material("Hero/Multiply/Multiply", "_MainTex", colors={"_Color": [0.25, 0.25, 0.25, 1]}), {})
+        # Black becomes 0.25, and white stays white.
+        self.assertEqual([found["color"], found["light"]], [[0.75, 0.75, 0.75, 1], [0.25]])
+        self.assertTrue(found["darkens"])
+
     def test_what_a_material_does_not_say_comes_from_its_shader(self):
         own = material("VAT/Unlit_Transparent", "_MainTex", defaults={"_Intensity": 3, "_Color": [1, 0, 0, 1]})
         self.assertEqual(paint(own, {})["color"], [3, 0, 0, 3])
@@ -62,7 +68,7 @@ class Paints(unittest.TestCase):
         found = paint(
             material("VAT/Diffuse_Additive_Scroll", *slots, floats=floats, colors={"_FXTint": [1, 0, 2, 1]}), {}
         )
-        self.assertEqual(found["glow"], step("_FXTex", roll=(0.5, 0), second=False, turn=[1, 0], color=[0.5, 0, 1]))
+        self.assertEqual(found["glow"], step("_FXTex", roll=(0.5, 0), turn=[1, 0], color=[0.5, 0, 1]))
 
     def test_the_mask_can_be_for_how_far_it_is_pushed(self):
         slots = ("_MainTex", "_DistortionTexture", "_MaskTexture")
@@ -111,7 +117,7 @@ class Common(unittest.TestCase):
 
     def test_the_least_it_does(self):
         found = self.of(floats={"_ColorMul": 2, "_AlphaMul": 0.5}, Color=[1, 0.5, 0, 0.8])
-        main = step("_MainTex", kind=0, swap=False)
+        main = step("_MainTex", kind=0)
         expected = {"main": main, "color": [2, 1, 0, 0.4], "ready": True, "light": [0], "points": True}
         self.assertEqual(found, expected)
 
@@ -134,6 +140,42 @@ class Common(unittest.TestCase):
         ramp = {"LastColor": [0, 0, 1, 0], "MidColor": [0, 1, 1, 0], "WhiteColor": [1, 1, 1, 0]}
         found = self.of("_COLORING_RAMP", floats={"_MiddlePointPos": 0.8}, **ramp)
         self.assertEqual(found["ramp"], {"dark": [0, 0, 1], "middle": [0, 1, 1], "light": [1, 1, 1], "at": [0.8]})
+
+    def test_what_can_be_seen_through_a_window(self):
+        part = [0.5, 1, 0.2, 0]
+        found = self.of(
+            "_VERTEXMASK_ON",
+            floats={"_VertexMaskAlphaMul": 3},
+            VertexMaskUVScaleOffset=part,
+            VertexMaskLinearGradient=HALVES,
+        )
+        self.assertEqual(found["window"], {"part": part, "by": [3], "corners": HALVES})
+        self.assertNotIn("window", self.of(VertexMaskUVScaleOffset=part))
+
+    def test_what_fades_close_to_the_board(self):
+        found = self.of("_DISTANCEFADEOUT_ON", floats={"_FadeoutY": 0.1, "_FadeoutDistance": 0.4})
+        self.assertEqual(found["sinks"], [0.1, 0.4])
+
+    def test_textures_that_are_not_repeated(self):
+        found = self.of("_SECONDTEXTURE_MASK", floats={"_ClampUV": 1, "_SecondTexClampUV": 1, "_SecondUVSet": 1})
+        self.assertEqual([found[name].get("clamps") for name in ("main", "with")], [True, True])
+        self.assertEqual([found[name].get("second") for name in ("main", "with")], [None, True])
+
+    def test_the_color_of_its_edges(self):
+        colors = {"FresnelFrontColor": [1, 1, 1, 0], "FresnelBorderColor": [0, 1, 0, 1]}
+        floats = {"_FresnelBorderColorMultiplier": 2, "_FresnelPower": 0.5}
+        rim = {"color": [0, 2, 0, 1], "front": [1, 1, 1, 0], "power": [0.5]}
+        self.assertEqual(self.of("_FRESNEL_ON", floats=floats, **colors)["rim"], rim)
+        found = self.of("_FRESNEL_ON", floats=floats | {"_FresnelBlend": 1}, **colors)
+        self.assertEqual(found["rim"], rim | {"adds": True})
+
+    def test_the_least_alpha(self):
+        def found(least):
+            floats = {"_DissolveFactor": 0.4, "_DissolveSmoothness": 0.199, "_MinAlpha": least}
+            return [round(n, 3) for n in self.of("_DISSOLVE_MAINALPHA", floats=floats)["dissolve"]]
+
+        # With 0.2 as the least, an alpha of 0.25 is where it starts: 0.2 + 0.8 * 0.25 = 0.4.
+        self.assertEqual([found(0), found(0.2), found(22)], [[0.4, 0.2], [0.25, 0.25], [-1, 0.001]])
 
     def test_dissolving(self):
         floats = {"_DissolveFactor": 0.2, "_DissolveSmoothness": 0.1}

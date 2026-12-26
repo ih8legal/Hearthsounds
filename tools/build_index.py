@@ -568,7 +568,7 @@ def build(cards, table, now, game, art, scenes=None):
             ("flavor", clean(c.get("flavor"))),
             ("artist", c.get("artist")),
             ("versions", list(art["cards"].get(c["id"], ()))),
-            ("scene", (scenes or {}).get(c["id"])),
+            ("scene", c["type"] == "MINION" and (scenes or {}).get(c["id"])),
         ):
             if value:
                 entry[key] = value
