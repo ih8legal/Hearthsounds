@@ -29,8 +29,8 @@ def survey(job):
                     tree = file.tree(part); s = tree["m_Script"]
                     where = file.outside[s["m_FileID"] - 1] if s["m_FileID"] else "own"
                     c["scripts"][f"{where}|{s['m_PathID']}"] += 1
-                    if "fsm" in tree:
-                        for state in tree["fsm"]["states"]:
+                    if isinstance(tree.get("fsm"), dict):
+                        for state in tree["fsm"].get("states") or []:
                             for a in state["actionData"]["actionNames"]: c["actions"][a.split(".")[-1]] += 1
                 elif kind == "ParticleSystem":
                     tree = file.tree(part)
