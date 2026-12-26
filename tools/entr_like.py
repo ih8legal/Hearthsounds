@@ -112,3 +112,19 @@ def sheet(frames, across=6, title=""):
     w, h = frames[0][1].size; rows = (len(frames) + across - 1) // across; s = Image.new("RGB", (w * across, h * rows + 14), (20, 20, 20)); dr = ImageDraw.Draw(s); dr.text((4, 1), title, (255, 255, 255))
     for i, (t, im) in enumerate(frames): s.paste(im, (i % across * w, 14 + i // across * h)); dr.text((i % across * w + 4, 16 + i // across * h), f"{t:.2f}", (255, 255, 255))
     return s
+def one_by_one(shower, path, played, across=8):
+    """each thing alone, at the middle of when it can be seen"""
+    p = json.loads(pathlib.Path(played + ".json").read_text()); d = json.loads(pathlib.Path(path).read_text()); at = {}
+    for k, f in enumerate(p["frames"]):
+        for x in f["draws"]: at.setdefault(x["thing"], []).append(k)
+    cells = []
+    for i, t in enumerate(d["things"]):
+        ks = sorted(set(at.get(i, [])))
+        if not ks: print("NEVER", i, t.get("about")); continue
+        k = ks[len(ks) // 2]; one = json.loads(json.dumps({**p, "frames": [{**p["frames"][k], "card": None}]})); pathlib.Path("/tmp/one.json").write_text(json.dumps(one)); pathlib.Path("/tmp/one.bin").write_bytes(pathlib.Path(played + ".bin").read_bytes())
+        time_, im = shower.frames(path, "/tmp/one", only={i})[0]; im = im.resize((im.width // 2, im.height // 2), Image.LANCZOS); dr = ImageDraw.Draw(im); about = t.get("about", ["", "", ""]); dr.text((2, 1), f"{i} {time_:.1f}s", (255, 255, 255)); dr.text((2, 11), about[0][:26], (255, 255, 180)); cells.append(im)
+        print("THING", i, "seen", [round(p["frames"][ks[0]]["time"], 2), round(p["frames"][ks[-1]]["time"], 2)], about, "blend", t.get("blend"), "queue", t.get("q"), {a: b for a, b in t["paint"].items() if a not in ("look",)} if len(json.dumps(t["paint"])) < 700 else json.dumps(t["paint"])[:700], "plays", t.get("plays"))
+    if not cells: return None
+    w, h = cells[0].size; rows = (len(cells) + across - 1) // across; s = Image.new("RGB", (w * across, h * rows))
+    for n, im in enumerate(cells): s.paste(im, (n % across * w, n // across * h))
+    return s
