@@ -131,7 +131,8 @@ class Entrances(Models):
         if any(much for (much,) in shakes):
             out["shake"] = [rounded(row, 3) for row in changes(times, shakes, 0.004)]
         out |= {"meshes": self.lists.meshes, "textures": self.lists.textures}
-        out |= {"pieces": self.lists.pieces, "files": self.lists.files}
+        out |= {"pieces": self.lists.pieces}
+        out |= {"files": [dict(zip(("key", "start"), file)) for file in self.lists.files]}
         return out, heard(show.stage), rounded([show.stage.voice], 3)[0]
 
     def _subs(self, show):

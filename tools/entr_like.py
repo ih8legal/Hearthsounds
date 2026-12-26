@@ -23,7 +23,7 @@ class Shower:
         self.fbo = g.framebuffer([g.renderbuffer(size, 4, samples=samples)], g.depth_renderbuffer(size, samples=samples)); self.flat = g.framebuffer([g.renderbuffer(size, 4)]); self.card = g.program(FLAT, CARD); q = np.array([-2, -2.5, 2, -2.5, -2, 2.5, 2, 2.5], "f4"); self.quad = g.vertex_array(self.card, [(g.buffer(q.tobytes()), "2f", "at")])
         self.view = (2 / wide, 0.0, 2 / wide * size[0] / size[1], 0.0)
     def fetch(self, d, file, place):
-        key, begins = d["files"][file]; f = CACHE / hashlib.sha1(f"{key} {begins} {place}".encode()).hexdigest()
+        key, begins = d["files"][file].values(); f = CACHE / hashlib.sha1(f"{key} {begins} {place}".encode()).hexdigest()
         if not f.exists():
             start, size = span(place); at = begins + start
             for go in range(6):
