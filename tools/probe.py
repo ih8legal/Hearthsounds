@@ -19,14 +19,16 @@ if __name__ == "__main__":
                     q = parts.follow(thing[0], m)
                     s = q and parts.follow(q[0], parts.tree(q)["m_Shader"])
                     if s: files.add(s[0])
-    print("FILES", files)
-    for name in files:
-        f = parts.file(name); places = f.places("Shader")
+    names = [n for n in parts._names if "shader" in n.lower()]
+    print("FILES", names)
+    for name in names:
+        try: f = parts.file(name)
+        except Exception as e: print("NOT", name, repr(e)); continue
+        places = f.places("Shader")
         print("OBJECTS", name, len(places))
         for p in places:
-            if f.kind(p) != "Shader": continue
             form = f.tree(p)["m_ParsedForm"]
-            if not re.search(r"R2T|RTT|RenderTo|Diamond|AlphaFill|Hidden", form["m_Name"]): continue
+            if not re.search(r"R2T|RTT|RenderTo|RenderTex|Diamond|AlphaFill", form["m_Name"]): continue
             for n, sub in enumerate(form["m_SubShaders"][:1]):
                 for k, pas in enumerate(sub["m_Passes"]):
                     st = pas["m_State"]; b = st["rtBlend0"]
