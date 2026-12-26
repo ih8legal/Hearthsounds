@@ -99,7 +99,6 @@ class BackdropTest {
     private companion object {
         const val LARGE = 600
         val LOOK =
-            listOf("GDB_304", "GDB_304+", "EDR_526", "EDR_526+", "ETC_080", "ETC_080+", "CATA_213", "CATA_213+", "BE_004", "BE_004+", "RLK_924", "RLK_924+") +
-                listOf("EDR_853", "EDR_853+", "CATA_470", "CATA_470+", "GDB_455", "GDB_455+", "BE_259", "BE_259+", "AV_143", "AV_284", "VAC_446", "VAC_446+")
+            listOf("REV_022", "REV_934", "TSC_087", "TSC_908", "WW_364", "TTN_717", "TTN_903", "RLK_803", "CATA_470", "JAIL_906", "BE_259", "RLK_924")
     }
 }
