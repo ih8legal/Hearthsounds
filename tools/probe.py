@@ -26,10 +26,9 @@ if __name__ == "__main__":
         except Exception as e: print("NOT", name, repr(e)); continue
         places = f.places("Shader")
         print("OBJECTS", name, len(places))
+        rows = []
         for p in places:
             form = f.tree(p)["m_ParsedForm"]
-            if not re.search(r"R2T|RTT|RenderTo|RenderTex|Diamond|AlphaFill", form["m_Name"]): continue
-            for n, sub in enumerate(form["m_SubShaders"][:1]):
-                for k, pas in enumerate(sub["m_Passes"]):
-                    st = pas["m_State"]; b = st["rtBlend0"]
-                    print("SHADER", form["m_Name"], "pass", k, st.get("m_Name"), "blend", [(b[x]["val"], b[x]["name"]) for x in ("srcBlend", "destBlend", "srcBlendAlpha", "destBlendAlpha")], "mask", b["colMask"]["val"], "zwrite", st["zWrite"]["val"], "ztest", st["zTest"]["val"], "props", [q["m_Name"] for q in form["m_PropInfo"]["m_Props"]][:12])
+            b = form["m_SubShaders"][0]["m_Passes"][0]["m_State"]["rtBlend0"] if form["m_SubShaders"] and form["m_SubShaders"][0]["m_Passes"] else None
+            rows.append(form["m_Name"] + ":" + (",".join(str(int(b[x]["val"])) for x in ("srcBlend", "destBlend", "srcBlendAlpha", "destBlendAlpha")) if b else "-"))
+        for i in range(0, len(rows), 8): print("NAMES", " | ".join(sorted(rows)[i:i + 8]))
