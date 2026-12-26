@@ -195,7 +195,7 @@ class Scene:
     def _walk(self, place, above, path):
         file = self.parts.file(self.file)
         fields = file.tree(place)
-        node = Node(fields["m_Name"], above, path, bool(fields["m_IsActive"]))
+        node = self._node(fields["m_Name"], above, path, bool(fields["m_IsActive"]))
         here = len(self.nodes)
         self.nodes.append(node)
         below = []
@@ -231,6 +231,9 @@ class Scene:
         for child in below:
             name = file.tree(child)["m_Name"]
             self._walk(child, here, f"{path}/{name}" if path else name)
+
+    def _node(self, *about):
+        return Node(*about)
 
     def _component(self, node, kind, place):
         """Reads what models don't have but other scenes do."""
@@ -548,7 +551,7 @@ class Models:
             places = [scene.at(i, time) for time in times]
             at = changes(times, places, ONE_PIXEL, [self._corners(node.mesh, place) for place in places])
             for piece, key in enumerate(node.materials):
-                made = key and self._thing(scene, i, piece, self.materials[key], length)
+                made = key and self._thing(scene, i, piece, self.materials[key], moments(length))
                 if made:
                     thing = {"mesh": made.pop("mesh"), "piece": piece, "at": digits(at)} | made
                     if i in numbers:
@@ -617,8 +620,7 @@ class Models:
         out = [sum(n * m for n, m in zip(row, middle)) + row[3] for row in rows]
         return out + [n * wide for row in rows for n, wide in zip(row, extent)]
 
-    def _thing(self, scene, i, piece, material, length):
-        times = moments(length)
+    def _thing(self, scene, i, piece, material, times):
         numbers = [scene.material(i, piece, material, time) for time in times]
         if all(now == numbers[0] for now in numbers):
             times, numbers = times[:1], numbers[:1]
@@ -634,12 +636,12 @@ class Models:
         if '"second":' in json.dumps(made):
             fields["uv2"] = UV2
         mesh = scene.nodes[i].mesh
-        if made.pop("points", False) and COLORS in Lists.layout(self.parts.tree(mesh)):
+        if made.pop("points", False) and self._has_colors(mesh):
             made["points"] = True
             fields["tint"] = COLORS
         if scene.nodes[i].recording:
             fields["number"] = self._numbers(mesh)
-        out = {"mesh": self.lists.model(mesh, fields), "paint": made}
+        out = {"mesh": self._mesh(mesh, fields), "paint": made}
         if not made.get("cuts"):
             blend = [setting(material, state) for state in material["blend"]]
             if blend != OPAQUE:
@@ -655,6 +657,13 @@ class Models:
         if not setting(material, material["writes"]) and not made.get("cuts"):
             out["flat"] = True
         return out
+
+    def _mesh(self, mesh, fields):
+        """The number of a mesh in our list."""
+        return self.lists.model(mesh, fields)
+
+    def _has_colors(self, mesh):
+        return COLORS in Lists.layout(self.parts.tree(mesh))
 
     def _listed(self, made):
         """The same with the numbers of the textures in our list."""

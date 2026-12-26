@@ -43,6 +43,8 @@ radius is used), donut, arc, spread (0 for anywhere, 1 for one after the other, 
 place, turn, scale, and how much of its direction is random, points away from the middle, or how far its place is random.
 """
 
+import math
+
 from model_motion import curve_at, needed
 
 CONSTANT, CURVE, TWO_CURVES, TWO_CONSTANTS = range(4)
@@ -365,3 +367,17 @@ def after(fields):
         return []
     return [(s["emitter"], s["type"], s["properties"], number(s["emitProbability"])) for s in module["subEmitters"]]
 
+
+def longest(made, stops):
+    """After how many seconds the last particle is gone. `stops` is when it makes no new ones, or None."""
+
+    def most(value):
+        if not isinstance(value, list):
+            return value
+        return max(most(x) for row in value for x in (row[1:] if isinstance(row, list) else [row]))
+
+    if made.get("loops") and stops is None:
+        return math.inf
+    pace = made.get("pace", 1) or 1
+    lasts = most(made.get("delay", 0)) + (0 if made.get("loops") else made["lasts"])
+    return (lasts + most(made["life"])) / pace + (stops or 0)

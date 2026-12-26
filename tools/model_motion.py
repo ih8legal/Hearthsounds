@@ -97,6 +97,10 @@ class Animation:
     def paths(self):
         return {path for path, *_ in self._curves}
 
+    def moved(self):
+        """(path, kind, what) for everything that this changes."""
+        return list(self._curves)
+
     def at(self, path, kind, what, time):
         """The numbers of something at a time, or None if this doesn't change it."""
         found = self._curves.get((path, kind, what))
