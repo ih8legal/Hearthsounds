@@ -77,5 +77,5 @@ def one(card):
         if any(r and r[2] >= 26 for r in rows): why.append("EDGES")
         if not why: continue
         about = t.get("about") or ["?"]; paint = {k: last_of(v) for k, v in t["paint"].items()}; own = next((x for k, v in info.items() for x in v if len(about) > 1 and k.split("/")[-1] == about[0] and x.startswith(about[1] + " [")), None)
-        print(card, "/".join(why), i, about, "blend", t.get("blend"), "COVER", [r and r[0] for r in rows], "BLACK", [r and r[1] for r in rows], "EDGE", [r and r[2] for r in rows], "\n   PAINT", json.dumps(paint)[:700], "\n   MADE", str(own)[:1000])
+        print(card, "/".join(why), i, about, "blend", t.get("blend"), "COVER", [r and r[0] for r in rows], "BLACK", [r and r[1] for r in rows], "EDGE", [r and r[2] for r in rows], "\n   PAINT", json.dumps({k: v for k, v in paint.items() if k not in ("points", "ready")})[:560], "\n   MADE", str(own)[:520], ("\n   CLOUD " + json.dumps({k: v for k, v in (t.get("particles") or t.get("cloud") or t.get("system") or {}).items() if k in ("color", "fades", "life", "sheet")})[:500]) if any(k in t for k in ("particles", "cloud", "system")) else "")
 if __name__ == "__main__": one(sys.argv[1])
