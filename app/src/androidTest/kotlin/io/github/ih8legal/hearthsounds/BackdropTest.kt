@@ -85,12 +85,13 @@ class BackdropTest {
                 val canvas = Canvas(sheet)
                 canvas.drawColor(Color.rgb(245, 230, 200))
                 ids.forEachIndexed { i, id ->
-                    val card = checkNotNull(index.card(id.removeSuffix("+")))
+                    val card = checkNotNull(index.card(id.substringBefore('@').removeSuffix("+")))
                     var scene = app.diamonds.load(card, index, LARGE)
                     if (id.endsWith("+")) {
                         scene = scene.with(DiamondFrame(app.cards.diamondFrame(card, index, LARGE, magenta(scene), null, null).behind, scene.frame.front, scene.frame.window))
                     }
-                    canvas.drawBitmap(draw(scene, LARGE, listOf(0.02)).single(), i % 4 * LARGE.toFloat(), i / 4 * high(LARGE).toFloat(), null)
+                    val share = id.substringAfter('@', "").toDoubleOrNull()?.div(scene.model.length) ?: 0.02
+                    canvas.drawBitmap(draw(scene, LARGE, listOf(share)).single(), i % 4 * LARGE.toFloat(), i / 4 * high(LARGE).toFloat(), null)
                 }
                 Phone.save(sheet, "82-behind-$k-large")
             }
@@ -99,6 +100,11 @@ class BackdropTest {
     private companion object {
         const val LARGE = 600
         val LOOK =
-            listOf("REV_022", "REV_934", "TSC_087", "TSC_908", "WW_364", "TTN_717", "TTN_903", "RLK_803", "CATA_470", "JAIL_906", "BE_259", "RLK_924")
+            listOf(
+                "REV_022@0.17", "REV_022@2.4", "REV_022@6.9", "REV_022@7.6", "TSC_087@0.2", "TSC_087@8.12",
+                "AV_100@3", "AV_100@5.87", "SCH_351@1", "SCH_351@5", "SCH_351@7", "SCH_351@9",
+                "AV_143@0.2", "AV_143@5", "AV_284@1", "AV_284@8.18", "FP1_030@1.5", "FP1_030@7.5",
+                "LOE_011@1", "LOE_011@5", "LOE_011@6.6", "LOE_011@8", "AV_223@1", "AV_223@6",
+            )
     }
 }

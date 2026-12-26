@@ -7,7 +7,8 @@ import model_motion as m
 from card_frames import NOWHERE
 from game_parts import Lists
 from test_game_frames import CORNERS, NONE, Things, channels, link, mesh, placed, some_parts, thing
-from test_model_motion import animation, clip, key, part
+from test_model_machine import RECORDING, fixed, plays, sets, starts, state
+from test_model_motion import animation, animation_fields, clip, key, part
 
 ANIMATED = {"m_Enabled": 1, "m_Controller": NONE}
 
@@ -105,6 +106,44 @@ class Lines(unittest.TestCase):
         director = {"m_Enabled": 1, "m_PlayableAsset": link(20), "m_SceneBindings": []}
         found = scene({1: thing("root", 2, 3, active=0), 2: placed(1), 3: ("PlayableDirector", director)})
         self.assertEqual(found.timeline.length, 0)
+
+
+class Machines(unittest.TestCase):
+    def test_a_machine_is_read_from_its_script(self):
+        """It is on the root, plays the recording of the figure, and tells the figure's animator what to do."""
+
+        def on(place, action):
+            name, given = action
+            meant = {"ownerOption": int(place != 1), "gameObject": {"useVariable": 0, "name": "", "value": link(place)}}
+            return name, given | {next(iter(given)): ("thing", meant)}
+
+        def clip_of(name, *clips):
+            nodes = {"m_NodeArray": [{"data": {"m_ClipID": which}} for which in clips]}
+            return {"data": {"m_NameID": m.crc(name), "m_BlendTreeConstantArray": [{"data": nodes}]}}
+
+        states = [
+            state("Idle", on(4, plays("Idle")), on(4, starts("Empty")), on(1, sets("_Glow", fixed(1)))),
+            state("Breakout", on(4, plays("Breakout")), on(4, starts("Jump")), on(99, sets("_Glow", fixed(2)))),
+        ]
+        inside = {"m_DefaultState": 0, "m_StateConstantArray": [clip_of("Empty"), clip_of("Jump", 0)]}
+        controller = {"m_AnimationClips": [link(21)], "m_Controller": {"m_StateMachineArray": [{"data": inside}]}}
+        machine = {"states": states, "startState": "Idle", "variables": {"floatVariables": []}}
+        found = scene(
+            {
+                1: thing("root", 2, 3),
+                2: placed(1, 5),
+                3: ("MonoBehaviour", {"m_Enabled": 1, "fsm": machine}),
+                4: thing("figure", 5, 6, 7),
+                5: placed(4, position=(0, 1, 0)),
+                6: ("MonoBehaviour", RECORDING | {"AnimationTexture": NONE}),
+                7: ("Animator", {"m_Enabled": 1, "m_Controller": link(20)}),
+                20: ("AnimatorController", controller),
+                21: ("AnimationClip", animation_fields([part(0, m.TRANSFORM, m.PLACE)], still=[0, 7, 0])),
+            }
+        )
+        self.assertEqual([moved(found.at(1, time)) for time in (1, 5)], [[0, 1, 0], [0, 7, 0]])
+        self.assertEqual([found.timeline.numbers(0, 0, time) for time in (1, 5)], [{"_Glow": 1}] * 2)
+        self.assertEqual(found.timeline.idle, [0, 4.2])
 
 
 class Paints(unittest.TestCase):
