@@ -41,4 +41,4 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: bash tools/ci/emulator.sh -Pandroid.testInstrumentationRunnerArguments.class=io.github.ih8legal.hearthsounds.RightToLeftTest
+          script: bash tools/ci/emulator.sh -Pandroid.testInstrumentationRunnerArguments.class=io.github.ih8legal.hearthsounds.RightToLeftTest,io.github.ih8legal.hearthsounds.BackdropTest

@@ -4,7 +4,12 @@ import android.app.UiAutomation
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -26,10 +31,19 @@ class RightToLeftTest : ScreenTest(details = true, slams = true) {
         Phone.turn(UiAutomation.ROTATION_FREEZE_90)
         Thread.sleep(2_000)
         button("change set")
-        openCard("Loatheb")
+        // The keyboard would leave no room for any cards.
+        chooseAllCards()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Loatheb")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        Thread.sleep(1_000)
+        val card = hasContentDescription("Loatheb")
+        compose.waitUntil(WAIT_MS) { compose.onAllNodes(card).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodes(card).onFirst().performClick()
+        button("Back")
         shot("$name-page")
         button("Back").performClick()
-        val tile = findCard("Loatheb")
+        button("change set")
+        val tile = compose.onAllNodes(card).onFirst()
         compose.waitForIdle()
         Thread.sleep(2_000)
         val phone = InstrumentationRegistry.getInstrumentation().uiAutomation
