@@ -21,7 +21,21 @@ for (const [name, options] of Object.entries({
   page.on("pageerror", (e) => { problems++; console.log(`ERROR on ${name}: ${e}`); });
   page.on("console", (m) => { if (m.type() === "error") console.log(`${name} says: ${m.text()}`); });
   await page.goto(address);
-  await page.waitForFunction(() => document.querySelector("canvas") || document.body.shadowRoot?.querySelector("canvas"), null, { timeout: 60_000 });
+  // Compose draws on one canvas. It can be hidden in a shadow tree.
+  const drawn = await page
+    .waitForFunction(
+      () => {
+        const inside = (root) => [...root.querySelectorAll("*")].some((e) => e.matches("canvas") || (e.shadowRoot && inside(e.shadowRoot)));
+        return inside(document);
+      },
+      null,
+      { timeout: 60_000 },
+    )
+    .catch(() => null);
+  if (!drawn) {
+    problems++;
+    console.log(`Nothing was drawn on ${name}: ${await page.content()}`);
+  }
   await page.waitForTimeout(3_000);
   print(name, await page.screenshot({ type: "jpeg", quality: 60 }));
 }
