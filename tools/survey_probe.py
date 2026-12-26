@@ -6,7 +6,6 @@ from entrance_show import Stage
 from game_files import Game
 from game_parts import Lists, Parts
 from model_paints import is_known
-from playmaker import read_machine
 from unity_file import Reader
 from diamond_models import Materials, Models
 P = None; KNOWN = {}
@@ -57,7 +56,7 @@ def survey(job):
                     for x in f["m_Materials"]:
                         q = P.follow(name, x); q = q and mats[q]
                         if q:
-                            o["paints"][q["shader"]] += 1; v = q["numbers"].get("_LightingBlend") if "numbers" in q else None
+                            o["paints"][q["shader"]] += 1; v = q["floats"].get("_LightingBlend")
                             if v is not None: o["lit"][v] += 1
         o["names"] = [p for p, _, _ in nodes]; o["bundle"] = name
     except Exception as e: return card, traceback.format_exc()[-600:]
