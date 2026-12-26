@@ -1,60 +1,69 @@
-"""Scratch: everything in the scenes of some diamond cards, and what their definitions say about diamond cards."""
-import json
+"""Scratch: what is in the models for the planes, and which parts of their pictures the figures use."""
+import base64, io, json
+import numpy as np
+from PIL import Image, ImageDraw
 from game_files import Game, check, unpack
 from game_parts import Lists, Parts
 from game_sounds import Reader
-from diamond_models import Models, Scene, moments
+from diamond_models import Models, Scene
 from card_links import number
 import card_links
 from unity_file import UnityFile
-CARDS = ("SW_081", "SW_448", "BAR_048", "BAR_078", "SCH_351", "BE_259", "EX1_298", "AV_223", "AV_100", "BE_557")
+CARDS = ("SW_081", "SW_448", "BAR_048", "BAR_078", "SCH_351", "BE_259", "EX1_298", "AV_223", "AV_100", "REV_934", "RLK_713", "TSC_908", "LOE_011", "CFM_637", "AV_143", "AV_284")
 def about(job):
     file, stored, numbers, unity = job
     things = UnityFile(check(file, unpack(stored)), unity); out = {}
     for n in numbers:
         for tree in things.parts(things.inside[n]) if things.inside.get(n) else []:
-            if tree.get("m_DiamondModel"): out[n] = tree
+            if tree.get("m_DiamondModel"): out[n] = {k: v for k, v in tree.items() if "Diamond" in k}
     return out
 
-def short(v):
-    if isinstance(v, dict) and set(v) <= {"x", "y", "z", "w"}: return [round(x, 3) for x in v.values()]
-    if isinstance(v, dict): return {k: short(x) for k, x in v.items()}
-    return round(v, 3) if isinstance(v, float) else v
+def show(im, name, quality=80):
+    b = io.BytesIO(); im.convert("RGB").save(b, "JPEG", quality=quality); t = base64.b64encode(b.getvalue()).decode(); print("SHOT-BEGIN", name)
+    for i in range(0, len(t), 2000): print(t[i:i + 2000])
+    print("SHOT-END")
+
+def mesh_of(parts, thing):
+    tree = parts.tree(thing); layout = Lists.layout(tree); n = tree["m_VertexData"]["m_VertexCount"]; apart = tree["m_StreamData"]
+    raw = parts.apart(thing, apart) if apart["path"] else bytes(tree["m_VertexData"]["m_DataSize"])
+    def read(channel, count):
+        start, kind, each, *_ = layout[channel]; form, size = ("<f4", 4) if kind == 0 else ("<f2", 2)
+        return np.array([np.frombuffer(raw, form, count, start + each * i) for i in range(n)], dtype=float)
+    index = bytes(tree["m_IndexBuffer"]); wide = tree["m_IndexFormat"]; ids = np.frombuffer(index, "<u4" if wide else "<u2")
+    size = 4 if wide else 2
+    pieces = [ids[s["firstByte"] // size:s["firstByte"] // size + s["indexCount"]].reshape(-1, 3) + s["baseVertex"] for s in tree["m_SubMeshes"]]
+    return tree["m_Name"], read(0, 3), read(4, 2), pieces
 
 if __name__ == "__main__":
     game = Game(); reader = Reader(game); parts = Parts(game, reader)
-    collectible = card_links.read_tables(reader.one("dbf.unity3d")).collectible
     cards = {n: card for card, n in parts.cards.items() if card in CARDS}
     found = {}
     for _, more in reader.many("Card definitions", set(cards), parts.where, about): found |= {cards[n]: v for n, v in more.items()}
     makes = Models(parts, reader.unity)
-    first = True
     for card in CARDS:
         tree = found.get(card)
         if not tree: print("NONE", card); continue
-        if first: print("ALLFIELDS", sorted(tree)); first = False
-        print("DEF", card, json.dumps({k: short(v) for k, v in tree.items() if v not in (None, "", 0, [], {}) and any(w in k for w in ("Diamond", "Portrait", "Premium", "Golden", "RTT"))}))
-        thing = parts.numbered(number(tree["m_DiamondModel"]), "GameObject")
-        scene = Scene(parts, thing); file = parts.file(thing[0])
-        length = scene.timeline.length or 10
-        print("SCENE", card, "length", length, "nodes", len(scene.nodes))
-        places = {}
-        def walk(place, path, depth):
-            t = file.tree(place); kinds = [file.kind(c["component"]["m_PathID"]) for c in t["m_Component"]]
-            i = len(places); places[i] = place
-            n = scene.nodes[i]
-            line = f"{'  ' * depth}{i} {t['m_Name']} active {t['m_IsActive']} layer {t['m_Layer']} at {[[round(x, 3) for x in a] for a in n.at] if n.at else None} {[k for k in kinds if k not in ('Transform', 'MeshFilter')]}"
-            if n.mesh:
-                m = parts.tree(n.mesh); line += f" MESH {m['m_Name']} points {m['m_VertexData']['m_VertexCount']} pieces {[s['indexCount'] for s in m['m_SubMeshes']]} drawn {n.drawn} order {n.order} shows {[scene.shows(i, x) for x in (0, 0.5, 2, 5)]}"
-            print("NODE", line[:900])
-            for piece, key in enumerate(n.materials):
-                if not key: print("NODE", "  " * depth, "   material", piece, None); continue
-                m = makes.materials[key]
-                print("NODE", "  " * depth, "   material", piece, m["tree"]["m_Name"], "|", m["shader"], "| queue", m["queue"], "blend", m["blend"], "tex", {s: (parts.tree(x[0]).get("m_Name"), x[1], x[2]) for s, x in m["textures"].items()}, "color", {k: [round(q, 2) for q in v] for k, v in list(m["colors"].items())[:4]})
-            for c in t["m_Component"]:
-                c = c["component"]["m_PathID"]
-                if file.kind(c) == "MonoBehaviour":
-                    print("NODE", "  " * depth, "   script", json.dumps(short({k: v for k, v in file.tree(c).items() if k not in ("m_GameObject", "m_Name")}), default=str)[:420])
-            transform = next(c["component"]["m_PathID"] for c in t["m_Component"] if file.kind(c["component"]["m_PathID"]) in ("Transform", "RectTransform"))
-            for child in file.tree(transform)["m_Children"]: walk(file.owner(child["m_PathID"]), path + "/" + t["m_Name"], depth + 1)
-        walk(thing[1], "", 0)
+        for field in ("m_DiamondPlaneRTT_Hand", "m_DiamondPlaneRTT_Play", "m_DiamondBackground_Hand", "m_DiamondBackground_Play"):
+            if not tree[field]: continue
+            thing = parts.numbered(number(tree[field]), "GameObject")
+            if not thing: print("FBX", card, field, "no object"); continue
+            s = Scene(parts, thing)
+            print("FBX", card, field, tree[field].split(":")[0], [(n.name, n.active, n.mesh and parts.tree(n.mesh)["m_Name"], n.drawn, [round(x, 3) for a in n.at for x in a] if n.at else None, [m and makes.materials[m]["tree"]["m_Name"] for m in n.materials]) for n in s.nodes])
+        scene = Scene(parts, parts.numbered(number(tree["m_DiamondModel"]), "GameObject"))
+        texture = parts.numbered(number(tree["m_DiamondPortraitTexturePath"])) if tree["m_DiamondPortraitTexturePath"] else None
+        seen = None
+        for i, node in enumerate(scene.nodes):
+            if not (node.mesh and node.recording): continue
+            name, at, uv, pieces = mesh_of(parts, node.mesh)
+            m = [k and makes.materials[k] for k in node.materials]
+            t = texture or next(x["textures"]["_MainTex"][0] for x in m if x and "_MainTex" in x["textures"])
+            im = parts.file(t[0])._things[t[1]].read().image.convert("RGB").resize((700, 700)); left = im.copy(); d = ImageDraw.Draw(im)
+            colors = ["#ff0000", "#00ff00", "#00a0ff", "#ffff00", "#ff00ff", "#ffffff"]
+            for p, tri in enumerate(pieces):
+                for a in tri:
+                    q = [(uv[x][0] % 1.0000001 * 700, (1 - uv[x][1] % 1.0000001) * 700) for x in a]; d.polygon(q, outline=colors[p % 6])
+            pair = Image.new("RGB", (1400, 700)); pair.paste(left, (0, 0)); pair.paste(im, (700, 0)); show(pair, f"uv-{card}-{i}", 72)
+            # The largest triangles: a flat background would be one of few large ones.
+            for p, tri in enumerate(pieces):
+                e1, e2 = at[tri[:, 1]] - at[tri[:, 0]], at[tri[:, 2]] - at[tri[:, 0]]; area = np.linalg.norm(np.cross(e1, e2), axis=1) / 2; big = np.argsort(-area)[:4]
+                print("BIG", card, i, name, "piece", p, "of", len(tri), "size", (at.max(0) - at.min(0)).round(4).tolist(), [(round(float(area[b]), 6), at[tri[b]].round(3).tolist(), uv[tri[b]].round(3).tolist()) for b in big])
