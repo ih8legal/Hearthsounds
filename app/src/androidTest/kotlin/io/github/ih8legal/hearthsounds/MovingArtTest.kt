@@ -106,7 +106,9 @@ class MovingArtTest {
             wait("The search") { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, name)
             tap(card)
             tap(view)
-            wait("The chosen view") { it.text?.toString() == view && (it.isChecked || it.isSelected) }
+            wait("The chosen view") { button ->
+                (button.isChecked || button.isSelected) && find(button) { it.text?.toString() == view } != null
+            }
             Thread.sleep(PICTURES_MS)
             look()
         }
