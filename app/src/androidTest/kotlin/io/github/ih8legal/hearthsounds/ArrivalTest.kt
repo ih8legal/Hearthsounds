@@ -12,7 +12,7 @@ import org.junit.runner.RunWith
 
 /** Cards on their way from the library to their pages. */
 @RunWith(AndroidJUnit4::class)
-class ArrivalTest : ScreenTest(details = true) {
+class ArrivalTest : ScreenTest(details = true, slams = true) {
     /** Puts the screen at some moments after a card was tapped next to each other. */
     private fun film(
         card: String,
@@ -47,13 +47,13 @@ class ArrivalTest : ScreenTest(details = true) {
     }
 
     @Test
-    fun anExpensiveCardLandsHard() = film("Onyxia", "47-heavy-landing")
+    fun anExpensiveCardLandsHard() = film("Ragnaros, Lightlord", "47-heavy-landing")
 
     @Test
     fun aCheapCardLandsLightly() = film("Leper Gnome", "48-light-landing")
 
     @Test
-    fun aCardInBetween() = film("Ragnaros, Lightlord", "49-medium-landing")
+    fun aCardInBetween() = film("Loatheb", "49-medium-landing")
 
     private companion object {
         const val COLUMNS = 8

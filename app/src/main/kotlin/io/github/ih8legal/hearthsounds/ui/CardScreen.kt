@@ -130,19 +130,17 @@ fun CardScreen(
     }
 
     Box(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                val shake = arrival?.shake ?: Offset.Zero
-                translationX = shake.x.dp.toPx()
-                translationY = shake.y.dp.toPx()
-            }.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         contentAlignment = Alignment.TopCenter,
     ) {
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val scroll = rememberLazyListState()
         LazyColumn(
-            Modifier.widthIn(max = widest).fillMaxSize(),
+            Modifier.widthIn(max = widest).fillMaxSize().graphicsLayer {
+                val shake = arrival?.shake ?: Offset.Zero
+                translationX = shake.x.dp.toPx()
+                translationY = shake.y.dp.toPx()
+            },
             state = scroll,
             contentPadding = PaddingValues(bottom = bottom + 24.dp),
         ) {
