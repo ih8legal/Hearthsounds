@@ -462,7 +462,7 @@ def _scrolling_with_rim(stuff):
     return {
         "main": stuff.texture("_MainTex", speed),
         "color": _strong(stuff),
-        "rim": _rim(stuff) | {"alpha": [stuff.number("_FresnelAlpha", 0)]},
+        "rim": _rim(stuff, stuff.number("_Intensity", 1)) | {"alpha": [stuff.number("_FresnelAlpha", 0)]},
     }
 
 

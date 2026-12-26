@@ -1,2 +1,5 @@
-import culprit_probe
-if __name__ == "__main__": culprit_probe.main(set("DINO_401 TTN_835 GDB_455 WW_437 CATA_591 BE_055 VAC_506 CFM_308 CFM_685 CFM_807 AT_070 CORE_DMF_733 DMF_708 YOP_018 SCH_426 JAIL_448 WW_429 TOY_813 TOY_647 SW_323 DMF_002 EDR_259 DAL_752 TLC_106 JAIL_430 CATA_155 JAIL_EVENT_100 GDB_234 TTN_090 BAR_334 ULD_173 NX2_034 CORE_CS3_019 CATA_153 TRL_318 TTN_842".split()))
+import meaning_probe, machine_probe, traceback
+if __name__ == "__main__":
+    meaning_probe.main()
+    try: machine_probe.main({"EX1_350", "CFM_685", "CFM_807"})
+    except Exception: traceback.print_exc()
