@@ -58,6 +58,9 @@ FLAT_SQUARE, BIG_SQUARE = -1, -2
 BOUNDS = {FLAT_SQUARE: ([0, 0, 0], [0.5, 0.5, 0]), BIG_SQUARE: ([0, 0, 0], [5, 0, 5])}
 AROUND = [0, 0, 0], [1, 1, 1]  # of particles
 LOCAL_SCALE = 1
+# Unity's numbers for ways of blending: how much of the new color, and how much of the one that is there.
+ZERO, ONE, OLD_COLOR, NEW_COLOR, ONE_MINUS_ALPHA = 0, 1, 2, 3, 10
+DARKENING = [[OLD_COLOR, ZERO], [ZERO, NEW_COLOR], [OLD_COLOR, NEW_COLOR]]
 
 
 def summons_in(job):
@@ -213,6 +216,7 @@ class Entrances(Models):
             self.odd[f"paint {material['shader']}"] += 1
         if made["mesh"] is None:
             del made["mesh"]
+        on_board(made)
         return made | {"queue": material["queue"], "order": show.nodes[i].order}
 
     def _mesh(self, mesh, fields):
@@ -249,6 +253,17 @@ class Entrances(Models):
             else:
                 ends = max(ends, max(to for _, to in made["when"]) if "when" in made else length)
         return min(ends, length)
+
+
+def on_board(made):
+    """Changes how a thing is blended. The app paints an entrance on something see-through over the board. So alpha has to
+    say how much of the board is hidden, which the game doesn't need."""
+    if "blend" not in made:
+        return
+    source, target = made["blend"][:2]
+    if [source, target] in DARKENING:
+        made["paint"]["shades"] = True
+    made["blend"] = [source, target, *([ZERO, ONE] if target == ONE else [ONE, ONE_MINUS_ALPHA])]
 
 
 def heard(stage):

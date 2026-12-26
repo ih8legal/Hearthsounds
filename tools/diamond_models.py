@@ -90,6 +90,7 @@ SCENE = "PortraitScene"  # what heroes have
 # The camera that takes the picture: where it looks at, and how much it sees. From drawing all models with the frame.
 VIEW = [-0.005, 0.11, 2.575]
 QUEUES = {"Background": 1000, "Geometry": 2000, "AlphaTest": 2450, "Transparent": 3000, "Overlay": 4000}
+OTHER_PASSES = ("ShadowCaster", "Glow", "Depth", "Motion")
 OPAQUE, SRC_ALPHA = [1, 0, 1, 0], 5
 FRONT_ONLY = 2
 POINTS = {"at": 0, "uv": UV}  # what the app needs to know of every mesh, with Unity's numbers for that
@@ -430,8 +431,9 @@ class Materials:
                 values = [prop[f"m_DefValue[{i}]"] for i in range(4)]
                 defaults[prop["m_Name"]] = values if prop["m_Type"] in (0, 1) else values[0]
                 empty[prop["m_Name"]] = prop["m_DefTexture"]["m_DefaultName"]
-            # Of a program with several passes, the last one has the picture. The others are for outlines.
-            state = [p["m_State"] for p in first["m_Passes"]][-1 if form["m_Name"] == "FX/CommonFX" else 0]
+            # Other passes are for shadows, for the glow around bright things and the like.
+            passes = [p["m_State"] for p in first["m_Passes"] if not p.get("m_Type")]
+            state = next(s for s in passes if not str(s.get("m_Name")).startswith(OTHER_PASSES))
             blend = state["rtBlend0"]
             self._shaders[thing] = {
                 "shader": form["m_Name"],
@@ -624,7 +626,8 @@ class Models:
         numbers = [scene.material(i, piece, material, time) for time in times]
         if all(now == numbers[0] for now in numbers):
             times, numbers = times[:1], numbers[:1]
-        made = [paint(material, now) for now in numbers]
+        is_clear = [setting(material, state) for state in material["blend"]] != OPAQUE
+        made = [paint(material, now, is_clear) for now in numbers]
         if made[0] is None:
             return None
         if not is_known(material["shader"]):

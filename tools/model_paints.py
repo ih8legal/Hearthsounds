@@ -1,23 +1,31 @@
-"""Turns the materials of diamond cards' models into paints that the app can mix.
+"""Turns the materials of diamond cards' models, and of everything else that is painted live, into paints that the app
+can mix.
 
-The game has about thirty paint programs for these models, but they are all put together from the same few steps. A
-paint only has the ones that show. The app does them in this order:
+The game has a lot of paint programs for these, but they are all put together from the same few steps. A paint only has
+the ones that show. The app does them in this order:
 
 - main: a texture. See below for how it is placed.
 - push: a texture that moves the main one's place about, by (red, green) - 0.5, times "by".
 - effect: another texture that is painted over the main one, and pushes it too. See below.
-- fade: [height, share]. The texture has two pictures of this height, one above the other. The share is of the upper one.
+- fade: [height, share]. The texture has two pictures of this height, one above the other. The share is of the upper
+  one.
 - with: a second texture that is added to the main one ("adds"), or that it is multiplied with, or that moves its place
   about like push does ("by": [right, up]).
-- ramp: three colors one after the other, for dark, for the place "at", and for light. The main texture's red says where.
+- ramp: three colors one after the other, for dark, for the place "at", and for light. The main texture's red says
+  which.
 - color: what all of that is multiplied with.
+- rim: {color, width, alpha, front} for the edges of a mesh. They are where it turns away from us: (1 - how much it
+  faces us) to the power of "width". With "front", everything is multiplied with a color that goes from that one to
+  this one at the edges. Without it, the color and alpha are added there.
 - points: the mesh's points have colors. Multiply with those too.
 - glow: a texture with light that is added, as much as the alpha says that is there so far.
 - mask: multiply with this texture's red, or with everything it has if "whole". If it "fades", only the alpha counts.
 - dissolve: [start, width] of what the alpha has to be to be seen, and whether the second texture's alpha counts.
 - light: this much is added to the colors.
 - ready: multiply the colors with the alpha now, because the way of blending doesn't.
+- mixed: the same, but the texture's colors have its own alpha in them already. So only the other alphas count.
 - darkens: how much it darkens what is behind it: from white for no alpha to the color for all of it.
+- shades: that is painted on something see-through, so the alpha has to say how much darker it gets.
 - even: how much can be seen through it is only up to the color's alpha, and the same everywhere. The main texture's
   alpha has another purpose then, such as where the effect shows.
 - solid: nothing can be seen through it, whatever the alpha says.
@@ -28,7 +36,10 @@ A texture is {"texture": which, "part": [width, height, right, up]}, and maybe w
 - swap: right and up are swapped before anything else
 - turn: [angle, angle for each second], around its middle
 - roll: how far it moves in a second
-- kind: 1 if red is the alpha too, 2 if the alpha is everything, and 3 if its brightness is everything
+- kind: 1 if red is the alpha too, 2 if the alpha is everything, 3 if its brightness is everything, and 4 if the
+  brightest of its colors is the alpha
+- free: only for "glow". It is added everywhere, and not only where something is.
+- global: it lies on the board, and doesn't move with the thing. "part" is for places on the board then.
 
 An effect has a texture, and these, which come one after the other:
 
@@ -118,15 +129,17 @@ def is_known(shader):
     return shader in SHADERS or shader in GOLDEN or shader == CUTS
 
 
-def paint(material, now):
-    """A material's paint at one moment, or None if it can't be seen at all."""
+def paint(material, now, is_clear=False):
+    """A material's paint at one moment, or None if it can't be seen at all.
+
+    `is_clear` is whether something behind it can be seen. It only matters for programs that aren't known."""
     stuff = Stuff(material, now)
     shader = stuff.shader
     if shader == CUTS:
         return {"cuts": True}
     if shader in GOLDEN:
         return _golden(material, now)
-    made = SHADERS.get(shader, _plain)(stuff)
+    made = SHADERS.get(shader, _clear if is_clear else _plain)(stuff)
     if shader in COLORED:
         made["points"] = True
     return made if made.get("main") else None
@@ -179,6 +192,14 @@ def _plain(stuff):
 
 def _bare(stuff):
     return {"main": stuff.texture("_MainTex"), "solid": True}
+
+
+def _bare_and_clear(stuff):
+    return {"main": stuff.texture("_MainTex")}
+
+
+def _ready(stuff):
+    return {"main": stuff.texture("_MainTex"), "ready": True}
 
 
 def _colored(stuff):
@@ -282,6 +303,137 @@ def _effect(stuff, **more):
     }
 
 
+def _tinted(stuff):
+    """Unity's own programs for particles, and what was made from them, count half a color as all of it."""
+    tint = times(stuff.vector("_TintColor", [0.5] * 4), 2)
+    own = stuff.vector("_Color") if stuff.shader.startswith("Hero/") else WHITE
+    color = [a * b for a, b in zip(tint, own)]
+    strong = [*times(color[:3], stuff.number("_Intensity", 1)), color[3] * stuff.number("_Alpha", 1)]
+    return {"main": stuff.texture("_MainTex"), "color": strong}
+
+
+def _as_alpha(stuff):
+    tint = times(stuff.vector("_TintColor", [0.5] * 4), 2)
+    strong = [*times(tint[:3], stuff.number("_Intensity", 1)), tint[3] * stuff.number("_AlphaIntensity", 1)]
+    return {"main": stuff.texture("_MainTex", kind=4), "color": strong}
+
+
+def _stronger(stuff):
+    color = stuff.vector("_Color")
+    return {"main": stuff.texture("_MainTex"), "color": [*times(color[:3], stuff.number("_ColorMul", 2)), color[3]]}
+
+
+def _strong_darkening(stuff):
+    color = stuff.vector("_Color")
+    return {
+        "main": stuff.texture("_MainTex"),
+        "color": [*times(color[:3], stuff.number("_Intensity", 1)), color[3]],
+        "darkens": True,
+    }
+
+
+def _add_and_multiply(stuff, roll=(0, 0), scale=(1, 1), **steps):
+    """These cover what is behind them as much as they shine. Most of their textures have no alpha of their own."""
+    color = stuff.vector("_Color")
+    strong = [*times(color[:3], stuff.number("_Intensity", 1)), color[3]]
+    main = stuff.texture("_MainTex", roll, scale, kind=4)
+    return _with({"main": main, "color": strong, "mixed": True}, **steps)
+
+
+def _add_and_multiply_pushed(stuff):
+    push = stuff.texture("_FxTex", stuff.two("_FxScroll"), stuff.two("_FxScale", 1))
+    if push:
+        push["by"] = [stuff.number("_FxIntensity", 1) * 0.01]
+    return _add_and_multiply(stuff, stuff.two("_Scroll"), stuff.two("_Scale", 1), push=push)
+
+
+def _add_and_multiply_with(
+    stuff, roll=(0, 0), slot="_FxTex", strength="_FxIntensity", scale=("_ScaleX", "_ScaleY"), **more
+):
+    """The second texture moves over the first one, and only shows where that is."""
+    second = stuff.texture(slot, roll, [stuff.number(name, 1) for name in scale], kind=4, **more)
+    if second:
+        second["color"] = [*[stuff.number(strength, 1)] * 3, 1]
+    return _add_and_multiply(stuff) | ({"with": second} if second else {})
+
+
+def _add_and_multiply_scrolling(stuff):
+    return _add_and_multiply_with(stuff, stuff.two("_Scroll"))
+
+
+def _add_and_multiply_placed(stuff):
+    """Here nothing moves by itself. An animation can change where the second texture is."""
+    out = _add_and_multiply_with(stuff)
+    if "with" in out:
+        width, height, right, up = out["with"]["part"]
+        out["with"]["part"] = [width, height, right + stuff.number("_ScrollX"), up + stuff.number("_ScrollY")]
+    return out
+
+
+def _add_and_multiply_on_board(stuff):
+    return _add_and_multiply_with(stuff, stuff.two("_Scroll"), **{"global": True})
+
+
+def _add_and_multiply_turning(stuff):
+    return _add_and_multiply_with(stuff, turn=[0, stuff.number("_RotSpeed") * PACE])
+
+
+def _add_and_multiply_twice(stuff):
+    move = [stuff.number("_Scroll1X"), stuff.number("_Scroll1Y")]
+    return _add_and_multiply_with(stuff, move, "_FxTex1", "_FxIntensity1", ("_Scale1X", "_Scale1Y"))
+
+
+def _clear_and_adding(stuff):
+    main, color = stuff.texture("_MainTex"), stuff.vector("_Color")
+    glow = stuff.texture("_AddTex", free=True)
+    if glow:
+        glow["color"] = times(stuff.vector("_AddColor")[:3], stuff.number("_AdditiveIntensity", 1))
+    strong = [*color[:3], color[3] * stuff.number("_TransparentIntensity", 1)]
+    return _with({"main": main, "color": strong, "ready": True}, glow=glow)
+
+
+def _dissolving(stuff, slot="_DissolveTex", amount="_Dissolve"):
+    """Parts of it go away one after the other. A second texture says when."""
+    second = stuff.texture(slot, kind=1)
+    out = {"main": stuff.texture("_MainTex"), "color": stuff.vector("_Color")}
+    if second:
+        soft = 1 / max(stuff.number("_Cutout", 10), 1)
+        gone = stuff.number(amount) * (1 + soft) - soft
+        out |= {"with": second | {"by": [0, 0]}, "dissolve": [gone, soft], "dissolvesWithSecond": True}
+    return out
+
+
+def _rim(stuff, strength=1):
+    """More of a color where a mesh turns away from us."""
+    found = stuff.vector("_FresnelColor")
+    color = times(found[:3], stuff.number("_FresnelIntensity", 1) * strength)
+    return {"color": color, "width": [stuff.number("_FresnelWidth", 1)]}
+
+
+def _clear_with_rim(stuff):
+    return _colored(stuff) | {"rim": _rim(stuff) | {"alpha": [stuff.number("_FresnelIntensity", 1)]}}
+
+
+def _solid_with_rim(stuff):
+    return _plain(stuff) | {"rim": _rim(stuff)}
+
+
+def _scrolling_with_rim(stuff):
+    speed = [stuff.number("_UScroll"), stuff.number("_VScroll")]
+    return {
+        "main": stuff.texture("_MainTex", speed),
+        "color": _strong(stuff),
+        "rim": _rim(stuff) | {"alpha": [stuff.number("_FresnelAlpha", 0)]},
+    }
+
+
+def _own_blending(stuff):
+    """Unity's program for particles, whose materials say how they are blended."""
+    slot = "_BaseMap" if stuff.texture("_BaseMap") else "_MainTex"
+    color = stuff.vector("_BaseColor" if slot == "_BaseMap" else "_Color")
+    return {"main": stuff.texture(slot), "color": color}
+
+
 def _with_effect(stuff):
     out = {"main": _main(stuff), "color": _strong(stuff)}
     if stuff.number("_UseAlpha", 1) < 0.5:  # An older version of this program doesn't ask.
@@ -356,6 +508,19 @@ def _common(stuff):
             "light": colors[2],
             "at": [stuff.number("_MiddlePointPos")],
         }
+    if "ramp" not in out and stuff.on("_PremultipliedRGBTexture"):
+        del out["ready"]
+        out["mixed"] = True
+    if "with" in out and (stuff.on("_SecondTexGlobalUV") or "_SECONDTEXGLOBALUV_ON" in stuff.keywords):
+        out["with"]["global"] = True
+    if stuff.on("_Fresnel") or "_FRESNEL_ON" in stuff.keywords:
+        front, border = (stuff.vector(f"_Fresnel{side}Color") for side in ("Front", "Border"))
+        front, border = (
+            [*times(c[:3], stuff.number(f"_Fresnel{side}ColorMultiplier", 1)), c[3]]
+            for c, side in ((front, "Front"), (border, "Border"))
+        )
+        width = [stuff.number("_FresnelPower", 1)]
+        out["rim"] = {"color": border, "front": front, "width": width}
     fades = pick("Dissolve", ("NONE", "MAINALPHA", "SECONDALPHA"))
     if fades in (1, 2):
         out["dissolve"] = [stuff.number("_DissolveFactor"), stuff.number("_DissolveSmoothness") + 0.001]
@@ -389,4 +554,60 @@ SHADERS = {
     "Hero/Unlit/Unlit_TransparentColor": _colored,
     "Hero/Unlit/Unlit_Texture": _bare,
     "FX/CommonFX": _common,
+    # These are only in the entrances of minions.
+    "FX/CommonFX (Multiple UVs)": _common,
+    "FX/DissolveFX": _common,
+    "Hero/Particle/Particles_Transparent": _tinted,
+    "Hero/Particle/Particles_Transparent_ColorAsAlpha": _as_alpha,
+    "Hero/Particle/Particle Additive": _colored,
+    "Hero/Particle/Particle Additive + 1": _stronger,
+    "Hero/Particle/Particle Additive Power": _clear,
+    "Hero/Particle/Particle Additive Rotate UV": _colored,
+    "Hero/Additive/AdditivePower": _clear,
+    "Hero/Additive/AdditiveFresnelScrollInverse": _scrolling_with_rim,
+    "Hero/AddMultiply/AddMultiply": _add_and_multiply,
+    "Hero/Particle/Particle_AddMultiply": _add_and_multiply,
+    "Hero/AddMultiply/AddMultiplyDistortion": _add_and_multiply_pushed,
+    "Hero/AddMultiply/AddMultiplyFXScrolling": _add_and_multiply_scrolling,
+    "Hero/AddMultiply/AddMultiplyFXScrollingManual": _add_and_multiply_placed,
+    "Hero/AddMultiply/AddMultiplyFXWorld": _add_and_multiply_on_board,
+    "Hero/AddMultiply/AddMultiplyFXRotation": _add_and_multiply_turning,
+    "Hero/AddMultiply/AddMultiplyFXScrolling2Layer": _add_and_multiply_twice,
+    "Hero/Particle/Particle_TransparentAdditive": _clear_and_adding,
+    "Hero/Particle/Particle Multiply": _strong_darkening,
+    "Hero/Multiply/Multiply_AlphaFade": _strong_darkening,
+    "Hero/Multiply/Multiply": _strong_darkening,
+    "Hero/ColorMultiply": _strong_darkening,
+    "Hero/Unlit_Transparent": _bare_and_clear,
+    "Hero/Unlit/Unlit_Transparent": _colored,
+    "Hero/Unlit/Unlit_Cutout": _colored,
+    "Hero/Unlit/Unlit_Transparent_Fresnel": _clear_with_rim,
+    "Hero/Unlit/Unlit_Fresnel": _solid_with_rim,
+    "Hero/Unlit/Unlit_TextureColor": _plain,
+    "Hero/Unlit/Unlit_Dissolve_GlowEdge": _dissolving,
+    "Hero/Transparent_Dissolve": _dissolving,
+    "Hero/Diffuse/Diffuse": _bare,
+    "Hero/Diffuse/DiffuseColor": _plain,
+    "Hero/Diffuse/Diffuse_Transparent": _colored,
+    "Hero/Self-Illumin_Diffuse": _plain,
+    "Hero/Self-Illumin_DiffuseTransparent": _colored,
+    "Effects/AddMulDissolveSingleTex": _add_and_multiply,
+    "Effects/DiffuseEmissive": _plain,
+    "Custom/Card/UnlitTexture": _bare,
+    "Custom/Card/UnlitTextureReflection": _bare,
+    "Custom/Card/UnlitTextureTint": _bare,
+    "Custom/Card/Unlit_Portrait": _bare,
+    "Custom/Card/Unlit_Desaturate_2Texture2uv": _bare,
+    "Custom/Card/SelfIlluminDiffuse": _bare,
+    "Custom/HistoryTilePortrait": _bare,
+    "Custom/DeckCardBarPortrait": _bare,
+    "Legacy Shaders/Particles/Alpha Blended": _tinted,
+    "Legacy Shaders/Particles/Alpha Blended Premultiply": _ready,
+    "Legacy Shaders/Particles/Additive": _tinted,
+    "Legacy Shaders/Particles/Additive (Soft)": _ready,
+    "Legacy Shaders/Particles/Multiply": _darkening,
+    "Mobile/Particles/Additive": _bare_and_clear,
+    "Mobile/Particles/Alpha Blended": _bare_and_clear,
+    "Particles/Standard Unlit": _own_blending,
+    "Universal Render Pipeline/Particles/Unlit": _own_blending,
 }
