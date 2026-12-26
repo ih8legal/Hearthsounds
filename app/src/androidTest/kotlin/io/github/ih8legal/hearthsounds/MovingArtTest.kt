@@ -36,11 +36,16 @@ class MovingArtTest {
     @After
     fun tidy() = animations(speedBefore)
 
+    /**
+     * Android remembers what it was told about the screen, and what changes just then can be missed for good. So every
+     * node is asked again.
+     */
     private fun find(
         node: AccessibilityNodeInfo?,
         fits: (AccessibilityNodeInfo) -> Boolean,
     ): AccessibilityNodeInfo? {
-        if (node == null || fits(node)) return node
+        if (node == null || !node.refresh()) return null
+        if (fits(node)) return node
         return (0 until node.childCount).firstNotNullOfOrNull { find(node.getChild(it), fits) }
     }
 
@@ -58,6 +63,7 @@ class MovingArtTest {
             listOfNotNull(node.text, node.contentDescription).forEach(texts::add)
             false
         }
+        Phone.screenshot("failed-to-find")
         throw AssertionError("$what isn't on the screen, but $texts")
     }
 
