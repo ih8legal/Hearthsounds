@@ -4,7 +4,7 @@ from card_links import read_tables, number
 from game_files import Game, check, unpack
 from unity_file import UnityFile
 from game_parts import Parts
-from game_sounds import Reader
+from unity_file import Reader
 
 def found_in(job):
     """{number of a card's definition: its fields that aren't empty and look like something that is shown or played}."""

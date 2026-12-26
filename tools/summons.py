@@ -3,7 +3,7 @@ import collections, json, time
 from card_links import read_tables, number
 from game_files import Game, check, unpack
 from game_parts import Parts
-from game_sounds import Reader
+from unity_file import Reader
 from unity_file import UnityFile
 from plays import found_in
 

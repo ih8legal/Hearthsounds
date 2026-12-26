@@ -2,7 +2,7 @@
 import collections, json, struct
 from card_links import number, read_manifest
 from game_files import Game
-from game_sounds import Reader
+from unity_file import Reader
 from sound_places import contents, pieces_start, read_bundle, without_marks, PIECE
 
 class Store:

@@ -3,7 +3,7 @@ import base64, io, re
 import numpy as np
 from PIL import Image
 from game_files import Game
-from game_sounds import Reader
+from unity_file import Reader
 from game_parts import Parts
 def shot(name, image, quality=85):
     b = io.BytesIO(); image.convert("RGB").save(b, "JPEG", quality=quality); t = base64.b64encode(b.getvalue()).decode(); print("SHOT-BEGIN", name)

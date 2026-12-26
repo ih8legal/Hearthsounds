@@ -26,7 +26,8 @@ import collections
 import re
 
 NUMBER = re.compile(r":([0-9a-f]{32})$")
-COLLECTIBLE, CHARACTER = 321, 2839
+COLLECTIBLE, CHARACTER, TYPE = 321, 2839, 202
+SPELL = 5
 RUNES = {2196: "Blood", 2197: "Frost", 2198: "Unholy"}
 SIDES = {1: "same", 2: "other", 3: "same", 4: "other"}
 
@@ -61,12 +62,12 @@ def read_manifest(file):
     )
 
 
-Tables = collections.namedtuple("Tables", "collectible heroes characters names runes")
+Tables = collections.namedtuple("Tables", "collectible heroes characters names runes spells")
 
 
 def read_tables(file):
-    """Which cards are collectible, {hero: number of its character}, the names of characters and cards, and
-    {card: {rune: how many of it the card needs}}."""
+    """Which cards are collectible, {hero: number of its character}, the names of characters and cards,
+    {card: {rune: how many of it the card needs}}, and which cards are spells."""
     tables = {}
     for tree in file.scripts({"CARD", "CARD_TAG", "CHARACTER"}):
         tables[tree["m_Name"]] = next(rows for rows in tree.values() if isinstance(rows, list))
@@ -82,6 +83,7 @@ def read_tables(file):
         {str(who["m_characterTagId"]): who["m_name"].strip() for who in tables["CHARACTER"]},
         {card["m_noteMiniGuid"]: card["m_name"]["m_locValues"][0].strip() for card in tables["CARD"]},
         dict(runes),
+        {ids[t["m_cardId"]] for t in tags if t["m_tagId"] == TYPE and t["m_tagValue"] == SPELL},
     )
 
 
@@ -149,6 +151,12 @@ def read_definition(file, card):
         for emote in tree.get("m_EmoteDefs") or []:
             out.append((f"emote {emote['m_emoteType']}", number(emote["m_emoteSoundSpellPath"])))
     return [(moment, sound) for moment, sound in out if sound]
+
+
+def read_effect(file, card):
+    """The number of the effect that a card's definition names for when it is played, or None."""
+    scripts = [tree for tree in file.parts(card) if "m_PlayEffectDef" in tree]
+    return number(scripts[0]["m_PlayEffectDef"].get("m_SpellPath")) if scripts else None
 
 
 def read_sound(file, prefab):

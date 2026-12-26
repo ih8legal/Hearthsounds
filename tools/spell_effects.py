@@ -15,7 +15,10 @@ Nothing is shown or drawn here. This only follows the machines through time and 
 
 import collections
 
-from playmaker import actions, plain
+from card_links import number
+from game_files import check, unpack
+from playmaker import actions
+from unity_file import UnityFile
 
 PARTS = {
     "m_StartInfo": "start",
@@ -73,9 +76,10 @@ class Reading:
             out["wait"] = (delay["m_StartDelayMin"] + delay["m_StartDelayMax"]) / 2
 
     def sound(self, script):
-        clips = [one["m_Clip"] for one in script.get("m_RandomClips") or [] if one.get("m_Clip")]
-        clips = clips or [script[key] for key in ("m_AudioClip",) if script.get(key)]
-        return {"clips": clips, "loud": (script.get("m_RandomVolumeMin", 1) + script.get("m_RandomVolumeMax", 1)) / 2}
+        """The clips that the game chooses from, and how loud they are."""
+        clips = [one["m_Clip"] for one in script.get("m_RandomClips") or []] + [script.get("m_AudioClip")]
+        loud = (script.get("m_RandomVolumeMin", 1) + script.get("m_RandomVolumeMax", 1)) / 2
+        return {"clips": [clip for clip in map(number, clips) if clip], "loud": loud}
 
     def machine(self, fields, owner):
         variables = {
@@ -135,6 +139,68 @@ def read_things(file, places):
             else:
                 out[place] = "effect", reading.effect(file.owner(place))
     return out
+
+
+def things_in(job):
+    """What a file has for the wanted keys, and {number: its key} for the keys that were only numbers."""
+    entry, stored, wanted, unity = job
+    file, name = UnityFile(check(entry, unpack(stored)), unity), entry[0].rsplit("/", 1)[-1]
+    keys = {}
+    for key in wanted:
+        if isinstance(key, str):
+            places = [place for place in file.together.get(key, []) if file.kind(place) == "GameObject"]
+            keys |= {key: (name, places[-1])} if places else {}
+    places = {key[1] for key in wanted if isinstance(key, tuple)} | {place for _, place in keys.values()}
+    return {(name, place): found for place, found in read_things(file, places).items()}, keys
+
+
+def references(found):
+    """All references in the parameters of an action."""
+    if isinstance(found, tuple):
+        return [found]
+    inside = found.values() if isinstance(found, dict) else found if isinstance(found, list) else ()
+    return [one for value in inside for one in references(value)]
+
+
+def needed(effect):
+    """The references in an effect that matter for what can be heard."""
+    out = [part["effect"] for part in effect["parts"].values()]
+    for state in (effect["machine"] or {"states": {}})["states"].values():
+        for name, given in state["does"]:
+            out += references(given) if "Audio" in name else []
+    return out
+
+
+def load(reader, parts, numbers):
+    """Reads the effects with these numbers and what they need to be heard: {key: (kind, what)}, and {number: key}. A
+    key is a pair: the name of a file, and a place there."""
+    things, roots, todo = {}, {}, set(numbers)
+    while todo:
+        where = {key: parts.where.get(key) if isinstance(key, str) else key[0] for key in todo}
+        new = {}
+        for _, (found, keys) in reader.many("Effects", todo, where, things_in):
+            new |= found
+            roots |= keys
+        things |= new
+        todo = set()
+        for (name, _), (kind, found) in new.items():
+            for inner, place in needed(found) if kind == "effect" else ():
+                key = (parts.beside(name, inner) if inner else name, place)
+                if key[0] and key not in things:
+                    todo.add(key)
+    return things, roots
+
+
+def clips_of(things):
+    """The numbers of all clips that could be heard."""
+    out = set()
+    for kind, found in things.values():
+        if kind == "clip":
+            out.add(found)
+        else:
+            for sound in [found] if kind == "sound" else found["sounds"].values():
+                out |= set(sound["clips"])
+    return out - {None}
 
 
 LONGEST = 10  # Seconds. What begins later isn't part of a cast any more.
@@ -321,3 +387,16 @@ class Cast:
         if kind == "sound":
             return found["clips"], found.get("loud", 1)
         return [], 1
+
+
+def cast(things, key, beside, lengths):
+    """[[clip, seconds, volume]] for what is heard when an effect is played. Of several clips the game picks one at
+    random, and this the first one."""
+    play = Cast(things, beside, lengths)
+    play.play(key, 0)
+    heard = {}
+    for one in sorted(play.heard, key=lambda one: one.at):
+        at, volume = heard.get(one.clips[0], (one.at, 0))
+        heard[one.clips[0]] = (at, max(volume, one.volume))  # Two parts of an effect can play the same at once.
+    first = min((at for at, _ in heard.values()), default=0)
+    return [[clip, round(at - first, 3), volume] for clip, (at, volume) in heard.items()]
