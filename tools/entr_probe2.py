@@ -9,12 +9,13 @@ from unity_file import Reader
 import entr_like
 CARDS = {"KingKrush": "CORE_EX1_543", "Ragnaros": "CORE_EX1_298", "LichKing": "ICC_314", "Sargeras": "TTN_960", "Reska": "WW_373", "Deathwing": "CORE_EX1_572"}
 def main(cards=CARDS, frames=12, wide=8.0):
-    t = time.time(); game = Game(); reader = Reader(game); parts = Parts(game, reader); ids = {c: n for n, c in parts.cards.items()}; wanted = {}
-    numbers = {ids[c] for c in cards.values() if c in ids}
-    for _, found in reader.many("Card definitions", numbers, parts.where, summons_in): wanted |= found
+    t = time.time(); game = Game(); reader = Reader(game); parts = Parts(game, reader); wanted = {}
+    numbers = {n for n, c in parts.cards.items() if c in cards.values()}; print("NUMBERS", {n: parts.cards[n] for n in numbers}, [parts.where.get(n) for n in numbers])
+    for _, found in reader.many("Card definitions", numbers, parts.where, summons_in): wanted |= {parts.cards[n]: e for n, e in found.items()}
+    print("WANTED", wanted)
     makes = Entrances(parts, reader.unity); jobs = []; out = pathlib.Path("/tmp/entr"); out.mkdir(exist_ok=True)
     for name, c in cards.items():
-        n = wanted.get(ids.get(c))
+        n = wanted.get(c)
         if not n: print("NONE", name, c); continue
         thing = parts.numbered(n, "GameObject"); a = time.time()
         try: made, sounds, voice = makes.entrance(thing)
