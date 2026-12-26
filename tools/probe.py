@@ -1,14 +1,28 @@
-import sys, traceback
-from board import *
-WANT = {"STW": "f9e7857518f178f469f1e0b3bcf72fb3", "NAX": "75a741c7a6b9a2c48b505a808bf0f528", "TTN": "561434872abcf8e4cb94a43b01e99f87", "CATA": "e6c29e94d79a55344976d99587f78fbd"}
+import sys, traceback, re
+import numpy as np
+from PIL import Image, ImageDraw
+from dia import Dia, shot
 if __name__ == '__main__':
-    D = Dia(); B = Board(D)
-    for name, ref in WANT.items():
+    D = Dia(); dbf = D.reader.one("dbf.unity3d"); boards = {}
+    for t in dbf.scripts({"BOARD"}):
+        for r in next(r for r in t.values() if isinstance(r, list)):
+            m = re.match(r"(.+)\.prefab:([0-9a-f]{32})", str(r.get("m_prefab") or ""))
+            if m and "Mercenaries" not in m[1] and m[1] != "XXX": boards[m[1]] = m[2]
+    cells = []
+    for name, ref in sorted(boards.items()):
         try:
-            n = D.nodes(ref); T = B.things(n); print("BOARD", name, len(n), "nodes", len(T), "things")
-            for t in T:
-                lo, hi = t["w"].min(0), t["w"].max(0)
-                if lo[0] < 4 and hi[0] > -4 and lo[2] < 3 and hi[2] > -3:
-                    main = t["q"]["tex"].get("_MainTex"); print("  THING", t["n"]["path"][-70:], "x", lo[0].round(1), hi[0].round(1), "y", lo[1].round(2), hi[1].round(2), "z", lo[2].round(1), hi[2].round(1), "|", t["q"]["name"], "|", t["q"]["shader"]["name"], t["queue"], main and (D.tex(main[0])["name"], D.tex(main[0])["size"], D.tex(main[0])["format"]), "lightmap" if t["n"].get("light") else "")
-            shot(f"board-{name}", B.draw(T, (0., 0., 13., 9.75)))
-        except Exception: traceback.print_exc(file=sys.stdout)
+            got = [n for n in D.nodes(ref) if n.get("mesh") and re.search("play_?surface", n["path"], re.I)]
+            line = []
+            for n in got[:6]:
+                for q in map(D.mat, n["mats"]):
+                    main = q and q["tex"].get("_MainTex")
+                    if main:
+                        t = D.tex(main[0]); m = D.mesh(n["mesh"]); line.append((n["path"].split("/")[-1], n["on"] and n.get("draw"), q["name"], t["name"], t["size"], t["format"], "uv", m["uv"].min(0).round(3).tolist(), m["uv"].max(0).round(3).tolist(), main[1:], q["shader"]["name"], {k: v for k, v in q["c"].items() if k == "_Color"}))
+            print("SURFACE", name, line[:2], flush=True)
+            if line:
+                n = next(n for n in got if any(q and q["tex"].get("_MainTex") for q in map(D.mat, n["mats"]))); q = next(q for q in map(D.mat, n["mats"]) if q and q["tex"].get("_MainTex")); im = Image.fromarray(D.tex(q["tex"]["_MainTex"][0])["image"]).convert("RGB").resize((512, 256), Image.LANCZOS); ImageDraw.Draw(im).text((8, 6), name, fill=(255, 255, 0)); cells.append(im)
+        except Exception: print("SURFACE", name, "failed"); traceback.print_exc(file=sys.stdout)
+    for s in range(0, len(cells), 12):
+        part = cells[s:s + 12]; sheet = Image.new("RGB", (512 * 3, 256 * -(-len(part) // 3)))
+        for i, im in enumerate(part): sheet.paste(im, (i % 3 * 512, i // 3 * 256))
+        shot(f"surfaces-{s // 12}", sheet, 80)
