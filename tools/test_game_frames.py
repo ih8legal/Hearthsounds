@@ -107,7 +107,13 @@ class Lists(unittest.TestCase):
         self.assertEqual((len(listing.pieces), listing.files), (2, [["key", 500 + self.start.first]]))
 
     def test_a_mesh_in_an_unknown_form_is_not_taken(self):
-        for more in ({"m_MeshCompression": 1}, {"m_SubMeshes": [mesh()["m_SubMeshes"][0] | {"topology": 2}]}):
+        apart = mesh()["m_VertexData"]
+        apart = apart | {"m_Channels": [c | {"stream": i // 4} for i, c in enumerate(apart["m_Channels"])]}
+        for more in (
+            {"m_MeshCompression": 1},
+            {"m_SubMeshes": [mesh()["m_SubMeshes"][0] | {"topology": 2}]},
+            {"m_VertexData": apart},
+        ):
             with self.assertRaises(ValueError):
                 self.lists(mesh(**more)).mesh(("one", 7))
 

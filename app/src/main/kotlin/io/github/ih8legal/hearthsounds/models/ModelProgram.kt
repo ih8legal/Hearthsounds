@@ -80,11 +80,11 @@ class ModelProgram(
                 appendLine("  vec4 t = texture(mainTexture, p);")
             }
             kind("t", steps.getValue("main").kind)
-            if (second != null && second.by == null) {
+            if (second != null && (second.by == null || paint.dissolvesWithSecond)) {
                 appendLine("  vec4 s = ${sample("with")};")
                 kind("s", second.kind)
                 appendLine("  s *= withColor;")
-                appendLine(if (second.adds) "  t += s;" else "  t *= s;")
+                if (second.by == null) appendLine(if (second.adds) "  t += s;" else "  t *= s;")
             }
             if (paint.ramp != null) {
                 appendLine("  float v = t.r;")

@@ -59,15 +59,19 @@ class DiamondCards(
         card: Card,
         index: CardIndex,
         width: Int,
-    ): DiamondScene = scenes.get("${card.id} ${index.built} $width") { make(card, index, width) }
+    ): DiamondScene {
+        val list = lists.get(MODELS, index.models, index.schema)
+        // What was made with an older list is only good until the right one can be loaded.
+        return scenes.get("${card.id} ${index.built} $width ${list.isRight}") { make(card, index, list.content, width) }
+    }
 
     private suspend fun make(
         card: Card,
         index: CardIndex,
+        list: ModelList,
         width: Int,
     ): DiamondScene =
         coroutineScope {
-            val list = lists.get(MODELS, index.models, index.schema).content
             val model = list.model(card.id) ?: throw IOException("The list has no scene for ${card.id}")
 
             suspend fun <T> all(

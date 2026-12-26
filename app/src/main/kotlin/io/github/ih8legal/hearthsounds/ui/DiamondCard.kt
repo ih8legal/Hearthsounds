@@ -6,10 +6,10 @@ import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.AndroidEmbeddedExternalSurface
 import androidx.compose.foundation.SurfaceCoroutineScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -36,6 +36,8 @@ import java.util.concurrent.Executors
 /** As good as nothing. Android doesn't get something ready that it doesn't have to show at all. */
 private const val HARDLY = 0.01f
 
+private const val MOST_STARTS = 3
+
 /**
  * A diamond card that moves. It can't be seen before it is drawn for the first time.
  *
@@ -47,7 +49,7 @@ fun DiamondCard(
     name: String,
     modifier: Modifier,
 ) = key(card) {
-    var isDrawn by remember { mutableStateOf(false) }
+    val isDrawn = card.isDrawn.collectAsState().value == true
     val alpha by animateFloatAsState(if (isDrawn) 1f else HARDLY)
     val picture =
         Modifier.testTag("moving art").semantics {
@@ -59,15 +61,15 @@ fun DiamondCard(
         isOpaque = false,
     ) {
         onSurface { surface, width, height ->
-            try {
-                play(card.scene, surface, IntSize(width, height)) {
-                    isDrawn = true
-                    card.isDrawn.complete(true)
+            // Android can take away what is on the graphics chip. Then it starts again, and until then the last picture stays.
+            repeat(MOST_STARTS) {
+                try {
+                    play(card.scene, surface, IntSize(width, height)) { card.isDrawn.value = true }
+                } catch (_: IllegalStateException) {
+                    currentCoroutineContext().ensureActive() // Without its part of the screen it is no wonder.
                 }
-            } catch (_: IllegalStateException) {
-                currentCoroutineContext().ensureActive() // Without its part of the screen it is no wonder.
-                card.isDrawn.complete(false)
             }
+            card.isDrawn.value = false
         }
     }
 }
@@ -90,11 +92,11 @@ private suspend fun SurfaceCoroutineScope.play(
             // It stands still while the phone's animations are switched off.
             val stands = snapshotFlow { phone?.scaleFactor == 0f }
             combine(stands, snapshotFlow { size }) { still, now -> still to now }.collectLatest { (still, now) ->
-                while (checkNotNull(stage).draw(thread, scene, now)) {
+                do {
+                    checkNotNull(stage).draw(thread, scene, now)
                     onDrawn()
-                    if (still) break
-                    withInfiniteAnimationFrameNanos(scene.clock::goTo)
-                }
+                    if (!still) withInfiniteAnimationFrameNanos(scene.clock::goTo)
+                } while (!still)
             }
         } finally {
             withContext(NonCancellable + thread) { stage?.close() }
@@ -106,7 +108,7 @@ private suspend fun DiamondStage.draw(
     thread: CoroutineDispatcher,
     scene: DiamondScene,
     size: IntSize,
-): Boolean {
+) {
     val (moment, seconds) = scene.clock.moment to scene.clock.seconds
-    return withContext(thread) { draw(size.width, size.height, moment, seconds) }
+    withContext(thread) { draw(size.width, size.height, moment, seconds) }
 }

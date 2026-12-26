@@ -47,12 +47,14 @@ import io.github.ih8legal.hearthsounds.cards.hasGoldenFrame
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.models.DiamondScene
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOf
 
 /** The ways to look at a card, in the order in which they are offered. */
 enum class CardView(
@@ -91,13 +93,16 @@ class MovingPicture(
 }
 
 /** A diamond card, which a [DiamondCard] draws. */
-data class MovingScene(
+class MovingScene(
     val scene: DiamondScene,
 ) : Moving {
     override val size get() = Size(WholeCardFetcher.LARGE.toFloat(), WholeCardFetcher.LARGE / CardBox.RATIO)
 
-    /** Whether it can be seen now. It takes a moment to get everything on the graphics chip, and a phone may not manage. */
-    val isDrawn = CompletableDeferred<Boolean>()
+    /**
+     * Whether it can be seen now. It takes a moment to get everything on the graphics chip. If the phone doesn't manage
+     * that, or can't go on later, this is false.
+     */
+    val isDrawn = MutableStateFlow<Boolean?>(null)
 }
 
 /**
@@ -137,10 +142,14 @@ private fun loadedArt(
         val loaded = runCatching { app.load(card, view, index) }
         currentCoroutineContext().ensureActive() // If nobody waits for it any longer, it didn't fail.
         val next = loaded.getOrNull()
-        scene = next as? MovingScene // If the same scene is still there, this changes nothing.
-        shown = if (next is MovingScene) scene?.takeIf { it.isDrawn.await() } else next
-        if (shown == null) scene = null // The next try starts from the beginning.
-        loading = false
+        // If the same scene is still there, it just goes on.
+        val same = scene?.takeIf { it.scene === (next as? MovingScene)?.scene && it.isDrawn.value != false }
+        scene = same ?: next as? MovingScene
+        (scene?.isDrawn ?: flowOf(next != null)).filterNotNull().collect { canBeSeen ->
+            shown = if (canBeSeen) scene ?: next else null
+            if (!canBeSeen) scene = null // The next try starts from the beginning.
+            loading = false
+        }
     }
     LaunchedEffect(shown) {
         val picture = shown as? MovingPicture ?: return@LaunchedEffect // A scene draws itself.

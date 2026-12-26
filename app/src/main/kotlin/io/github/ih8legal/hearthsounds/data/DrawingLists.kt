@@ -1,7 +1,9 @@
 package io.github.ih8legal.hearthsounds.data
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -47,7 +49,10 @@ class DrawingLists<T>(
         name: String,
         mark: String,
         schema: Int,
-    ): DrawingList<T> = lock.withLock { last?.takeIf { it.first == mark }?.second ?: find(name, mark, schema) }
+    ): DrawingList<T> =
+        lock.withLock {
+            last?.takeIf { it.first == mark }?.second ?: withContext(Dispatchers.IO) { find(name, mark, schema) }
+        }
 
     private fun find(
         name: String,

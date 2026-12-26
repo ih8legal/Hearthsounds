@@ -50,14 +50,13 @@ internal class DiamondStage(
      *
      * @param width of the window, in pixels
      * @param seconds how long the card has been shown
-     * @return false if the window is gone
      */
     fun draw(
         width: Int,
         height: Int,
         moment: Double,
         seconds: Double,
-    ): Boolean {
+    ) {
         val side = (width * opening.scale).roundToInt().coerceIn(SMALLEST, LARGEST)
         val sheet = sheet?.takeIf { it.side == side } ?: newSheet(side)
         sheet.begin()
@@ -77,7 +76,7 @@ internal class DiamondStage(
             triangles.draw()
         }
         checkGl()
-        return gl.show()
+        gl.show()
     }
 
     private fun newSheet(side: Int): Sheet {

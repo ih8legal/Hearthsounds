@@ -109,6 +109,15 @@ class ModelTest {
     }
 
     @Test
+    fun `even a very short scene never leaves itself`() {
+        val clock = ModelClock(0.03f, null)
+        repeat(50) {
+            clock.pass(0.05)
+            assertTrue("${clock.moment}", clock.moment in 0.0..<0.03)
+        }
+    }
+
+    @Test
     fun `it goes on where it was after a pause`() {
         val clock = ModelClock(model.length, model.idle)
         clock.pass(1.05)

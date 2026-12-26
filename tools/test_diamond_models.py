@@ -1,4 +1,5 @@
 import struct
+import types
 import unittest
 
 import diamond_models as d
@@ -162,8 +163,35 @@ class Meshes(unittest.TestCase):
         layout = Lists.layout(self.tree()[0])
         self.assertEqual(
             {c: (*found,) for c, found in layout.items()},
-            {0: (0, 0, 12), 4: (48, 0, 24), 5: (56, 0, 24), 6: (64, 0, 24)},
+            {0: (0, 0, 12, 36), 4: (48, 0, 24, 120), 5: (56, 0, 24, 120), 6: (64, 0, 24, 120)},
         )
+
+    def test_a_mesh_ends_where_its_last_point_does(self):
+        # Five places of 12 bytes, and from byte 64 on five colors, each with a place on a texture.
+        used = {0: (0, 0, 0, 3), 3: (1, 0, 2, 4), 4: (1, 4, 0, 2)}
+        names = ("stream", "offset", "format", "dimension")
+        channels = [dict(zip(names, used.get(i, (0, 0, 0, 0)))) for i in range(8)]
+        tree = {
+            "m_Name": "a mesh",
+            "m_MeshCompression": 0,
+            "m_VertexData": {"m_VertexCount": 5, "m_Channels": channels},
+        }
+        layout = Lists.layout(tree)
+        self.assertEqual(
+            [(c.start, c.each, c.ends) for c in layout.values()], [(0, 12, 60), (64, 12, 124), (68, 12, 124)]
+        )
+
+    def test_what_the_app_could_not_read_is_refused(self):
+        models = d.Models(None, "6000")
+        models.lists = types.SimpleNamespace(meshes=[], textures=[[0, 64, 9]], model=lambda mesh, _: mesh)
+        made = {"points": 100, "frames": 2, "rate": 1.000001, "span": 2}
+        self.assertEqual(models._recording(made, 0), {"points": 100, "frames": 2, "rate": 1.0, "span": 2, "texture": 0})
+        with self.assertRaises(ValueError):
+            models._recording(made | {"frames": 3}, 0)
+        models.lists.meshes = [{"at": [0, 4, 24], "uv": [12, 4, 24]}, {"at": [0, 4, 12], "uv": [48, 4, 24]}]
+        self.assertEqual(models._for_frame(0), 0)
+        with self.assertRaises(ValueError):
+            models._for_frame(1)
 
     def test_where_the_numbers_of_the_points_are(self):
         self.assertEqual([d.point_numbers(*self.tree(numbered)) for numbered in ((6,), (5,), (5, 6))], [6, 5, 5])
