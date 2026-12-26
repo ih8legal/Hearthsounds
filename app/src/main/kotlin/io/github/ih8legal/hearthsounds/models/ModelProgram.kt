@@ -41,7 +41,10 @@ class ModelProgram(
             appendLine("uniform vec2 effectPush, withBy, fade, dissolve;")
             appendLine("uniform float pushBy, pushMaskBy, effectBy, maskBy, rampAt, light;")
             if (paint.rim != null) appendLine("uniform vec4 rimColor, rimFront;\nuniform float rimWidth, rimAlpha, rimPower;")
+            if (paint.window != null) appendLine("uniform vec4 windowPart, windowCorners;\nuniform float windowBy;")
+            if (paint.sinks != null) appendLine("uniform vec2 sinks;")
             append(SPOT)
+            if (paint.window != null) append(INSIDE)
             if (paint.effect != null) append(PAINT)
         }
 
@@ -127,6 +130,10 @@ class ModelProgram(
                 appendLine("  t.a *= still;")
                 if (paint.mixed) appendLine("  all *= still;")
             }
+            for (share in shares()) {
+                appendLine("  t.a *= $share;")
+                if (paint.mixed) appendLine("  all *= $share;")
+            }
             if (paint.ready) appendLine("  t.rgb = (t.rgb + light) * t.a;")
             if (paint.bright) appendLine("  t.a = clamp(max(t.r, max(t.g, t.b)), 0.0, 1.0) * all;")
             if (paint.mixed) appendLine("  t.rgb = (t.rgb + light * t.a) * all;")
@@ -137,6 +144,19 @@ class ModelProgram(
             if (paint.solid) appendLine("  t.a = 1.0;")
             appendLine("  o = t;")
             appendLine("}")
+        }
+
+    /** What else says how much of a thing can be seen, wherever its texture is. */
+    private fun shares() =
+        buildList {
+            if (paint.window != null) {
+                val middle = "clamp(a * windowPart.xy + windowPart.zw, 0.0, 1.0)"
+                add("inside($middle) * windowBy")
+                if (paint.window.corners != null) {
+                    add("mix(mix(windowCorners.x, windowCorners.y, a.x), mix(windowCorners.z, windowCorners.w, a.x), a.y)")
+                }
+            }
+            if (paint.sinks != null) add("clamp((high - sinks.x) / max(sinks.y, 0.001), 0.0, 1.0)")
         }
 
     private fun StringBuilder.kind(
@@ -170,6 +190,12 @@ class ModelProgram(
                         if (numbers != null) put(name, numbers.at(moment))
                     }
                     put("light", paint.light?.at(moment) ?: NOTHING)
+                    paint.sinks?.let { put("sinks", it.at(moment)) }
+                    paint.window?.let {
+                        put("windowPart", it.part.at(moment))
+                        put("windowBy", it.by.at(moment))
+                        if (it.corners != null) put("windowCorners", it.corners.at(moment))
+                    }
                     paint.rim?.let {
                         put("rimColor", it.color.at(moment).let { color -> if (color.size == 4) color else color + 0f })
                         for ((what, numbers) in listOf("Width" to it.width, "Alpha" to it.alpha, "Front" to it.front, "Power" to it.power)) {
@@ -264,12 +290,15 @@ class ModelProgram(
             precision highp float;
             in vec2 a, b, ground;
             in vec4 tinted;
-            in float faces;
+            in float faces, high;
             out vec4 o;
 
             """.trimIndent()
 
         private const val SPOT = "vec2 spot(vec2 p, vec3 x, vec3 y) { return vec2(dot(x, vec3(p, 1.0)), dot(y, vec3(p, 1.0))); }\n"
+
+        /** 1 in the middle of the window, and 0 at its edges. */
+        private const val INSIDE = "float inside(vec2 p) { return 16.0 * p.x * (1.0 - p.x) * p.y * (1.0 - p.y); }\n"
 
         /** Paints `e` over `base`. The four numbers in `how` are how much to add, multiply, overlay and cover. */
         private val PAINT =
@@ -345,7 +374,7 @@ class ModelProgram(
             layout(location = 5) in vec3 normal;
             out vec2 a, b, ground;
             out vec4 tinted;
-            out float faces;
+            out float faces, high;
             // bones
             vec4 read(int i, int row) {
               return texelFetch(recording, ivec2(i % tape.y, tape.z - 1 - row - i / tape.y), 0);
@@ -369,6 +398,7 @@ class ModelProgram(
               tinted = tint * tone;
               vec3 q = vec3(dot(place0, p), dot(place1, p), dot(place2, p));
               ground = q.xz;
+              high = q.y;
               vec3 n = vec3(dot(place0.xyz, face), dot(place1.xyz, face), dot(place2.xyz, face));
               faces = abs(n.y) / max(length(n), 0.0001);
               float w = 1.0 - q.y * near;

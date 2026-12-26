@@ -1,6 +1,7 @@
 package io.github.ih8legal.hearthsounds.ui
 
 import android.view.Surface
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.AndroidEmbeddedExternalSurface
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
@@ -28,6 +29,7 @@ import io.github.ih8legal.hearthsounds.cards.CardBox
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.entrances.EntranceScene
 import io.github.ih8legal.hearthsounds.entrances.EntranceStage
+import io.github.ih8legal.hearthsounds.landing.Flight
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -82,6 +84,10 @@ class OwnEntrance {
     val quake: Float get() = (scene?.entrance?.shake?.at(moment)?.first() ?: 0f) * (1 - change)
 
     companion object {
+        /** For how many seconds a card hangs in the air at most, until this is loaded. An emulator needs much longer than a phone. */
+        @VisibleForTesting
+        var patience = Flight.HANGS_LONGER
+
         /** So many seconds pass until the card is there. */
         const val CHANGES = 0.45
 
@@ -136,7 +142,7 @@ fun EntranceOnBoard(
     AndroidEmbeddedExternalSurface(
         modifier
             .onGloballyPositioned { if (!arrival.hasLanded) place = it.place() ?: Rect.Zero }
-            .pointerInput(own) { detectTapGestures { own.skip() } }
+            .pointerInput(own) { detectTapGestures { arrival.skip() } }
             .graphicsLayer {
                 alpha = 1 - own.change
                 scaleX = lerp(1f, OwnEntrance.CLOSER, own.change)

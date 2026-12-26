@@ -343,12 +343,14 @@ private fun CardItself(
     onClick: () -> Unit,
 ) {
     Box(Modifier.asHighAsForACard(), contentAlignment = Alignment.Center) {
-        Box(
+        val place =
             Modifier
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(top = 8.dp, bottom = 6.dp)
                 .fillMaxHeight()
                 .aspectRatio(CardBox.RATIO, matchHeightConstraintsFirst = true)
+        Box(
+            place
                 .landingPlace(arrival, isPortrait = onBoard || card.isSkin)
                 .clip(RoundedCornerShape(24.dp))
                 .clickable(onClickLabel = stringResource(R.string.view_card), onClick = onClick),
@@ -367,6 +369,7 @@ private fun CardItself(
             }
             if (moving != null) MovingArtStatus(moving, Modifier.align(Alignment.Center))
         }
+        HeroForNow(arrival, index, place)
     }
 }
 

@@ -57,12 +57,13 @@ class FilmTest {
         Phone.shell("input tap ${place.centerX()} ${place.centerY()}")
     }
 
-    private fun film(names: List<String>, sheet: String) {
+    private fun film(names: List<String>, sheet: String, seconds: Int = 30) {
         context.getSharedPreferences("library", Context.MODE_PRIVATE).edit(commit = true) {
             clear()
             putBoolean("details", true)
         }
         animations(1f)
+        io.github.ih8legal.hearthsounds.ui.OwnEntrance.patience = 90f
         val rows = mutableListOf<Pair<String, List<Pair<Long, Bitmap>>>>()
         ActivityScenario.launch(MainActivity::class.java).use {
             for (name in names) {
@@ -74,7 +75,7 @@ class FilmTest {
                 tap(name)
                 val start = SystemClock.uptimeMillis()
                 val frames = mutableListOf<Pair<Long, Bitmap>>()
-                while (SystemClock.uptimeMillis() - start < 13_000) {
+                while (SystemClock.uptimeMillis() - start < seconds * 1000L) {
                     val now = SystemClock.uptimeMillis() - start
                     val whole = phone.takeScreenshot()?.copy(Bitmap.Config.ARGB_8888, false) ?: continue
                     val high = (whole.width / 0.87f).toInt()
@@ -83,13 +84,13 @@ class FilmTest {
                     Thread.sleep(60)
                 }
                 rows += name to frames
-                Phone.report("$name: ${frames.size} pictures in 13 s, ${Moves.lines.joinToString(" | ")}")
+                Phone.report("$name: ${frames.size} pictures in $seconds s, ${Moves.lines.joinToString(" | ")}")
                 Moves.lines.clear()
                 Phone.screenshot("${sheet}-after-${rows.size}")
                 Phone.shell("input keyevent 4")
             }
         }
-        val across = 12
+        val across = 15
         val high = 230 * 2 + 4
         val out = Bitmap.createBitmap(200 * across, high * rows.size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
@@ -107,8 +108,8 @@ class FilmTest {
     }
 
     @Test
-    fun one() = film(listOf("King Plush", "Al'Akir, Lord of Storms", "Sargeras, the Destroyer"), "film-1")
+    fun one() = film(listOf("King Plush", "Oondasta"), "film-1", 34)
 
     @Test
-    fun two() = film(listOf("Kel'Thuzad", "Oondasta", "Warmaster Blackhorn"), "film-2")
+    fun two() = film(listOf("Lord Jaraxxus", "Frost Lich Jaina"), "film-2", 12)
 }

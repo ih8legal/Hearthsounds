@@ -44,11 +44,15 @@ internal class EntranceStage(
     init {
         try {
             things = GlThings(scene.textures, scene.meshes + SQUARES)
+            io.github.ih8legal.hearthsounds.Moves.say("stage: textures")
             painted = scene.entrance.things.map(::PaintedThing)
+            io.github.ih8legal.hearthsounds.Moves.say("stage: programs")
             squares = Squares()
             minion = Minion()
+            io.github.ih8legal.hearthsounds.Moves.say("stage: minion")
             rehearse()
             checkGl()
+            io.github.ih8legal.hearthsounds.Moves.say("stage: rehearsed")
         } catch (e: IllegalStateException) {
             gl.close()
             throw e

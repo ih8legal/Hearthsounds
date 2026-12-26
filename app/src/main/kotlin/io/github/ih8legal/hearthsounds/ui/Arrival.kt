@@ -7,6 +7,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import io.github.ih8legal.hearthsounds.App
 import io.github.ih8legal.hearthsounds.cards.CardBox
+import io.github.ih8legal.hearthsounds.cards.becomesHero
 import io.github.ih8legal.hearthsounds.cards.isSkin
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
@@ -68,6 +70,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -84,7 +87,8 @@ private const val CRACKS = 6.6f
 
 /**
  * A card that was just picked in the library. Like in the game, minions rise and then come down hard on their page, or
- * come into play in their own way. Other cards only go there.
+ * come into play in their own way. A card that makes someone another hero turns into that one on the way, and comes back
+ * once the hero is gone. Other cards only go there.
  *
  * @property from its place in the library, on the whole screen, or null if it should just be there
  * @param waits if its sound has to be loaded before it can land
@@ -95,8 +99,18 @@ class Arrival(
     val from: Rect?,
     waits: Boolean = false,
 ) {
+    val becomesHero = from != null && card.becomesHero
+
     /** How it lands, if it does. */
-    val landing = if (from != null) Landing.of(card.type, card.cost) else null
+    val landing =
+        when {
+            from == null -> null
+            becomesHero -> Landing.HEAVY
+            else -> Landing.of(card.type, card.cost)
+        }
+
+    /** How much of the hero is still there, from 1 to 0. */
+    var hero by mutableFloatStateOf(if (becomesHero) 1f else 0f)
 
     /** Its own way to come into play, if it has one. This is gone when it is over, or if it couldn't be loaded in time. */
     var own by mutableStateOf(if (landing != null && card.scene != null) OwnEntrance() else null)
@@ -116,8 +130,17 @@ class Arrival(
     /** Whether it has come down. If it has its own way to come into play, that starts now. */
     var hasLanded by mutableStateOf(from == null)
 
-    /** Whether nothing moves any longer. */
-    val isOver: Boolean get() = hasLanded && own == null
+    /** How much of the card is on its page, from 0 to 1. Before that there is what it looks like in play. */
+    val shown: Float get() = if (!hasLanded) 0f else own?.change ?: (1 - hero)
+
+    /** Whether nothing covers the card any longer, and nothing moves it. */
+    val isOver: Boolean get() = hasLanded && own == null && hero == 0f
+
+    /** Somebody has seen enough. */
+    fun skip() {
+        isHurried = true
+        own?.skip()
+    }
 
     /** Whether it can be seen between the library and its page. */
     val isFlying: Boolean get() = !hasLanded && to != null
@@ -162,6 +185,7 @@ fun FlyingCard(
     val to = arrival.to ?: return
     var now by remember(arrival) { mutableStateOf(Flight.START) }
     var gone by remember(arrival) { mutableFloatStateOf(0f) }
+    var turned by remember(arrival) { mutableFloatStateOf(0f) }
     LaunchedEffect(arrival) {
         withFrameNanos {} // Now it is on the screen, right above the one in the library.
         arrival.hasTakenOff = true
@@ -174,6 +198,8 @@ fun FlyingCard(
                 pass(GOES) { gone = it / GOES }
             } else {
                 arrival.own = null
+                // It hangs there until it has turned around, and the other side shows the hero.
+                if (arrival.becomesHero) pass(TURNS) { turned = AROUND * it / TURNS }
                 pass(Flight.FALLS) { now = Flight.fall(it, hung) }
             }
         }
@@ -229,19 +255,23 @@ fun FlyingCard(
                     contentScale = ContentScale.FillBounds,
                 )
             }
-            WholeCardImage(
-                arrival.card,
-                index,
-                Modifier.fillMaxSize().graphicsLayer {
-                    fly(Offset.Zero)
-                    scaleX *= EYE / (EYE - now.height)
-                    scaleY = scaleX
-                    rotationX = -now.pitch
-                    rotationY = now.roll
-                    cameraDistance = EYE * unit / 72 // Android counts it in 72 pixels.
-                },
-                large = true,
-            )
+            for (side in if (arrival.becomesHero) 0..1 else 0..0) {
+                WholeCardImage(
+                    arrival.card,
+                    index,
+                    Modifier.fillMaxSize().graphicsLayer {
+                        fly(Offset.Zero)
+                        scaleX *= EYE / (EYE - now.height)
+                        scaleY = scaleX
+                        rotationX = -now.pitch
+                        rotationY = now.roll + turned - AROUND * side
+                        cameraDistance = EYE * unit / 72 // Android counts it in 72 pixels.
+                        if (abs(rotationY) > AROUND / 2) alpha = 0f // We see the other side.
+                    },
+                    large = true,
+                    onBoard = side == 1,
+                )
+            }
         }
     }
 }
@@ -259,7 +289,7 @@ private suspend fun hang(
 ): Float {
     val start = withFrameNanos { it }
     var hung = 0f
-    while (!arrival.mayLand && hung < (if (arrival.own == null) Flight.HANGS else Flight.HANGS_LONGER)) {
+    while (!arrival.mayLand && hung < (if (arrival.own == null) Flight.HANGS else OwnEntrance.patience)) {
         withFrameNanos { hung = (it - start) / 1e9f }
         onTime(hung)
     }
@@ -278,6 +308,14 @@ private val shadow: ImageBitmap by lazy {
 
 /** So many seconds pass until a card is gone that comes into play in its own way. */
 private const val GOES = 0.2f
+
+/** The same for one that shows its other side, and half of the way around, in degrees. */
+private const val TURNS = 0.35f
+private const val AROUND = 180f
+
+/** For how many seconds a hero stays, and how many it takes until its card is back. */
+private const val HERO_STAYS = 1.6f
+private const val HERO_FADES = 0.45f
 
 private const val LATE_MS = 150L
 
@@ -298,6 +336,14 @@ suspend fun Arrival.land(
     launch { if (landing == Landing.HEAVY) cracks = runCatching { app.landings.cracks(index).asImageBitmap() }.getOrNull() }
     snapshotFlow { hasLanded }.first { it }
     if (own != null) return@coroutineScope
+    if (becomesHero) {
+        launch {
+            isHurried = false // That was about the waiting before.
+            withTimeoutOrNull((HERO_STAYS * 1000).toLong()) { snapshotFlow { isHurried }.first { it } }
+            pass(HERO_FADES) { hero = 1 - it / HERO_FADES }
+            hero = 0f
+        }
+    }
     launch {
         if (landing.shake > 0) pass(landing.shakes) { pushAbout(landing.shake * (1 - it / landing.shakes)) }
         pushAbout(0f)
@@ -344,14 +390,42 @@ fun Modifier.landingPlace(
             arrival.cracks?.let { if (arrival.glow > 0) cracks(it, arrival.glow) }
             arrival.clouds?.let { dust(it, arrival.puffs) }
         }.graphicsLayer {
-            // First it has to land, or the minion on the board has to be done.
-            val change = arrival.own?.change ?: 1f
-            alpha = if (arrival.hasLanded) (change * 3).coerceAtMost(1f) else 0f
-            scaleX = lerp(OwnEntrance.SMALL, 1f, settled(change))
+            val shown = arrival.shown
+            alpha = (shown * 3).coerceAtMost(1f)
+            // It grows out of the minion on the board. A hero is about as large as the card.
+            scaleX = lerp(if (arrival.becomesHero) ALMOST else OwnEntrance.SMALL, 1f, settled(shown))
             scaleY = scaleX
             transformOrigin = with(CardBox.CARD) { TransformOrigin(-left / width, 1 + bottom / height) }
         }.then(lying)
 }
+
+private const val ALMOST = 0.85f
+
+/** Shows the hero that somebody becomes with the card, until that is there itself. It has to be in the same place. */
+@Composable
+fun HeroForNow(
+    arrival: Arrival?,
+    index: CardIndex,
+    modifier: Modifier,
+) {
+    if (arrival == null || !arrival.becomesHero || !arrival.hasLanded || arrival.isOver) return
+    WholeCardImage(
+        arrival.card,
+        index,
+        modifier
+            .pointerInput(arrival) { detectTapGestures { arrival.skip() } }
+            .graphicsLayer {
+                alpha = arrival.hero
+                scaleX = lerp(CLOSE, 1f, arrival.hero)
+                scaleY = scaleX
+            },
+        large = true,
+        onBoard = true,
+    )
+}
+
+/** How large the hero is when it is gone. */
+private const val CLOSE = 1.15f
 
 /** From 0 to 1, but it goes a bit too far before it ends there. */
 private fun settled(share: Float): Float {
