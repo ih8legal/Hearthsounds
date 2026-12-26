@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -133,8 +134,14 @@ fun FlyingCard(
         scaleX = lerp(from.width / to.width, 1f, now.way)
         scaleY = scaleX
     }
-    // Whoever listens to the screen only finds the card on its page.
-    Box(Modifier.fillMaxSize().clearAndSetSemantics { testTag = "flying card" }) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            // The second of two quick taps isn't meant for the page that is there by then.
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
+            // Whoever listens to the screen only finds the card on its page.
+            .clearAndSetSemantics { testTag = "flying card" },
+    ) {
         val place = Modifier.offset { to.topLeft.round() }.size(with(density) { to.size.toDpSize() })
         Image(
             shadow,
