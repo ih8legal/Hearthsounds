@@ -30,7 +30,7 @@ kotlin {
     }
 
     sourceSets {
-        commonMain.dependencies {
+        androidMain.dependencies {\n            implementation(libs.okhttp)\n        }\n\n        commonMain.dependencies {
             api(libs.multiplatform.ui)
             api(libs.multiplatform.foundation)
             api(libs.multiplatform.material3)

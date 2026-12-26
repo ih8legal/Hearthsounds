@@ -2,7 +2,7 @@
 id: T11
 title: The app in a browser
 agent: codex
-status: ready
+status: working
 ---
 
 # T11: The app in a browser

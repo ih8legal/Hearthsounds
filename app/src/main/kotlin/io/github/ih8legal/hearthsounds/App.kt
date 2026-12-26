@@ -53,7 +53,7 @@ class App :
     }
 
     val repository by lazy { CardRepository({ assets.open("index.json") }, File(filesDir, "cards"), client) }
-    private val gameServers by lazy { GameServers(client) }
+    private val gameServers by lazy { GameServers() }
     val sounds by lazy { SoundStore(cacheDir, gameServers, scope) }
     private val gameParts by lazy { PartStore(File(cacheDir, "textures"), gameServers) }
     val art by lazy { ArtStore(lists { json.decodeFromString<ArtList>(it) }, gameParts, scope) }
