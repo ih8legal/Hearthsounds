@@ -226,10 +226,14 @@ class Scene:
             elif kind == "PlayableDirector":
                 tree = file.tree(component)
                 node.director = tree if tree["m_Enabled"] else None
+            self._component(node, kind, component)
         self._by_place[place] = here
         for child in below:
             name = file.tree(child)["m_Name"]
             self._walk(child, here, f"{path}/{name}" if path else name)
+
+    def _component(self, node, kind, place):
+        """Reads what models don't have but other scenes do."""
 
     def _is_on(self, node):
         while node:
@@ -238,7 +242,7 @@ class Scene:
             node = self.nodes[node.above] if node.above is not None else None
         return True
 
-    def _read_timeline(self, director):
+    def _read_timeline(self, director, begins=0):
         asset = self.parts.follow(self.file, director["m_PlayableAsset"])
         if not asset:
             return
@@ -260,19 +264,24 @@ class Scene:
                 played = self.parts.follow(track[0], clip["m_Asset"])
                 fields = self.parts.tree(played) if played else {}
                 animation = self.parts.follow(played[0], fields["m_Clip"]) if fields.get("m_Clip") else None
-                clips.append((Clip(clip), fields, animation and Animation(self.parts.tree(animation))))
+                clip = Clip(clip | {"m_Start": begins + clip["m_Start"]})
+                clips.append((clip, fields, animation and Animation(self.parts.tree(animation))))
             own = tree.get("m_InfiniteClip") or tree.get("m_AnimClip")
             own = self.parts.follow(track[0], own) if own else None
             if own:  # A track can also have been recorded without any clips.
                 animation = Animation(self.parts.tree(own))
-                all_of_it = {"m_Start": 0, "m_Duration": animation.ends, "m_TimeScale": 1, "m_ClipIn": 0}
+                all_of_it = {"m_Start": begins, "m_Duration": animation.ends, "m_TimeScale": 1, "m_ClipIn": 0}
                 clips.append((Clip(all_of_it | {"m_PostExtrapolationMode": 1}), {}, animation))
-            self.timeline.add(script, tree["m_Name"], bound.get(track), clips)
+            self._track(script, tree, bound.get(track), clips, director)
             for child in tree.get("m_Children", []):
                 read(child)
 
         for track in self.parts.tree(asset)["m_Tracks"]:
             read(track)
+
+    def _track(self, script, tree, thing, clips, director):
+        """Adds a track of a timeline: the class of its script, its fields, what it is for, and its clips."""
+        self.timeline.add(script, tree["m_Name"], thing, clips)
 
     def _read_machine(self, i):
         def thing(meant):

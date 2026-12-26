@@ -304,6 +304,7 @@ class Cast:
                 break
             if state in named:
                 told.setdefault(named[state], now)
+            self.entered(now)
             does, onward = machine["states"][state]["does"], machine["states"][state]["ways"]
             for name, given in does:
                 self.hear(key, name, given, machine["variables"], now)
@@ -316,6 +317,9 @@ class Cast:
                 self.guessed.append((key, state))
             now += lasts
         return told | {"End": now}
+
+    def entered(self, now):
+        """A machine has come to another state."""
 
     def ends(self, key, does, variables):
         """[(after how many seconds, the event that comes then, whether that is certain)] for the actions of a state."""
