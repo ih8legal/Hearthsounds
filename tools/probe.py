@@ -30,7 +30,7 @@ def channels(parts, thing):
     print("MESH", tree["m_Name"], "points", n, "raw", len(raw), "CHANNELS", [(i, c["stream"], c["offset"], c["format"], c["dimension"]) for i, c in enumerate(data["m_Channels"]) if c["dimension"]])
     layout = Lists.layout(tree)
     for c, one in sorted(layout.items()):
-        start, kind, each, *_ = one; many = data["m_Channels"][c]["dimension"]
+        start, kind, each, *_ = one; many = data["m_Channels"][c]["dimension"] & 15
         form, size = {0: ("<f4", 4), 1: ("<f2", 2), 2: ("u1", 1), 3: ("i1", 1), 4: ("<u2", 2), 5: ("<i2", 2)}.get(kind, ("u1", 1))
         rows = [np.frombuffer(raw, form, many & 15, start + each * i).astype(float).round(4).tolist() for i in range(n)]
         print("   CHANNEL", c, "kind", kind, "count", many, rows)
@@ -85,41 +85,17 @@ def plane_fit(at, uv):
     return np.array([np.linalg.lstsq(A, uv[:, k], rcond=None)[0] for k in (0, 1)])
 
 if __name__ == "__main__":
-    from card_frames import times as put_in
-    from diamond_models import VIEW
     game = Game(); reader = Reader(game); parts = Parts(game, reader)
-    name, root = parts.numbered(PREFABS["MINION"]["diamond"]); file = parts.file(name); own = {}
-    def walk(place):
-        n = file.tree(place)["m_Name"]
-        if n.startswith("PortraitFrame"):
-            for f in file.parts(place, "MeshFilter"): own[n] = parts.follow(name, f["m_Mesh"])
-        for c in file.children(place): walk(c)
-    walk(root); print("FRAME", list(own))
-    wall, ids = corners(parts, own["PortraitFrame_RTT_background"]); at = wall[0]
-    print("OPENING right", (-at[:, 0]).min().round(4), (-at[:, 0]).max().round(4), "up", (-at[:, 2]).min().round(4), (-at[:, 2]).max().round(4))
-    plane, _ = corners(parts, own["PortraitFrame_RTT_mesh"]); usual = plane_fit(plane[0], plane[4]); print("USUAL", usual.round(4).tolist())
     collectible = card_links.read_tables(reader.one("dbf.unity3d")).collectible
     cards = {n: c for c, n in parts.cards.items() if c in collectible}
     found = {}
     for _, more in reader.many("Card definitions", set(cards), parts.where, about): found |= {cards[n]: v for n, v in more.items()}
-    makes = Models(parts, reader.unity); done = set()
+    done = set()
     for card, tree in sorted(found.items()):
-        if card.startswith("HERO") or tree["m_DiamondModel"] in done: continue
-        done.add(tree["m_DiamondModel"])
-        fit = usual
-        if tree["m_DiamondPlaneRTT_Hand"]:
-            s = Scene(parts, parts.numbered(number(tree["m_DiamondPlaneRTT_Hand"]), "GameObject")); m = next(n.mesh for n in s.nodes if n.mesh); q, _ = corners(parts, m); fit = plane_fit(q[0], q[4])
-        try: scene = Scene(parts, parts.numbered(number(tree["m_DiamondModel"]), "GameObject"))
-        except Exception as e: print("CANT", card, e); continue
-        for i, node in enumerate(scene.nodes):
-            if not (node.mesh and node.drawn and scene.shows(i, 0)): continue
-            m = node.materials and node.materials[0] and makes.materials[node.materials[0]]
-            if not m: continue
-            shader, mesh = m["shader"], parts.tree(node.mesh)["m_Name"]
-            if "Depth_Mask" not in shader and "hadow" not in mesh: continue
-            q, tri = corners(parts, node.mesh); g = np.array(scene.at(i, 0)).reshape(3, 4); place = q[0] @ g[:, :3].T + g[:, 3]
-            flat = np.c_[-place[:, 0], -place[:, 2]]  # right, up in the scene
-            u = (flat[:, 0] + VIEW[0]) / VIEW[2] + 0.5; v = (flat[:, 1] - VIEW[1]) / VIEW[2] + 0.5
-            on = np.linalg.solve(fit[:, :2], np.stack([u - fit[0, 2], v - fit[1, 2]])).T
-            rings = loops(np.c_[on, place[:, 1]], tri)
-            print("HOLE", card, mesh, shader, "own plane" if tree["m_DiamondPlaneRTT_Hand"] else "usual", [[r[:, 0].min().round(3), r[:, 0].max().round(3), r[:, 1].min().round(3), r[:, 1].max().round(3)] for r in rings][:4])
+        path = tree["m_DiamondPlaneRTT_Hand"]
+        if card.startswith("HERO") or not path or path in done: continue
+        done.add(path); thing = parts.numbered(number(path), "GameObject"); s = Scene(parts, thing); m = next(n.mesh for n in s.nodes if n.mesh)
+        print("PLANE", card, path.split(":")[0], [(n.name, n.at) for n in s.nodes])
+        if card in ("BE_259", "BE_004", "GDB_472"): channels(parts, m)
+        else:
+            t = parts.tree(m); print("MESH", t["m_Name"], [(i, c["dimension"], c["format"]) for i, c in enumerate(t["m_VertexData"]["m_Channels"]) if c["dimension"]], "center", t["m_LocalAABB"])
