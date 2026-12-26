@@ -97,6 +97,7 @@ class MovingArtTest {
             .edit(commit = true) {
                 clear()
                 putBoolean("details", true)
+                putBoolean("slams", false) // A card that is still in the air gets every tap.
                 putBoolean("entrances", false)
             }
         ActivityScenario.launch(MainActivity::class.java).use {
@@ -105,6 +106,7 @@ class MovingArtTest {
             wait("The search") { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, name)
             tap(card)
             tap(view)
+            wait("The chosen view") { it.text?.toString() == view && (it.isChecked || it.isSelected) }
             Thread.sleep(PICTURES_MS)
             look()
         }
