@@ -25,6 +25,7 @@ the ones that show. The app does them in this order:
 - ready: multiply the colors with the alpha now, because the way of blending doesn't.
 - mixed: the same, but the texture's colors have its own alpha in them already. So only the other alphas count.
 - darkens: how much it darkens what is behind it: from white for no alpha to the color for all of it.
+- bright: that hides as much of what is behind it as its brightest color says, whatever the texture's alpha is.
 - shades: that is painted on something see-through, so the alpha has to say how much darker it gets.
 - even: how much can be seen through it is only up to the color's alpha, and the same everywhere. The main texture's
   alpha has another purpose then, such as where the effect shows.
@@ -70,6 +71,7 @@ COLORED = {
     "Hero/Multiply/MultiplyPS",
     "FX/CommonFX",
 }
+DISSOLVES = "dissolve", "dissolvesWithSecond"
 CUTS = "VAT/Depth_Mask"  # Paints nothing, but nothing behind it can be painted after it.
 
 
@@ -333,25 +335,31 @@ def _strong_darkening(stuff):
 
 
 def _add_and_multiply(stuff, roll=(0, 0), scale=(1, 1), **steps):
-    """These cover what is behind them as much as they shine. Most of their textures have no alpha of their own."""
+    """These cover what is behind them as much as they shine. Animations make them black when they aren't to be seen."""
     color = stuff.vector("_Color")
-    strong = [*times(color[:3], stuff.number("_Intensity", 1)), color[3]]
-    main = stuff.texture("_MainTex", roll, scale, kind=4)
-    return _with({"main": main, "color": strong, "mixed": True}, **steps)
+    strong = [*times(color[:3], stuff.number("_Intensity", 1)), color[3] * stuff.number("_Alpha", 1)]
+    main = stuff.texture("_MainTex", roll, scale)
+    return _with({"main": main, "color": strong, "mixed": True, "bright": True}, **steps)
 
 
 def _add_and_multiply_pushed(stuff):
     push = stuff.texture("_FxTex", stuff.two("_FxScroll"), stuff.two("_FxScale", 1))
     if push:
         push["by"] = [stuff.number("_FxIntensity", 1) * 0.01]
-    return _add_and_multiply(stuff, stuff.two("_Scroll"), stuff.two("_Scale", 1), push=push)
+    mask = stuff.texture("_MaskTex", stuff.two("_MaskScroll"), stuff.two("_MaskScale", 1), whole=True)
+    return _add_and_multiply(stuff, stuff.two("_Scroll"), stuff.two("_Scale", 1), push=push, mask=mask)
+
+
+def _add_and_multiply_dissolving(stuff):
+    found = _dissolving(stuff)
+    return _add_and_multiply(stuff) | {name: found[name] for name in ("with", *DISSOLVES) if name in found}
 
 
 def _add_and_multiply_with(
     stuff, roll=(0, 0), slot="_FxTex", strength="_FxIntensity", scale=("_ScaleX", "_ScaleY"), **more
 ):
     """The second texture moves over the first one, and only shows where that is."""
-    second = stuff.texture(slot, roll, [stuff.number(name, 1) for name in scale], kind=4, **more)
+    second = stuff.texture(slot, roll, [stuff.number(name, 1) for name in scale], **more)
     if second:
         second["color"] = [*[stuff.number(strength, 1)] * 3, 1]
     return _add_and_multiply(stuff) | ({"with": second} if second else {})
@@ -403,6 +411,13 @@ def _dissolving(stuff, slot="_DissolveTex", amount="_Dissolve"):
     return out
 
 
+def _adding_with_noise(stuff):
+    noise = stuff.texture("_AlphaNoise", [stuff.number("_USpeed"), stuff.number("_VSpeed")], [stuff.number("_Scale", 1)] * 2)
+    color = stuff.vector("_Color")
+    out = {"main": stuff.texture("_MainTex"), "color": [*color[:3], color[3] * stuff.number("_AlphaIntensity", 1)]}
+    return _with(out, **{"with": noise and noise | {"kind": 3}})
+
+
 def _rim(stuff, strength=1):
     """More of a color where a mesh turns away from us."""
     found = stuff.vector("_FresnelColor")
@@ -432,6 +447,11 @@ def _own_blending(stuff):
     slot = "_BaseMap" if stuff.texture("_BaseMap") else "_MainTex"
     color = stuff.vector("_BaseColor" if slot == "_BaseMap" else "_Color")
     return {"main": stuff.texture(slot), "color": color}
+
+
+def _lit(stuff):
+    """Unity's usual programs. Without a texture, these are only there for whoever made the scene."""
+    return _own_blending(stuff) | {"solid": True}
 
 
 def _with_effect(stuff):
@@ -568,6 +588,7 @@ SHADERS = {
     "Hero/AddMultiply/AddMultiply": _add_and_multiply,
     "Hero/Particle/Particle_AddMultiply": _add_and_multiply,
     "Hero/AddMultiply/AddMultiplyDistortion": _add_and_multiply_pushed,
+    "Hero/AddMultiply/AddMultiplyDistortion2Layer": _add_and_multiply_pushed,
     "Hero/AddMultiply/AddMultiplyFXScrolling": _add_and_multiply_scrolling,
     "Hero/AddMultiply/AddMultiplyFXScrollingManual": _add_and_multiply_placed,
     "Hero/AddMultiply/AddMultiplyFXWorld": _add_and_multiply_on_board,
@@ -591,7 +612,29 @@ SHADERS = {
     "Hero/Diffuse/Diffuse_Transparent": _colored,
     "Hero/Self-Illumin_Diffuse": _plain,
     "Hero/Self-Illumin_DiffuseTransparent": _colored,
+    "Effects/AddMul": _add_and_multiply,
     "Effects/AddMulDissolveSingleTex": _add_and_multiply,
+    "Effects/AddMulDissolve": _add_and_multiply_dissolving,
+    "Hero/Particle/Particle_AddMultiply_Cull": _add_and_multiply,
+    "Hero/Particle/FX Particle Additive Alpha 2Layer": _adding_with_noise,
+    "Hero/Particle/Particle Additive Twinkle": _colored,
+    "Hero/Particle/Particle_TransparentAdditiveScroll": _clear_and_adding,
+    "Hero/Particle/Particle_TransparentCutoutDissolve": _tinted,
+    "Hero/Particle/Particle_AddCutoutDissolve": _tinted,
+    "Hero/Additive/AdditiveFresnelScroll": _scrolling_with_rim,
+    "Hero/Unlit/Unlit_Transparent_2sided": _bare_and_clear,
+    "Hero/Unlit/Unlit_Dissolve_Simple": _dissolving,
+    "Hero/Unlit/Unlit_Dissolve": _dissolving,
+    "Hero/Unlit/Unlit_Dissolve_Edge": _dissolving,
+    "Hero/Unlit/Unlit_Texture_Desaturate": _bare,
+    "Hero/Diffuse/DiffuseReflection": _bare,
+    "Hero/Simple Lit": _lit,
+    "Universal Render Pipeline/Lit": _lit,
+    "Standard": _lit,
+    "Custom/Card/Unlit_2Texture2uv": _bare,
+    "Custom/FX/FX_SneakySmoke": _clear,
+    "Custom/BlendShape/Additive": _clear,
+    "Legacy Shaders/Particles/Multiply (Double)": _darkening,
     "Effects/DiffuseEmissive": _plain,
     "Custom/Card/UnlitTexture": _bare,
     "Custom/Card/UnlitTextureReflection": _bare,
