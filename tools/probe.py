@@ -1,16 +1,14 @@
-"""Scratch: how large minions land, and which textures the game's boards have."""
-import collections, json, re, sys, traceback
-from game_files import Game
-from game_sounds import Reader
-from game_parts import Parts
-from card_links import number
-from look_in import Looker
+import sys, traceback
+from board import *
+WANT = {"STW": "f9e7857518f178f469f1e0b3bcf72fb3", "NAX": "75a741c7a6b9a2c48b505a808bf0f528", "TTN": "561434872abcf8e4cb94a43b01e99f87", "CATA": "e6c29e94d79a55344976d99587f78fbd"}
 if __name__ == '__main__':
-    game = Game(); reader = Reader(game); parts = Parts(game, reader); look = Looker(parts)
-    for title, ref in (("ALLY LARGE", "513cb0dd369e94392a07ca635673e08d"), ("ALLY MEDIUM", "b66403dbb17e349b7a74ccac69286f92"), ("ALLY SMALL", "786da6b44c25c46d39459e873d237292")):
-        print("=== ", title); look.show(parts.numbered(ref, "GameObject"))
-    dbf = reader.one("dbf.unity3d")
-    names = [t["m_Name"] for t in dbf.scripts()]; print("TABLES", names)
-    for t in dbf.scripts({"BOARD"}):
-        rows = next(r for r in t.values() if isinstance(r, list)); print("BOARDS", len(rows), json.dumps(rows[-3:], default=str)[:1500])
-        for r in rows: print("BOARD", r.get("m_ID"), r.get("m_noteDesc"), {k: v for k, v in r.items() if isinstance(v, str) and ":" in v})
+    D = Dia(); B = Board(D)
+    for name, ref in WANT.items():
+        try:
+            n = D.nodes(ref); T = B.things(n); print("BOARD", name, len(n), "nodes", len(T), "things")
+            for t in T:
+                lo, hi = t["w"].min(0), t["w"].max(0)
+                if lo[0] < 4 and hi[0] > -4 and lo[2] < 3 and hi[2] > -3:
+                    main = t["q"]["tex"].get("_MainTex"); print("  THING", t["n"]["path"][-70:], "x", lo[0].round(1), hi[0].round(1), "y", lo[1].round(2), hi[1].round(2), "z", lo[2].round(1), hi[2].round(1), "|", t["q"]["name"], "|", t["q"]["shader"]["name"], t["queue"], main and (D.tex(main[0])["name"], D.tex(main[0])["size"], D.tex(main[0])["format"]), "lightmap" if t["n"].get("light") else "")
+            shot(f"board-{name}", B.draw(T, (0., 0., 13., 9.75)))
+        except Exception: traceback.print_exc(file=sys.stdout)
