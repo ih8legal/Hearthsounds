@@ -109,7 +109,7 @@ class Reading:
         if "ownerOption" in value:
             return owner if not value["ownerOption"] else self.parameter(value["gameObject"], owner)
         if "useVariable" in value:
-            return {"variable": value["name"]} if value["useVariable"] else self.value(value["value"])
+            return {"variable": value.get("name")} if value["useVariable"] else self.value(value.get("value"))
         if "curve" in value:
             keys = value["curve"]["m_Curve"]
             return {"lasts": keys[-1]["time"] if keys else 0}
