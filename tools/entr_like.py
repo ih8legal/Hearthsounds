@@ -75,7 +75,7 @@ class Shower:
             except Exception as e: print("SET", name, v, repr(e)[:80])
     def frames(self, path, played, only=None, backdrop=(.60, .45, .24), token=None, box=(-1.3, 1.3, -1.45, 1.55)):
         """[(time, picture)]"""
-        self.load(path); g = self.gl; p = json.loads(pathlib.Path(played + ".json").read_text()); floats = np.fromfile(played + ".bin", "<f4"); progs = {}; out = []; vert = p["vertex"]
+        self.raw = []; self.load(path); g = self.gl; p = json.loads(pathlib.Path(played + ".json").read_text()); floats = np.fromfile(played + ".bin", "<f4"); progs = {}; out = []; vert = p["vertex"]
         if token is not None: pic_ = g.texture((token.shape[1], token.shape[0]), 4, np.ascontiguousarray(token[::-1]).tobytes()); pic_.build_mipmaps()
         for f in p["frames"]:
             self.fbo.use(); self.fbo.color_mask = (True,) * 4; self.fbo.depth_mask = True; self.fbo.clear(0, 0, 0, 0); g.enable(moderngl.DEPTH_TEST); g.depth_func = "<="; g.front_face = "cw"
@@ -116,7 +116,7 @@ class Shower:
                 else:
                     va, pieces = self.mesh(t["mesh"], prog); a, n = pieces[min(t.get("piece", 0), len(pieces) - 1)]
                     va.render(moderngl.TRIANGLES, n, first=a)
-            self.fbo.color_mask = (True,) * 4; self.fbo.depth_mask = True; g.copy_framebuffer(self.flat, self.fbo); im = np.frombuffer(self.flat.read(components=4), np.uint8).reshape(self.size[1], self.size[0], 4)[::-1].astype("f4") / 255
+            self.fbo.color_mask = (True,) * 4; self.fbo.depth_mask = True; g.copy_framebuffer(self.flat, self.fbo); im = np.frombuffer(self.flat.read(components=4), np.uint8).reshape(self.size[1], self.size[0], 4)[::-1].astype("f4") / 255; self.raw.append(im)
             board = np.array(backdrop, "f4")[None, None] * np.array(f.get("shade") or [1, 1, 1], "f4") * (1 - .12 * ((np.indices(self.size[::-1]).sum(0) // 24) % 2))[..., None]; pic = np.clip(im[..., :3] + board * (1 - im[..., 3:]), 0, 1); out.append((f["time"], Image.fromarray((pic * 255).astype("u1"))))
         for t in self.tex.values(): t.release()
         return out

@@ -39,7 +39,9 @@ def why(card, thing, made):
     from entrance_show import Show, TRANSFORM, ACTOR, inside_of, posed
     s = Show(P, thing); a = s.actor; r = lambda v: [round(x, 2) for x in v] if v else v
     print("WHY", card, "lands", s.lands, "rests", a.rests, "finished", s.stage.finished, "HELD", [(round(t, 2), above if isinstance(above, str) else s.nodes[above].path, r(own)) for t, (above, own) in a.held][-3:], "PLAYS", [(round(t, 2), round(x.ends - x.begins, 2), x.repeats, {NAMES.get(p, p): [r(v) for v in posed(x, p, x.ends)] for p, k, _ in x.moved() if k == TRANSFORM}) for t, x in a.playing][-2:], "POSES", {k: [(round(t, 2), v) for t, v in ps][-2:] for k, ps in a.poses.items()}, "LAST", r(last), flush=True)
-def main(every=4, first=0, cards=None, frames=8, edges=False):
+MEASURES = {}
+def odd_look(m): return m is not None and (m["late"] >= 6 or m["black"] >= 4 or m["white"] >= 12)
+def main(every=4, first=0, cards=None, frames=8, edges=False, show=None):
     global P, U, SERVERS
     t0 = time.time(); OUT.mkdir(exist_ok=True); game = Game(); reader = Reader(game); parts = P = Parts(game, reader); U = reader.unity; SERVERS = game.servers; collectible = read_tables(reader.one("dbf.unity3d")).collectible
     by = {n: card for card, n in parts.cards.items() if card in collectible}; wanted = {}
@@ -71,12 +73,15 @@ def main(every=4, first=0, cards=None, frames=8, edges=False):
     names = list(good); chunks = [names[i:i + 8] for i in range(0, len(names), 8)]
     def paint(some):
         while some:
-            r = subprocess.run([sys.executable, "tools/paint_some.py", str(frames), *some], capture_output=True, text=True); text = r.stdout + r.stderr; rest = [l for l in text.splitlines() if not l.startswith("PAINT")]
+            r = subprocess.run([sys.executable, "tools/paint_some.py", str(frames), *some], capture_output=True, text=True); text = r.stdout + r.stderr; rest = [l for l in text.splitlines() if not l.startswith(("PAINT", "MEASURE"))]
+            for l in r.stdout.splitlines():
+                if l.startswith("MEASURE"): print(l); w = l.split(); MEASURES[w[1]] = {a: float(b) for a, b in zip(w[2::2], w[3::2])}
             if rest: print("PAINTING", r.returncode, chr(10).join(rest)[-2500:], flush=True)
             if r.returncode == 0: return
             last = [l.split()[1] for l in r.stdout.splitlines() if l.startswith("PAINT")]; print("CRASHED AT", last[-1:], flush=True); some = some[len(last):] if last else []
     with concurrent.futures.ThreadPoolExecutor(4) as pool: list(pool.map(paint, chunks))
-    rows = [Image.open(f) for f in (OUT / f"{c}-row.png" for c in names) if f.exists()]
+    if show is not None: names = [c for c in names if c in show] + [c for c in names if c not in show and odd_look(MEASURES.get(c))]
+    print("SHOWN", " ".join(names)); rows = [Image.open(f) for f in (OUT / f"{c}-row.png" for c in names) if f.exists()]
     for k in range(0, len(rows), 10): sheet(rows[k:k + 10], k // 10)
     print("DONE", len(rows), "rows", round(time.time() - t0), "s")
 def sheet(rows, k):

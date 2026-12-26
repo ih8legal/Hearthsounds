@@ -95,6 +95,10 @@ def with_scale(at, size):
     return [n if i % 4 == 3 else n / lengths[i % 4] * size[i % 4] for i, n in enumerate(at)]
 
 
+class LeftOut(Exception):
+    """Why the app can't show an entrance. Its cards come down like all others."""
+
+
 class Entrances(Models):
     """Makes the files."""
 
@@ -109,6 +113,8 @@ class Entrances(Models):
         self.lists = Lists(self.parts, self._unity)
         self.odd.update({f"{what}" for what in show.odd} | {f"action {what}" for what in show.stage.unknown})
         length = min(LONGEST, show.lands + AFTER)
+        if any(show.seen(i, length) != [] for i in show.films):
+            raise LeftOut("it shows pictures of its own parts")
         found, subs = [], self._subs(show)
         started = {j for some in subs.values() for j, _ in some}
         for i, node in enumerate(show.nodes):
@@ -130,6 +136,8 @@ class Entrances(Models):
                 if not made["plays"]:
                     del made["plays"]
         things = [made for *_, made in found]
+        if not things:
+            raise LeftOut("there is nothing to see")
         for made in things:
             made.pop("queue")
             made.pop("order")
@@ -379,6 +387,8 @@ class Work:
                 (self._folder / f"{name}.json").write_text(text)
             else:
                 makes.odd["left out: not in the game any more"] += 1
+        except LeftOut as e:
+            makes.odd[f"left out: {e}"] += 1
         except (ValueError, KeyError, IndexError, TypeError) as e:
             # One entrance that is made in a new way shouldn't keep all others from being listed.
             traceback.print_exc()

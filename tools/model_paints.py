@@ -16,7 +16,8 @@ the ones that show. The app does them in this order:
 - color: what all of that is multiplied with.
 - rim: {color, alpha, width} or {color, front, power} for the edges of a mesh, where it turns away from us. With "width"
   the color and alpha are added there, on so much of what can be seen of it. With "front", everything is multiplied with
-  a color that goes from that one to this one at the edges: with (1 - how much it faces us) to that power.
+  a color that goes from that one to this one at the edges: with (1 - how much it faces us) to that power. If it "adds",
+  as much of that color is added as its alpha says, instead.
 - points: the mesh's points have colors. Multiply with those too.
 - glow: a texture with light that is added, as much as the alpha says that is there so far.
 - mask: multiply with this texture's red, or with everything it has if "whole". If it "fades", only the alpha counts.
@@ -343,6 +344,18 @@ def _strong_darkening(stuff):
     }
 
 
+def _darkening_down_to(stuff):
+    """This is for shadows on something white. Its color says how dark they can get."""
+    least = sum(stuff.vector("_Color")[:3]) / 3
+    return {
+        "main": stuff.texture("_MainTex"),
+        "color": [*[1 - least] * 3, 1],
+        "light": [least],
+        "ready": True,
+        "darkens": True,
+    }
+
+
 def _add_and_multiply(stuff, roll=(0, 0), scale=(1, 1), **steps):
     """These cover what is behind them as much as they shine. Animations make them black when they aren't to be seen."""
     color = stuff.vector("_Color")
@@ -495,6 +508,12 @@ def _solid_with_flow(stuff):
     return _with_flow(stuff) | {"solid": True}
 
 
+def _from_least_alpha(least, start, width):
+    """Where a thing dissolves if its alpha goes from `least` to 1 instead of from 0 to 1. With 1 or more, all of it is
+    there."""
+    return [(start - least) / (1 - least), width / (1 - least)] if least < 0.999 else [-1, 0.001]
+
+
 def _common(stuff):
     """The game's newest program, which can do a lot by itself."""
 
@@ -558,6 +577,8 @@ def _common(stuff):
             for c, side in ((front, "Front"), (border, "Border"))
         )
         out["rim"] = {"color": border, "front": front, "power": [stuff.number("_FresnelPower", 1)]}
+        if stuff.on("_FresnelBlend"):
+            out["rim"]["adds"] = True
     if stuff.on("_VertexMask") or "_VERTEXMASK_ON" in stuff.keywords:
         out["window"] = {
             "part": stuff.vector("_VertexMaskUVScaleOffset", [1, 1, 0, 0]),
@@ -568,7 +589,9 @@ def _common(stuff):
         out["sinks"] = [stuff.number("_FadeoutY", -0.06), stuff.number("_FadeoutDistance", 0.3)]
     fades = pick("Dissolve", ("NONE", "MAINALPHA", "SECONDALPHA"))
     if fades in (1, 2):
-        out["dissolve"] = [stuff.number("_DissolveFactor"), stuff.number("_DissolveSmoothness") + 0.001]
+        out["dissolve"] = _from_least_alpha(
+            stuff.number("_MinAlpha"), stuff.number("_DissolveFactor"), stuff.number("_DissolveSmoothness") + 0.001
+        )
         if fades == 2 and "with" in out:
             out["dissolvesWithSecond"] = True
     return out | {"light": [stuff.number("_ColorAdd")]}
@@ -622,7 +645,7 @@ SHADERS = {
     "Hero/Particle/Particle_TransparentAdditive": _clear_and_adding,
     "Hero/Particle/Particle Multiply": _strong_darkening,
     "Hero/Multiply/Multiply_AlphaFade": _strong_darkening,
-    "Hero/Multiply/Multiply": _strong_darkening,
+    "Hero/Multiply/Multiply": _darkening_down_to,
     "Hero/ColorMultiply": _strong_darkening,
     "Hero/Unlit_Transparent": _bare_and_clear,
     "Hero/Unlit/Unlit_Transparent": _colored,
