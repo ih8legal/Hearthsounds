@@ -20,3 +20,5 @@ app/src/main/assets/art/
 shots/
 game-sounds.json
 game-art.json
+# Made by .agents/setup.sh for one machine
+.agents/env.sh

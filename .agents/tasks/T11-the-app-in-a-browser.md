@@ -1,0 +1,91 @@
+---
+id: T11
+title: The app in a browser
+agent: antigravity
+status: draft
+---
+
+# T11: The app in a browser
+
+## What and why
+
+The owner wrote: "I'd like for our app to work like the old hearthsfx site did on the web, keep our UI design but optimize for a web browser whether on screen or on mobile. And have our work in this app now and in the future be kept in sync automatically."
+
+So there is one set of screens for both. What the app and the website share moves into the module `shared`, and only what talks to the phone or to the browser exists twice. CI builds both on every push, so nobody can change one and forget the other. New cards come from the same lists as before.
+
+This task brings what the app has with "Art only" to the browser: the library, the card pages with their art, and the sounds. Not in this task: whole, golden, signature and diamond cards and the card slam (T12), a layout made for large screens (T13), and publishing the website (T14).
+
+## What is there already
+
+Everything below works and was tried in CI. An empty page with the app's colors opens in a browser.
+
+| Where | What |
+|---|---|
+| `shared/` | The code for both. `commonMain` is for both, `androidMain` and `wasmJsMain` for what differs. `ui/Theme.kt` was moved there as an example. |
+| `web/` | The website's `Main.kt` and `index.html` |
+| `relay/relay.js` | Hands game files and art through to the website. Its top says which addresses it knows. `node --test relay/relay.test.mjs` tests it. |
+| `relay/serve.mjs` | The website with its relay on your machine: `node relay/serve.mjs web/build/dist/wasmJs/productionExecutable` |
+| `tools/ci/web.sh` | What the "web" job in CI runs: it builds the website, opens it in a browser, and prints screenshots into the log |
+| `.agents/setup.sh` | Installs Java 21 and the Android SDK on a fresh machine. After it, `source .agents/env.sh`. |
+
+`./gradlew :web:wasmJsBrowserDistribution :app:assembleDebug` builds both, in about five minutes the first time.
+
+## Steps
+
+Commit and push after each one. The Android app has to build after every step.
+
+1. **Card list.** The website has a list inside it, like the app: `lists/index.json` and `lists/art/`, which `web.sh` copies next to the page. Then it looks for a newer one at `PUBLISHED`, like `CardRepository` does. To get a list on your machine: `mkdir -p app/src/main/assets && curl -s https://raw.githubusercontent.com/ih8legal/Hearthsounds/card-list/index-6.json.gz | gunzip > app/src/main/assets/index.json`. If that doesn't exist yet, make one with the commands in `.github/actions/card-list/action.yml`. It takes about five minutes.
+2. **Move what needs no Android** to `shared/src/commonMain`, in the same packages. These have no Android or Java imports: `art/ArtList`, `ArtTrim`, `Look`, `LookShader`, `cards/CardFace`, `Lettering`, `WholeCard`, `data/CardIndex`, `Loads`, `Names`, `landing/Landing`, `models/ModelClock`, `ModelList`, `ModelProgram`, `share/FileNames`, `ui/ArtView`. These need a few lines of Java replaced: `art/TextureFormat`, `audio/GameSound`, `Pcm`, `cards/FrameList`, `data/GameFiles`, `Library`, `Lz4`.
+3. **Texts and icons** become Compose resources in `shared/src/commonMain/composeResources`, so there is one `strings.xml`. The app's name is a placeholder and should stay in one place, although Android's manifest needs it too.
+4. **Put the phone behind small interfaces**, and give each a half for Android and one for the browser:
+
+   | What | Android, as it is now | Browser |
+   |---|---|---|
+   | Fetching (`GameServers`, `CardRepository`, `DrawingLists`, art) | OkHttp | `fetch`. Game files and art go through the relay, lists don't have to. |
+   | Keeping files (`PartStore`, `SoundStore`, the saved list) | Files in the app's folder | The Cache API, so they are still there next time |
+   | Settings (`LibraryViewModel`) | SharedPreferences | `localStorage` |
+   | Decoding sounds (`PcmDecoder`) | MediaCodec | `decodeAudioData`. It needs a whole Ogg file, so put the packets from `GameSound` into Ogg pages. |
+   | Playing (`SoundPlayer`) | MediaPlayer | Web Audio |
+   | Sharing (`Sharing`) | Android's share sheet, and saving to the phone | `navigator.share` with a file where it exists, and a download everywhere |
+
+5. **Move the screens** that "Art only" needs, and open them in `Main.kt`. They reach the app through `LocalContext` today. Use a composition local for that instead. What draws whole cards and moving art (`MovingArt`, `WholeCardImage`, `DiamondCard`, `Arrival` and everything below them) stays in `app` for now, and the shared screens get it through an interface that the website doesn't have yet. Until T12, the website doesn't ask "Art only" or "All the details" and doesn't show settings that do nothing.
+6. **Behave like a website.** Each card has an address that can be sent to someone, such as `#card/EX1_298`. The browser's back button works. Everything can be reached and played with the keyboard. The page's title says which card is open.
+7. **Screenshots.** Let `tools/ci/web_shots.mjs` show the library, a card's page, a search without results and a card's page while a sound plays, each on a phone and on a computer, once in light and once in dark.
+
+## Traps
+
+- Blizzard's servers and HearthstoneJSON's art server don't let web pages read their files (no `Access-Control-Allow-Origin`, and OPTIONS answers 403). That was checked on December 26, 2026. This is what the relay is for. `raw.githubusercontent.com` allows it.
+- Compose Multiplatform 1.13.0 has the same Compose, Material 3, Navigation and Lifecycle as the app. Don't change versions without need.
+- Compose resources only know `%1$s` and `%1$d` in texts. Ours also have `%1$,d`, and apostrophes written as `\'`. Compare every text on the website with the app.
+- Browsers only play sound after a tap, and `decodeAudioData` can read Ogg Vorbis in Safari only since version 18.4. Show the app's usual error with "Try again" if it can't.
+- A page has one thread. Sorting and searching 7,000 cards must not make it stutter, so measure it.
+- `decodeFromStream`, `String.format`, `java.*` and `Dispatchers.IO` don't exist in `commonMain`. The published list is packed with gzip, and `DecompressionStream` can unpack it.
+- What is `internal` in `shared` can't be seen from `app` or from its tests.
+
+## Rules for this task
+
+- Claude works on the app at the same time, mostly in `ui/Arrival.kt`, `ui/CardScreen.kt`, `landing/`, `audio/` and new files. Move files with `git mv`, in commits that change nothing else but what the move needs. Then git can put both together. Don't tidy up on the way.
+- Don't merge or rebase. The manager does that.
+- Don't change `.github/workflows`. If the job needs something else, change `tools/ci/web.sh` or write it under "Handoff".
+- Nothing of Blizzard's goes into the repo: no art, sounds or logos, also not in tests.
+- Don't publish the website anywhere.
+
+## Done when
+
+- [ ] The Android app does everything it did before: the jobs "build" and "on-device" are green, and their screenshots look the same
+- [ ] The website has the library (sets, classes, search, filters, sort orders, grid and list), the card pages with art and facts, and the sounds, which play, pause and can be shared or saved
+- [ ] It looks like the app in the same size, in light and in dark
+- [ ] The notice about Blizzard is there. It says that the files come through our relay, which keeps none of them.
+- [ ] The job "web" is green and prints the screenshots from step 7
+- [ ] The texts, colors and sort orders exist only once
+
+## Handoff
+
+**Done:** the setup under "What is there already"
+**Next step:** step 1
+**Tried and failed:** nothing
+**Lesson for others:** none
+
+## Log
+
+- 2026-12-25 created for antigravity
