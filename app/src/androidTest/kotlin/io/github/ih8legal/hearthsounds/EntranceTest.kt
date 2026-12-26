@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.ih8legal.hearthsounds.audio.Playback
 import io.github.ih8legal.hearthsounds.landing.Landing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** What can be heard when a card opens. */
 @RunWith(AndroidJUnit4::class)
@@ -26,12 +27,18 @@ class EntranceTest : ScreenTest(details = true, slams = true, entrances = true) 
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as App
     private val scope = CoroutineScope(Dispatchers.Default)
 
-    /** What has been played. Compose's tests wait until the screen stops changing, and then a sound is over already. */
-    private val heard = CopyOnWriteArraySet<String>()
+    /** Each time that something started to play. Compose's tests wait until the screen stops changing, and then it is over. */
+    private val heard = CopyOnWriteArrayList<String>()
 
     @Before
     fun listen() {
-        scope.launch { app.player.playback.collect { if (it?.playing == true) heard += it.key } }
+        scope.launch {
+            var before: Playback? = null
+            app.player.playback.collect { now ->
+                if (now?.playing == true && before?.playing != true) heard += now.key
+                before = now
+            }
+        }
     }
 
     @After
@@ -51,7 +58,7 @@ class EntranceTest : ScreenTest(details = true, slams = true, entrances = true) 
         button("Back")
         Thread.sleep(QUIET_MS)
         compose.waitForIdle()
-        assertEquals(emptySet<String>(), heard)
+        assertEquals(emptyList<String>(), heard)
 
         button("Back").performClick()
         button("Settings").performClick()
@@ -65,7 +72,7 @@ class EntranceTest : ScreenTest(details = true, slams = true, entrances = true) 
         text("Entrance")
         Thread.sleep(QUIET_MS)
         compose.waitForIdle()
-        assertEquals(emptySet<String>(), heard)
+        assertEquals(emptyList<String>(), heard)
     }
 
     @Test

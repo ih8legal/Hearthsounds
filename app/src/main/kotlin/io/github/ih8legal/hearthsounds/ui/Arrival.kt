@@ -8,8 +8,8 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -141,8 +142,9 @@ fun FlyingCard(
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
             // Whoever listens to the screen only finds the card on its page.
             .clearAndSetSemantics { testTag = "flying card" },
+        contentAlignment = AbsoluteAlignment.TopLeft,
     ) {
-        val place = Modifier.offset { to.topLeft.round() }.size(with(density) { to.size.toDpSize() })
+        val place = Modifier.absoluteOffset { to.topLeft.round() }.size(with(density) { to.size.toDpSize() })
         Image(
             shadow,
             contentDescription = null,

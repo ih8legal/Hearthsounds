@@ -221,13 +221,17 @@ class Sounds:
 
     def _entrance(self, voice, music):
         """A row with the voice and the music that are heard together when the card is played, if it has both."""
+        voice, music = self._usual("play", voice), self._usual("music", music)
         if not voice or not music:
             return []
-        usual, stinger = self._moment("play", voice)[0], self._moment("music", music[:1])[0]
-        if usual.label != ROWS["play"][1]:
-            return []  # it only says something to certain opponents
         group, label = ROWS["entrance"]
-        return [Row(group, list(ROWS).index("entrance"), label, unique(usual.clips + stinger.clips))]
+        return [Row(group, list(ROWS).index("entrance"), label, unique(voice + music))]
+
+    def _usual(self, moment, sounds):
+        """The clips that are heard at a moment if nobody special is there. The game picks one of several versions, and
+        some of them are silent. This takes the first one with the most to hear."""
+        rows = [row for row in self._moment(moment, sounds) if row.label == ROWS[moment][1]] if sounds else []
+        return max(([clip for clip in row.clips if clip in self.names] for row in rows), key=len, default=[])
 
     def starts(self, card, rows):
         """{file: [seconds, volume]} for the entrance among the rows of a card, if not everything starts right away and

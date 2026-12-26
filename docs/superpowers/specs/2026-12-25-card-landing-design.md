@@ -8,7 +8,7 @@ Asked for by the owner on December 25, 2026: "the card would keep in view and gr
 - What a card costs decides how hard it lands. Up to 3 mana it is light. From 4 it is harder, and the page shakes a little. From 7 there is a lot of dust, and the page shakes for longer.
 - The thud comes when the card hits the page, and its entrance starts at the same time: its music and its voice at once, or whichever of them it has.
 - "Entrance" is also a sound of its own on the page, first in the list, for cards that have both. It can be played and shared like the others.
-- In the settings, "When a card opens" has two switches: "Slam it down on its page" and "Play its entrance". Both are on at first. With "Art only" there is no whole card that could land, so none of this happens.
+- In the settings, "When a card opens" has two switches, and both are on at first: "Slam it down on its page" for what can be seen, and "Play its entrance" for everything that can be heard, the thud as well. So the second one is enough to keep the app quiet. With "Art only" there is no whole card that could land, so none of this happens.
 - Nothing flies while the phone's animations are switched off. The entrance still plays.
 - It happens once. Coming back from the full screen doesn't start it again.
 

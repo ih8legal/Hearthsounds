@@ -110,13 +110,21 @@ data class Card(
             .lines()
             .map { it.split('\t') }
             .filter { it.size == 3 }
-            .associate { (file, seconds, volume) -> file to SoundStart(seconds.toFloat(), volume.toFloat()) }
+            .associate { (file, seconds, volume) ->
+                // The rest of the card has to work even if there is nonsense in here.
+                file to SoundStart(seconds.within(0f..LONGEST_WAIT) ?: 0f, volume.within(0f..1f) ?: 1f)
+            }
+
+    private fun String.within(range: ClosedFloatingPointRange<Float>): Float? = toFloatOrNull()?.takeIf { it in range }
 
     /** What is heard when the card is played: its voice and its music together, or whichever of them it has. */
     val entrance: CardSound? get() = ENTRANCES.firstNotNullOfOrNull { name -> sounds.find { it.group == 0 && it.label == name } }
 }
 
 private const val ENTRANCE = "Entrance"
+
+/** In seconds. The longest one in the game is 2.5. */
+private const val LONGEST_WAIT = 10f
 
 /** The names of the rows with it, the best one first. The game picks one of the numbered ones at random. */
 private val ENTRANCES = listOf(ENTRANCE, "Play", "Play 1", "Music", "Music 1")
