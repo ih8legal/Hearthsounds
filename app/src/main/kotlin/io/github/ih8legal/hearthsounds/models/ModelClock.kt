@@ -40,7 +40,7 @@ class ModelClock(
             if (before < to && moment >= to && !isFirst && random.nextFloat() < CHANCE) moment -= to - from
         }
         if (moment >= length) {
-            moment = (moment - length).coerceIn(0.0, LONGEST_STEP)
+            moment = moment.mod(length.toDouble())
             isFirst = false
         }
     }

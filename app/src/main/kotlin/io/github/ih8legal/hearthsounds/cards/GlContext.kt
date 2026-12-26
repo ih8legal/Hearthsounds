@@ -69,8 +69,8 @@ internal class GlContext(
     /** Makes everything that comes next go here, and not to another one of this thread. */
     fun use() = checkEgl(EGL14.eglMakeCurrent(display, surface, surface, context))
 
-    /** Shows what was drawn. It is false if the window is gone. */
-    fun show(): Boolean = EGL14.eglSwapBuffers(display, surface)
+    /** Shows what was drawn. This fails if the window is gone, or if Android has taken away what is on the graphics chip. */
+    fun show() = checkEgl(EGL14.eglSwapBuffers(display, surface))
 
     /** Lets go of it, and of everything that was made with it. */
     fun close() {

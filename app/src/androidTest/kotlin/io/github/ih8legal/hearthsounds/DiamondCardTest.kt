@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.media.ImageReader
 import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.ih8legal.hearthsounds.art.ArtVersion
@@ -16,16 +18,24 @@ import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.models.DiamondStage
 import io.github.ih8legal.hearthsounds.models.ModelList
 import io.github.ih8legal.hearthsounds.models.ModelProgram
+import io.github.ih8legal.hearthsounds.ui.CardView
+import io.github.ih8legal.hearthsounds.ui.MovingArt
+import io.github.ih8legal.hearthsounds.ui.movingArt
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.nio.ByteBuffer
 
 /** Draws diamond cards with what is in the game's files on Blizzard's servers. */
 @RunWith(AndroidJUnit4::class)
 class DiamondCardTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as App
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -66,7 +76,10 @@ class DiamondCardTest {
             return image.use {
                 val plane = it.planes.single()
                 val all = Bitmap.createBitmap(plane.rowStride / plane.pixelStride, height, Bitmap.Config.ARGB_8888)
-                all.copyPixelsFromBuffer(plane.buffer)
+                // The last row can end where the picture does.
+                val pixels = ByteBuffer.allocate(plane.rowStride * height)
+                pixels.duplicate().put(plane.buffer)
+                all.copyPixelsFromBuffer(pixels)
                 Bitmap.createBitmap(all, 0, 0, width, height)
             }
         }
@@ -90,7 +103,7 @@ class DiamondCardTest {
                 val stage = DiamondStage(reader.surface, scene)
                 var drawn = 0L
                 for ((column, share) in MOMENTS.withIndex()) {
-                    assertTrue(id, stage.draw(WIDTH, height, scene.model.length * share, 1.0 + column))
+                    stage.draw(WIDTH, height, scene.model.length * share, 1.0 + column)
                     if (column == 0) drawn = System.nanoTime()
                     val picture = reader.next()
                     assertEquals("$id has something in the corner", 0, picture.getPixel(0, 0))
@@ -107,7 +120,28 @@ class DiamondCardTest {
             assertEquals(emptyList<String>(), problems)
         }
 
+    /** Android can take away what is on the graphics chip, and that can't be done from here. So this only says that it did. */
+    @Test
+    fun aSceneThatCantGoOnMakesRoomForAnotherTry() {
+        var art: MovingArt? = null
+        compose.setContent { art = movingArt(checkNotNull(index.card("TIME_609")), CardView.DIAMOND_CARD, index) }
+
+        fun waitUntil(isSo: MovingArt.() -> Boolean): MovingArt {
+            compose.waitUntil(WAIT_MS) { art?.isSo() == true }
+            return checkNotNull(art)
+        }
+        val first = waitUntil { scene != null }
+        assertTrue(first.loading && first.shown == null)
+        first.scene?.isDrawn?.value = true
+        waitUntil { shown === first.scene && !loading }
+        first.scene?.isDrawn?.value = false
+        val failed = waitUntil { shown == null && scene == null && !loading }
+        compose.runOnUiThread(failed.retry)
+        assertTrue(waitUntil { scene != null }.scene !== first.scene)
+    }
+
     private companion object {
+        const val WAIT_MS = 30_000L
         const val WIDTH = 300
         val MOMENTS = listOf(0.05, 0.4, 0.8)
 
