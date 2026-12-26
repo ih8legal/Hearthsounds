@@ -20,10 +20,10 @@ def main(cards=CARDS, frames=12, wide=8.0):
         thing = parts.numbered(n, "GameObject"); a = time.time()
         try: made, sounds, voice = makes.entrance(thing)
         except Exception: traceback.print_exc(); continue
-        (out / f"{name}.json").write_text(json.dumps({"servers": game.servers} | made)); jobs.append((out / f"{name}.json", out / name, f"n{frames}"))
+        (out / f"{name}.json").write_text(json.dumps({"servers": game.servers} | made)); jobs.append((out / f"{name}.json", out / f"{name}-played", f"n{frames}"))
         k = collections.Counter("particles" if "system" in x else "mesh" for x in made["things"]); print("MADE", name, parts.tree(thing)["m_Name"], round(time.time() - a, 1), "s", (out / f"{name}.json").stat().st_size, "bytes", dict(k), "length", made["length"], "lands", made["lands"], "textures", len(made["textures"]), "sounds", sounds, "voice", voice, "card", json.dumps(made["card"])[:400])
     print("ODD", makes.odd.most_common(40)); print("UNKNOWN", makes.unknown); entr_like.play(jobs); s = entr_like.Shower(wide=wide)
     for path, played, _ in jobs:
-        try: shot(played.name, entr_like.sheet(s.frames(path, str(played)), 6, played.name), 82)
+        try: shot(path.stem, entr_like.sheet(s.frames(path, str(played)), 6, path.stem), 82)
         except Exception: traceback.print_exc()
     print("ALL", round(time.time() - t), "s")
