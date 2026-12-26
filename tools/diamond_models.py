@@ -58,6 +58,7 @@ from card_links import number, read_tables
 from game_files import Game, check, unpack
 from game_parts import UV, UV2, UV3, Lists, Parts
 from game_sounds import Reader
+from model_machine import read_machine
 from model_motion import (
     DEGREES,
     PLACE,
@@ -162,7 +163,8 @@ class Node:
         self.name, self.above, self.path, self.active = name, above, path, active
         self.at = None  # its place, turn and size
         self.mesh, self.drawn, self.order, self.materials = None, False, 0, []
-        self.recording = self.controller = self.director = None
+        self.recording = self.controller = self.director = self.machine = None
+        self.animates = False  # whether its controller starts on its own
 
 
 class Scene:
@@ -178,8 +180,11 @@ class Scene:
             if node.director and self._is_on(node):
                 self._read_timeline(node.director)
         for i, node in enumerate(self.nodes):
-            if node.controller and i not in self.timeline.animations and self._is_on(node):
-                animation = self._own_animation(node.controller)
+            if node.machine and self._is_on(node):
+                self._read_machine(i)
+        for i, node in enumerate(self.nodes):
+            if node.animates and i not in self.timeline.animations and self._is_on(node):
+                animation = self._animation(i)
                 if animation:
                     self.free[i] = animation
 
@@ -208,9 +213,12 @@ class Scene:
                 tree = file.tree(component)
                 if "AnimationTexture" in tree:
                     node.recording = tree
+                elif "fsm" in tree and tree["m_Enabled"]:
+                    node.machine = tree["fsm"]
             elif kind == "Animator":
                 tree = file.tree(component)
-                node.controller = self.parts.follow(self.file, tree["m_Controller"]) if tree["m_Enabled"] else None
+                node.controller = self.parts.follow(self.file, tree["m_Controller"])
+                node.animates = bool(node.controller and tree["m_Enabled"])
             elif kind == "PlayableDirector":
                 tree = file.tree(component)
                 node.director = tree if tree["m_Enabled"] else None
@@ -262,18 +270,35 @@ class Scene:
         for track in self.parts.tree(asset)["m_Tracks"]:
             read(track)
 
-    def _own_animation(self, controller):
-        """What an animator plays first."""
+    def _read_machine(self, i):
+        def thing(meant):
+            """The number of the thing that an action is for."""
+            if meant and meant["ownerOption"]:
+                found = meant["gameObject"]["value"]
+                return None if found["m_FileID"] else self._by_place.get(found["m_PathID"])
+            return i if meant else None
+
+        recordings = {n: node.recording for n, node in enumerate(self.nodes) if node.recording and self._is_on(node)}
+        read_machine(self.nodes[i].machine, thing, recordings, self._animation, self.timeline)
+
+    def _animation(self, i, state=None):
+        """What the animator on a thing plays in its state with this name, or else first."""
+        controller = self.nodes[i].controller
+        if not controller:
+            return None
         tree = self.parts.tree(controller)
         clips = tree.get("m_AnimationClips") or []
         machine = (tree.get("m_Controller") or {}).get("m_StateMachineArray") or []
         which = 0
         if machine:
             states, first = machine[0]["data"]["m_StateConstantArray"], machine[0]["data"]["m_DefaultState"]
+            if state:
+                names = [one["data"]["m_NameID"] for one in states]
+                first = names.index(crc(state)) if crc(state) in names else len(states)
             blends = states[first]["data"]["m_BlendTreeConstantArray"] if first < len(states) else []
             nodes = blends[0]["data"]["m_NodeArray"] if blends else []
             if not nodes:
-                return None  # It begins with doing nothing.
+                return None  # It does nothing in that state.
             which = min(nodes[0]["data"]["m_ClipID"], len(clips) - 1)
         found = self.parts.follow(controller[0], clips[which]) if clips else None
         return Animation(self.parts.tree(found)) if found else None
@@ -300,7 +325,7 @@ class Scene:
         place, turn, size = node.at
         for animation, now, path in self.playing(i, time):
             place, turn, size = (x or y for x, y in zip(posed(animation, path, now), (place, turn, size)))
-            if path == crc("") and i in self.timeline.animations:
+            if path == crc("") and i in self.timeline.animations and i not in self.timeline.placed:
                 # A timeline has these begin where the thing is without them.
                 first_place, first_turn, _ = posed(animation, path, animation.begins)
                 back = conjugate(first_turn) if first_turn else [0, 0, 0, 1]
@@ -522,7 +547,7 @@ class Models:
                     things.append((self.materials[key]["queue"], node.order, i, piece, thing))
         things.sort(key=lambda t: t[:4])
         model = {"length": rounded([length], 3)[0], "view": VIEW, "recordings": recordings}
-        if timeline.idle and timeline.idle[1] < length - 0.05:
+        if timeline.idle and timeline.idle[1] - timeline.idle[0] < length - 0.05:
             model["idle"] = rounded(timeline.idle, 3)
         behind = number(about["backdrop"]) and self.parts.numbered(number(about["backdrop"]), "Texture2D")
         if behind:

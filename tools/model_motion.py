@@ -211,6 +211,7 @@ class Timeline:
     def __init__(self):
         self.idle, self.length = None, 0
         self.modifiers, self.animations, self.shows = {}, {}, {}
+        self.placed = set()  # whose animations say where it is, and not how far it goes from there
 
     def add(self, script, name, thing, clips):
         """Adds a track: the class of its script, its name, what it is for, and [(clip, its fields, animation)]."""

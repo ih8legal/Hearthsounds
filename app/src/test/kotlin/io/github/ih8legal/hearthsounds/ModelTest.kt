@@ -109,6 +109,15 @@ class ModelTest {
     }
 
     @Test
+    fun `the quiet part can also be the last one`() {
+        val clock = ModelClock(10f, listOf(7f, 10f), eager)
+        clock.pass(12.05)
+        assertEquals(2.0, clock.moment, 0.001)
+        clock.pass(8.5)
+        assertEquals(7.5, clock.moment, 0.001)
+    }
+
+    @Test
     fun `even a very short scene never leaves itself`() {
         val clock = ModelClock(0.03f, null)
         repeat(50) {

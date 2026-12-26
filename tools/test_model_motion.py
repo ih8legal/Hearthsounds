@@ -25,10 +25,14 @@ NONE_STREAMED = {"data": [], "curveCount": 0}
 NONE_SAMPLED = {"m_CurveCount": 0, "m_SampleRate": 1, "m_BeginTime": 0, "m_SampleArray": []}
 
 
-def animation(bindings, keyed=NONE_STREAMED, sampled=NONE_SAMPLED, still=(), ends=2.0):
+def animation_fields(bindings, keyed=NONE_STREAMED, sampled=NONE_SAMPLED, still=(), ends=2.0):
     clip = {"m_StreamedClip": keyed, "m_DenseClip": sampled, "m_ConstantClip": {"data": list(still)}}
     muscle = {"m_StartTime": 0.0, "m_StopTime": ends, "m_LoopTime": 1, "m_Clip": {"data": clip}}
-    return m.Animation({"m_MuscleClip": muscle, "m_ClipBindingConstant": {"genericBindings": bindings}})
+    return {"m_MuscleClip": muscle, "m_ClipBindingConstant": {"genericBindings": bindings}}
+
+
+def animation(*bindings, **more):
+    return m.Animation(animation_fields(*bindings, **more))
 
 
 def clip(begins, length, **more):
