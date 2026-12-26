@@ -21,6 +21,10 @@ the ones that show. The app does them in this order:
 - glow: a texture with light that is added, as much as the alpha says that is there so far.
 - mask: multiply with this texture's red, or with everything it has if "whole". If it "fades", only the alpha counts.
 - dissolve: [start, width] of what the alpha has to be to be seen, and whether the second texture's alpha counts.
+- window: only what is in the middle of it can be seen. "part" is how wide and high it is on the mesh's texture places,
+  and how far to the right and up. It is {part}(place) = p, and then "by" times 16 * p.x * (1 - p.x) * p.y * (1 - p.y).
+  "corners" is how much can be seen in each corner of the mesh, if that isn't all.
+- sinks: [height, distance] over which it fades where it comes close to the board.
 - light: this much is added to the colors.
 - ready: multiply the colors with the alpha now, because the way of blending doesn't.
 - mixed: the same, but the texture's colors have its own alpha in them already. So only the other alphas count.
@@ -309,7 +313,7 @@ def _effect(stuff, **more):
 
 
 def _tinted(stuff):
-    """Unity's own programs for particles, and what was made from them, count half a color as all of it."""
+    """Unity's own programs for things that shine, and what was made from them, count half a color as all of it."""
     tint = times(stuff.vector("_TintColor", [0.5] * 4), 2)
     own = stuff.vector("_Color") if stuff.shader.startswith("Hero/") else WHITE
     color = [a * b for a, b in zip(tint, own)]
@@ -508,7 +512,7 @@ def _common(stuff):
         "_MainTex", times(speed[:2], 1 / PACE), kind=pick("TextureType", kinds), swap=stuff.on("_SwapUV")
     )
     out = {"main": main, "color": [*times(color[:3], strength), color[3] * stuff.number("_AlphaMul", 1)], "ready": True}
-    how = pick("SecondTexture", ("NONE", "NOISEUV", "ADD", "MASK", "SPLINE", "FLOWMAP"))
+    how = pick("SecondTexture", ("NONE", "NOISEUV", "ADD", "MASK", "REFLECTION", "FLOWMAP"))
     if how in (1, 2, 3):
         move = stuff.vector("_SecondTexSpeed_NoiseForce", [0] * 4)
         turn = [stuff.number("_SecondTexInitRot"), stuff.number("_SecondTexRotSpeed")]
@@ -545,6 +549,14 @@ def _common(stuff):
             for c, side in ((front, "Front"), (border, "Border"))
         )
         out["rim"] = {"color": border, "front": front, "power": [stuff.number("_FresnelPower", 1)]}
+    if stuff.on("_VertexMask") or "_VERTEXMASK_ON" in stuff.keywords:
+        out["window"] = {
+            "part": stuff.vector("_VertexMaskUVScaleOffset", [1, 1, 0, 0]),
+            "by": [stuff.number("_VertexMaskAlphaMul", 1)],
+            "corners": stuff.vector("_VertexMaskLinearGradient"),
+        }
+    if stuff.on("_DistanceFadeout") or "_DISTANCEFADEOUT_ON" in stuff.keywords:
+        out["sinks"] = [stuff.number("_FadeoutY", -0.06), stuff.number("_FadeoutDistance", 0.3)]
     fades = pick("Dissolve", ("NONE", "MAINALPHA", "SECONDALPHA"))
     if fades in (1, 2):
         out["dissolve"] = [stuff.number("_DissolveFactor"), stuff.number("_DissolveSmoothness") + 0.001]
@@ -574,7 +586,7 @@ SHADERS = {
     "Hero/TransparentDistortion": _old_pushed,
     "Hero/AlphaScroll_2Textures": _two_textures,
     "Hero/Multiply/MultiplyPS": _darkening,
-    "Hero/Additive/Additive": _colored,
+    "Hero/Additive/Additive": _tinted,
     "Hero/Unlit/Unlit_TransparentColor": _colored,
     "Hero/Unlit/Unlit_Texture": _bare,
     "FX/CommonFX": _common,

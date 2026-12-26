@@ -400,12 +400,14 @@ class Materials:
             if not program:
                 raise ValueError(f"the material {tree['m_Name']} has no program")
             shader = self._shader(program)
-            slots = {}
+            # A material still has the numbers for programs that it had before.
+            known, slots = shader["empty"], {}
             for name, slot in saved["m_TexEnvs"]:
-                found = self._parts.follow(thing[0], slot["m_Texture"])
+                found = name in known and self._parts.follow(thing[0], slot["m_Texture"])
                 if found:
                     slots[name] = (found, [*slot["m_Scale"].values()], [*slot["m_Offset"].values()])
-            floats, colors = dict(saved["m_Floats"]), {k: [*v.values()] for k, v in saved["m_Colors"]}
+            floats = {name: number for name, number in saved["m_Floats"] if name in known}
+            colors = {name: [*color.values()] for name, color in saved["m_Colors"] if name in known}
             # An animation can also change what only the program has a number for.
             usual = {name: isinstance(value, list) for name, value in shader["defaults"].items()}
 
@@ -516,7 +518,7 @@ def tidy(made):
                 continue
         elif step is None or step is False or (name == "kind" and not step):
             continue
-        elif name in ("roll", "turn", "light") and is_always(step, 0):
+        elif name in ("roll", "turn", "light") and is_always(step, 0) or name == "corners" and is_always(step, 1):
             continue
         out[name] = step
     return out
