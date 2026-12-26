@@ -1,34 +1,41 @@
-"""Scratch: how the game's own materials for rendered pictures blend."""
-import re
-from game_files import Game
+"""Scratch: Jandice's glows."""
+import json
+from game_files import Game, check, unpack
 from game_parts import Parts
 from game_sounds import Reader
-from game_frames import PREFABS
+from diamond_models import Models, Scene, setting
+from card_links import number
+from unity_file import UnityFile
+CARDS = ("SCH_351",)
+def about(job):
+    file, stored, numbers, unity = job
+    things = UnityFile(check(file, unpack(stored)), unity); out = {}
+    for n in numbers:
+        for tree in things.parts(things.inside[n]) if things.inside.get(n) else []:
+            if tree.get("m_DiamondModel"): out[n] = {"model": tree["m_DiamondModel"], "plane": tree.get("m_DiamondPlaneRTT_Hand"), "wall": tree.get("m_DiamondBackground_Hand"), "backdrop": tree.get("m_DiamondPortraitTexturePath"), "more": {k: v for k, v in tree.items() if "iamond" in k}}
+    return out
 
 if __name__ == "__main__":
     game = Game(); reader = Reader(game); parts = Parts(game, reader)
-    thing = parts.numbered(PREFABS["MINION"]["diamond"], "GameObject"); file = parts.file(thing[0])
-    files, todo = set(), [thing[1]]
-    while todo:
-        tree = file.tree(todo.pop(0))
-        for c in tree["m_Component"]:
-            p = c["component"]["m_PathID"]
-            if file.kind(p) == "Transform": todo += [file.owner(b["m_PathID"]) for b in file.tree(p)["m_Children"]]
-            if file.kind(p) == "MeshRenderer":
-                for m in file.tree(p)["m_Materials"]:
-                    q = parts.follow(thing[0], m)
-                    s = q and parts.follow(q[0], parts.tree(q)["m_Shader"])
-                    if s: files.add(s[0])
-    names = [n for n in parts._names if "shader" in n.lower()]
-    print("FILES", names)
-    for name in names:
-        try: f = parts.file(name)
-        except Exception as e: print("NOT", name, repr(e)); continue
-        places = f.places("Shader")
-        print("OBJECTS", name, len(places))
-        rows = []
-        for p in places:
-            form = f.tree(p)["m_ParsedForm"]
-            b = form["m_SubShaders"][0]["m_Passes"][0]["m_State"]["rtBlend0"] if form["m_SubShaders"] and form["m_SubShaders"][0]["m_Passes"] else None
-            rows.append(form["m_Name"] + ":" + (",".join(str(int(b[x]["val"])) for x in ("srcBlend", "destBlend", "srcBlendAlpha", "destBlendAlpha")) if b else "-"))
-        for i in range(0, len(rows), 8): print("NAMES", " | ".join(sorted(rows)[i:i + 8]))
+    cards = {n: c for c, n in parts.cards.items() if c in CARDS}
+    found = {}
+    for _, more in reader.many("Card definitions", set(cards), parts.where, about): found |= {cards[n]: v for n, v in more.items()}
+    for card in CARDS:
+        print("DEFINITION", card, json.dumps(found[card]["more"], default=str))
+        thing = parts.numbered(number(found[card]["model"]), "GameObject")
+        models = Models(parts, reader.unity); model = models.model(thing, found[card]); scene = Scene(parts, thing)
+        print("MODEL", {k: v for k, v in model.items() if k != "things"})
+        for k, t in enumerate(model["things"]):
+            t = json.loads(json.dumps(t)); 
+            if isinstance(t["at"][0], list): t["at"] = t["at"][:2] + ["..."]
+            def cut(x):
+                if isinstance(x, dict): return {a: cut(b) for a, b in x.items()}
+                if isinstance(x, list) and x and isinstance(x[0], list) and len(x) > 3: return x[:2] + ["...", x[len(x) // 4], x[-1]]
+                return x
+            print("THING", k, json.dumps(cut(t)))
+        for i, node in enumerate(scene.nodes):
+            for m in node.materials:
+                if not m: continue
+                q = models.materials[m]
+                box = parts.tree(node.mesh)["m_LocalAABB"]
+                print("MATERIAL", i, node.name, parts.tree(m)["m_Name"], q["shader"], "queue", q["queue"], "blend", [setting(q, s) for s in q["blend"]], "keywords", sorted(q["keywords"]), "floats", {k: round(v, 3) for k, v in q["floats"].items()}, "colors", {k: [round(x, 3) for x in v] for k, v in q["colors"].items()}, "textures", {k: (parts.tree(v[0])["m_Name"], v[1], v[2]) for k, v in q["textures"].items()}, "box", box)
