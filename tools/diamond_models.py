@@ -406,6 +406,8 @@ class Materials:
                 if found:
                     slots[name] = (found, [*slot["m_Scale"].values()], [*slot["m_Offset"].values()])
             floats, colors = dict(saved["m_Floats"]), {k: [*v.values()] for k, v in saved["m_Colors"]}
+            # An animation can also change what only the program has a number for.
+            usual = {name: isinstance(value, list) for name, value in shader["defaults"].items()}
 
             def follow(reference):
                 return self._parts.follow(thing[0], {"m_FileID": reference[0], "m_PathID": reference[1]})
@@ -419,7 +421,9 @@ class Materials:
                 "colors": colors,
                 "textures": slots,
                 # Whether each has one number or several that belong together
-                "names": dict.fromkeys(floats, False) | dict.fromkeys([*colors, *(f"{s}_ST" for s in slots)], True),
+                "names": usual
+                | dict.fromkeys(floats, False)
+                | dict.fromkeys([*colors, *(f"{slot}_ST" for slot in slots)], True),
                 "follow": follow,
             }
         return self._known[thing]

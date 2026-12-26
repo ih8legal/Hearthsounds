@@ -652,7 +652,14 @@ def inside_of(animation, time):
 
 
 # What matters of an entrance's prefab, apart from what a model has too
-READ = {"ParticleSystem", "ParticleSystemRenderer", "PlayableDirector", "Animation", "SkinnedMeshRenderer", "MeshFilter"}
+READ = {
+    "ParticleSystem",
+    "ParticleSystemRenderer",
+    "PlayableDirector",
+    "Animation",
+    "SkinnedMeshRenderer",
+    "MeshFilter",
+}
 
 
 class Thing(Node):

@@ -26,7 +26,8 @@ and places on Blizzard's server, and no picture or model.
 - things: like in diamond_models.py, in the order in which they are painted. Things with "system" are particles, see
   particles.py. They have no mesh, or the one that each of the particles is. "plays" has [from, until it makes no new
   ones, until all are gone], and the last two are null if that never happens. "subs" has other systems that start at a
-  particle. Those have no "plays".
+  particle. Those have no "plays". A thing that "follows" another one is the ribbons that this one's particles leave
+  behind. "bones" has the places of the bones that hold a mesh, or null for the ones that hold nothing.
 
 All places are around the middle of the minion's place on the board: to the right, up from the board, and away from us.
 """
@@ -36,14 +37,16 @@ import collections
 import hashlib
 import json
 import math
+import multiprocessing
+import os
 import pathlib
 import sys
 import traceback
 
 import particles
 from card_frames import NOWHERE, rounded
-from card_links import number, read_tables
 from card_frames import times as put_in
+from card_links import number, read_tables
 from diamond_models import Models, changes, corners_with, digits, moments, windows
 from entrance_show import ACTOR, AMBIENT, LONGEST, Show
 from game_files import Game, check, unpack
@@ -65,6 +68,7 @@ SQUARES = {
 }
 STARTS = 48  # so many places are enough for particles that begin anywhere on a mesh
 MOST_BONES = 75  # as many as every phone has room for
+MOST_PROCESSES = 5  # Each takes about 3 GB of memory.
 ONLY_TRAILS = 5  # Unity's number for particles that aren't painted themselves
 AROUND = [0, 0, 0], [1, 1, 1]  # of particles
 LOCAL_SCALE = 1
@@ -353,6 +357,46 @@ def heard(stage):
     return [row if row[3] < math.inf else row[:3] for row in rows if row[3] > 0]
 
 
+class Work:
+    """Makes the files in several processes. Each of them has a copy of everything that was read before."""
+
+    def __init__(self, makes, servers, folder):
+        self._makes, self._servers, self._folder = makes, servers, folder
+
+    def __call__(self, number):
+        """(number of the entrance, name of its file or None, what can be heard, when the minion's own sounds begin, what
+        was odd, and which paints aren't known)"""
+        makes = self._makes
+        makes.odd.clear()
+        makes.unknown.clear()
+        name, sounds, voice = None, [], 0
+        try:
+            thing = makes.parts.numbered(number, "GameObject")
+            if thing:
+                made, sounds, voice = makes.entrance(thing)
+                text = json.dumps({"servers": self._servers} | made, separators=(",", ":"))
+                name = hashlib.sha1(text.encode()).hexdigest()[:10]
+                (self._folder / f"{name}.json").write_text(text)
+            else:
+                makes.odd["left out: not in the game any more"] += 1
+        except (ValueError, KeyError, IndexError, TypeError) as e:
+            # One entrance that is made in a new way shouldn't keep all others from being listed.
+            traceback.print_exc()
+            makes.odd[f"left out: {e!r}"[:70]] += 1
+        makes.parts.forget(most=25)
+        return number, name, sounds, voice, dict(makes.odd), set(makes.unknown)
+
+
+def _begin(work):
+    """Each process keeps this for all it does. It is too much to be sent to it again and again."""
+    global _work
+    _work = work
+
+
+def _do(entrance):
+    return _work(entrance)
+
+
 def read_entrances(game, folder):
     """Writes a file for each entrance, and gives what goes into entrances.json."""
     reader = Reader(game)
@@ -363,30 +407,22 @@ def read_entrances(game, folder):
     for _, found in reader.many("Card definitions", set(cards), parts.where, summons_in):
         for n, entrance in found.items():
             wanted[entrance].append(cards[n])
-    makes = Entrances(parts, reader.unity)
-    out = {"cards": {}, "sounds": {}, "voice": {}}
-    for entrance in sorted(wanted, key=lambda n: parts.where.get(n) or ""):
-        thing = parts.numbered(entrance, "GameObject")
-        if not thing:
-            makes.odd["left out: not in the game any more"] += 1
-            continue
-        try:
-            made, sounds, voice = makes.entrance(thing)
-        except (ValueError, KeyError, IndexError, TypeError) as e:
-            # One entrance that is made in a new way shouldn't keep all others from being listed.
-            traceback.print_exc()
-            makes.odd[f"left out: {e!r}"[:70]] += 1
-            continue
-        text = json.dumps({"servers": game.servers} | made, separators=(",", ":"))
-        name = hashlib.sha1(text.encode()).hexdigest()[:10]
-        (folder / f"{name}.json").write_text(text)
-        out["cards"] |= dict.fromkeys(wanted[entrance], name)
-        out["sounds"] |= {name: sounds} if sounds else {}
-        out["voice"] |= {name: voice} if voice else {}
-    for what, count in makes.odd.most_common():
+    out, odd, unknown = {"cards": {}, "sounds": {}, "voice": {}}, collections.Counter(), set()
+    work = Work(Entrances(parts, reader.unity), game.servers, folder)
+    # The ones that need the same files come one after the other.
+    order = sorted(wanted, key=lambda n: parts.where.get(n) or "")
+    with multiprocessing.get_context("fork").Pool(min(os.cpu_count(), MOST_PROCESSES), _begin, (work,)) as pool:
+        for which, name, sounds, voice, own, paints in pool.imap_unordered(_do, order, chunksize=8):
+            if name:
+                out["cards"] |= dict.fromkeys(wanted[which], name)
+                out["sounds"] |= {name: sounds} if sounds else {}
+                out["voice"] |= {name: voice} if voice else {}
+            odd.update(own)
+            unknown |= paints
+    for what, count in odd.most_common():
         print(f"{count} times: {what}", file=sys.stderr)
-    if makes.unknown:
-        print("Only painted plainly, because these are unknown: " + ", ".join(sorted(makes.unknown)), file=sys.stderr)
+    if unknown:
+        print("Only painted plainly, because these are unknown: " + ", ".join(sorted(unknown)), file=sys.stderr)
     return out
 
 

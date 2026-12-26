@@ -415,7 +415,9 @@ def _dissolving(stuff, slot="_DissolveTex", amount="_Dissolve"):
 
 
 def _adding_with_noise(stuff):
-    noise = stuff.texture("_AlphaNoise", [stuff.number("_USpeed"), stuff.number("_VSpeed")], [stuff.number("_Scale", 1)] * 2)
+    noise = stuff.texture(
+        "_AlphaNoise", [stuff.number("_USpeed"), stuff.number("_VSpeed")], [stuff.number("_Scale", 1)] * 2
+    )
     color = stuff.vector("_Color")
     out = {"main": stuff.texture("_MainTex"), "color": [*color[:3], color[3] * stuff.number("_AlphaIntensity", 1)]}
     return _with(out, **{"with": noise and noise | {"kind": 3}})

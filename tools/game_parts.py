@@ -46,6 +46,11 @@ class Parts:
             self._files[name] = UnityFile(check(file, unpack(self.game.download(file))), self._reader.unity)
         return self._files[name]
 
+    def forget(self, most):
+        """Lets go of the files if there are more than that. A thousand of them don't fit into the memory."""
+        if len(self._files) > most:
+            self._files.clear()
+
     def start(self, name):
         self._open([name])
         return self._starts[name]
