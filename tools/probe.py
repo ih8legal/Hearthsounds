@@ -1,2 +1,2 @@
-import props_probe
-if __name__ == "__main__": props_probe.main(set("CATA_591 TLC_106 CORE_REV_835 WORK_043 JAIL_448 WW_437 TIME_890 AT_045 VAC_524 TTN_842 BOT_424 TRL_318 DAL_752 TOY_330".split()), {"FX/CommonFX", "FX/CommonFX (Multiple UVs)", "Hero/Additive/Additive", "Hero/Particle/Particles_Transparent", "Hero/AddMultiply/AddMultiply", "Legacy Shaders/Particles/Alpha Blended Premultiply", "Effects/AddMulDissolve", "Effects/AddMulDissolveSingleTex", "Hero/Unlit/Unlit_Dissolve_GlowEdge", "Hero/Particle/Particle Additive + 1"})
+import static_probe
+if __name__ == "__main__": static_probe.main()
