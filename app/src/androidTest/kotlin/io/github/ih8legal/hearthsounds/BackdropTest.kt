@@ -69,54 +69,37 @@ class BackdropTest {
 
     private fun DiamondScene.with(frame: DiamondFrame) = DiamondScene(model, frame, textures, meshes)
 
-    @Test
-    fun whereItCanBeSeen() =
-        runBlocking {
-            for (card in index.cards.filter { ArtVersion.DIAMOND in ArtVersion.of(it) }) {
-                val scene = runCatching { app.diamonds.load(card, index, SMALL) }.getOrElse {
-                    Phone.report("ODD ${card.id} $it")
-                    null
-                } ?: continue
-                val any = scene.textures.values.minBy { it.source.width * it.source.height }.source
-                val bytes = ByteBuffer.allocateDirect(any.width * any.height * 4)
-                repeat(any.width * any.height) { bytes.put(-1).put(0).put(-1).put(-1) }
-                bytes.rewind()
-                val marked = app.cards.diamondFrame(card, index, SMALL, LoadedPixels(any, bytes), null, null)
-                val shares = listOf(0.02, 0.35, 0.65)
-                val counts =
-                    draw(scene.with(DiamondFrame(marked.behind, scene.frame.front, scene.frame.window)), SMALL, shares).map { picture ->
-                        val own = IntArray(picture.width * picture.height)
-                        picture.getPixels(own, 0, picture.width, 0, 0, picture.width, picture.height)
-                        own.count { Color.red(it) > 60 && Color.blue(it) > 60 && Color.green(it) * 3 < minOf(Color.red(it), Color.blue(it)) && Color.alpha(it) > 250 }
-                    }
-                val plain =
-                    draw(scene.with(DiamondFrame(app.cards.diamondFrame(card, index, SMALL, null, null, null).behind, scene.frame.front, scene.frame.window)), SMALL, shares).map { picture ->
-                        val own = IntArray(picture.width * picture.height)
-                        picture.getPixels(own, 0, picture.width, 0, 0, picture.width, picture.height)
-                        own.count { Color.red(it) > 60 && Color.blue(it) > 60 && Color.green(it) * 3 < minOf(Color.red(it), Color.blue(it)) && Color.alpha(it) > 250 }
-                    }
-                Phone.report("SEEN ${card.id} ${card.name}: ${counts.zip(plain) { a, b -> a - b }}, backdrop ${scene.model.backdrop}, plane ${scene.model.plane}, wall ${scene.model.wall}")
-            }
-        }
+    private fun magenta(scene: DiamondScene): LoadedPixels {
+        val any = scene.textures.values.minBy { it.source.width * it.source.height }.source
+        val bytes = ByteBuffer.allocateDirect(any.width * any.height * 4)
+        repeat(any.width * any.height) { bytes.put(-1).put(0).put(-1).put(-1) }
+        bytes.rewind()
+        return LoadedPixels(any, bytes)
+    }
 
     @Test
     fun largePictures() =
         runBlocking {
-            val sheet = Bitmap.createBitmap(3 * LARGE, 3 * high(LARGE), Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(sheet)
-            canvas.drawColor(Color.rgb(245, 230, 200))
-            LOOK.forEachIndexed { i, id ->
-                val card = checkNotNull(index.card(id.removeSuffix("+")))
-                var scene = app.diamonds.load(card, index, LARGE)
-                if (id.endsWith("+")) scene = scene.with(app.cards.diamondFrame(card, index, LARGE, null, null, null))
-                canvas.drawBitmap(draw(scene, LARGE, listOf(0.02)).single(), i % 3 * LARGE.toFloat(), i / 3 * high(LARGE).toFloat(), null)
+            for ((k, ids) in LOOK.chunked(12).withIndex()) {
+                val sheet = Bitmap.createBitmap(4 * LARGE, 3 * high(LARGE), Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(sheet)
+                canvas.drawColor(Color.rgb(245, 230, 200))
+                ids.forEachIndexed { i, id ->
+                    val card = checkNotNull(index.card(id.removeSuffix("+")))
+                    var scene = app.diamonds.load(card, index, LARGE)
+                    if (id.endsWith("+")) {
+                        scene = scene.with(DiamondFrame(app.cards.diamondFrame(card, index, LARGE, magenta(scene), null, null).behind, scene.frame.front, scene.frame.window))
+                    }
+                    canvas.drawBitmap(draw(scene, LARGE, listOf(0.02)).single(), i % 4 * LARGE.toFloat(), i / 4 * high(LARGE).toFloat(), null)
+                }
+                Phone.save(sheet, "82-behind-$k-large")
             }
-            Phone.save(sheet, "81-behind-large")
         }
 
     private companion object {
-        const val SMALL = 300
-        const val LARGE = 800
-        val LOOK = listOf("SW_081", "SW_448", "BAR_048", "BAR_078", "SCH_351", "EX1_298", "FP1_030", "BE_259", "BE_259+")
+        const val LARGE = 600
+        val LOOK =
+            listOf("GDB_304", "GDB_304+", "EDR_526", "EDR_526+", "ETC_080", "ETC_080+", "CATA_213", "CATA_213+", "BE_004", "BE_004+", "RLK_924", "RLK_924+") +
+                listOf("EDR_853", "EDR_853+", "CATA_470", "CATA_470+", "GDB_455", "GDB_455+", "BE_259", "BE_259+", "AV_143", "AV_284", "VAC_446", "VAC_446+")
     }
 }
