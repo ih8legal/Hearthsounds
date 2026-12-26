@@ -4,6 +4,7 @@ import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.CardSound
 import io.github.ih8legal.hearthsounds.data.GameFiles
 import io.github.ih8legal.hearthsounds.data.GameServers
+import io.github.ih8legal.hearthsounds.data.Loads
 import io.github.ih8legal.hearthsounds.data.NotOnServer
 import io.github.ih8legal.hearthsounds.data.SoundStart
 import kotlinx.coroutines.CoroutineScope
@@ -11,6 +12,8 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -42,6 +45,9 @@ class SoundStore(
     private val decoded = File(cacheDir, "decoded")
     private val lock = Mutex()
 
+    /** Files that are being loaded. Several of a card's sounds can have the same one in them. */
+    private val running = Loads<String, Pcm>(scope, most = 0)
+
     /** Android 11 refuses to open more than a few decoders at the same time. */
     private val making = Semaphore(MAX_AT_ONCE)
 
@@ -62,7 +68,7 @@ class SoundStore(
         val load =
             lock.withLock {
                 loads[key]?.takeIf(::isUsable)
-                    ?: scope.async(Dispatchers.IO) { making.withPermit { make(key, sound, index) } }.also {
+                    ?: scope.async(Dispatchers.IO) { make(key, sound, index) }.also {
                         loads[key] = it
                         trim()
                     }
@@ -92,18 +98,19 @@ class SoundStore(
         sound: CardSound,
         index: CardIndex,
     ): LoadedSound {
-        // A sound can have several files, such as a voice over a roar. If no server has one, play the others.
-        var missing: IOException? = null
-        val parts =
-            sound.files.mapNotNull { file ->
-                try {
-                    part(file, index.game) to (sound.starts[file] ?: SoundStart())
-                } catch (e: NotOnServer) {
-                    missing = e
-                    null
-                }
+        val loaded =
+            coroutineScope {
+                sound.files
+                    .map { file -> async { runCatching { running.get(file) { making.withPermit { part(file, index.game) } } } } }
+                    .awaitAll()
             }
-        if (parts.isEmpty()) throw missing ?: IOException("This sound has no files")
+        // A sound can have several files, such as a voice over a roar. If no server has one, play the others.
+        val missing = loaded.mapNotNull { it.exceptionOrNull() as? NotOnServer }
+        if (missing.size == loaded.size) throw missing.firstOrNull() ?: IOException("This sound has no files")
+        val parts =
+            (sound.files zip loaded)
+                .filter { (_, part) -> part.exceptionOrNull() !is NotOnServer }
+                .map { (file, part) -> part.getOrThrow() to (sound.starts[file] ?: SoundStart()) }
         val pcm = PcmMixer.mix(parts)
         decoded.mkdirs()
         val wav = File(decoded, sha1(key) + ".wav")

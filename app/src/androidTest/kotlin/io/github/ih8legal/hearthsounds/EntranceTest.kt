@@ -46,6 +46,11 @@ class EntranceTest : ScreenTest(details = true, slams = true, entrances = true) 
 
     @Test
     fun aCardCanBeHeardWhenItOpensUnlessThatIsOff() {
+        // The first time it can take too long to get it.
+        openCard("Loatheb")
+        shot("52-entrance")
+        button("Back").performClick()
+        heard.clear()
         openCard("Loatheb")
         compose.waitUntil("its entrance plays", WAIT_MS) { heard.isNotEmpty() }
         val key = heard.single()

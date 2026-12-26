@@ -14,6 +14,8 @@ Battlegrounds, tokens, other languages, favorites, accounts, in-app messages, iP
 
 Newest first, with the reason, so nobody reopens them by accident.
 
+- Only minions and locations slam, because the game doesn't put anything else on its board. Whole cards lie on the board that came with their set, by day and by night: the owner didn't like the dust on a dark page. A new set needs its board in `tools/sets.json`, or it gets the first one.
+- A card that is played to become another hero also has the view "Hero", with the frame that heroes have on the board and the card's own art.
 - A card from the library slams down on its page like a minion in the game, and its music and voice can be heard then. The owner wanted both, with a way to turn them off, so there is a switch for each. Only whole cards do this, so nothing changes with "Art only".
 - The app and the README say that none of the art or sounds are hosted by us. That is only true as long as nothing of Blizzard's is in this repo, so change those texts if T04 is ever needed.
 - The app paints the scenes on diamond cards itself too, with OpenGL. Films of them would have to be made and kept in this repo, and they are Blizzard's art.

@@ -61,6 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +79,7 @@ import io.github.ih8legal.hearthsounds.R
 import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.art.artRequest
 import io.github.ih8legal.hearthsounds.cards.CardBox
+import io.github.ih8legal.hearthsounds.cards.isSkin
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.data.CardSound
@@ -87,6 +89,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Cards with more sounds than this, mostly heroes, get smaller rows. */
 private const val FEW_SOUNDS = 6
@@ -97,7 +100,12 @@ private const val WIDE = 1.08f
 private const val TALL = 0.8f
 
 /** A whole card doesn't use the full width, so that the page still starts on the screen. */
-private const val WHOLE = 0.88f
+private const val WHOLE = 0.87f
+
+/** A sound that starts later than this after a landing seems to have nothing to do with it. */
+private const val LATE_MS = 500L
+
+private val pictureShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
 
 /** Faces are mostly in the upper half of the art. */
 private val upperHalf = BiasAlignment(0f, -0.4f)
@@ -140,6 +148,10 @@ fun CardScreen(
                 val shake = arrival?.shake ?: Offset.Zero
                 translationX = shake.x.dp.toPx()
                 translationY = shake.y.dp.toPx()
+                // It comes a bit closer, so that nothing can be seen next to it.
+                scaleX = 1 + 2 * (arrival?.quake ?: 0f).dp.toPx() / size.width
+                scaleY = scaleX
+                transformOrigin = TransformOrigin(0.5f, size.width / WHOLE / 2 / size.height)
             },
             state = scroll,
             contentPadding = PaddingValues(bottom = bottom + 24.dp),
@@ -184,7 +196,7 @@ fun CardScreen(
             item(contentType = "facts") { Facts(index, card, details) }
             item(contentType = "notice") { Notice(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp)) }
         }
-        ClockShade(scroll, view.isWhole)
+        ClockShade(scroll)
         RoundButton(
             R.drawable.ic_back,
             stringResource(R.string.back),
@@ -202,20 +214,25 @@ fun CardScreen(
 /** With the files' names, because a newer list can put another sound in the same row. */
 private fun Card.keyOf(sound: CardSound) = "$id ${sound.group} ${sound.label} ${sound.files.joinToString()}"
 
-/** Plays what the game plays when a card comes into play, as soon as the card has landed. */
+/** Plays what the game plays when a card comes into play, as soon as the card has landed. The card waits a bit for that. */
 private suspend fun App.playEntrance(
     arrival: Arrival,
     index: CardIndex,
 ) = coroutineScope {
-    if (arrival.from != null) launch { thuds.prepare(arrival.landing, index) }
     val sound = arrival.card.entrance
-    val loading = sound?.let { async { sounds.load(it, index).getOrNull() } }
+    val key = sound?.let(arrival.card::keyOf)
+    arrival.landing?.let { launch { thuds.prepare(it, index) } }
+    val loading = async { if (sound == null || key == null) null else sounds.load(sound, index).getOrNull()?.also { player.prepare(key, it) } }
+    launch {
+        loading.join()
+        arrival.mayLand = true
+    }
     snapshotFlow { arrival.hasLanded }.first { it }
-    if (arrival.from != null) thuds.play(arrival.landing, index)
-    if (sound == null || loading == null) return@coroutineScope
-    val key = arrival.card.keyOf(sound)
+    arrival.landing?.let { thuds.play(it, index) }
+    if (key == null) return@coroutineScope
     player.want(key)
-    val loaded = loading.await()
+    // Without a landing it can come at any time.
+    val loaded = if (arrival.landing == null) loading.await() else withTimeoutOrNull(LATE_MS) { loading.await() }
     when {
         player.waiting.value != key -> Unit // Its row was faster, or the person has picked another one.
         loaded == null -> player.forget(key)
@@ -223,14 +240,11 @@ private suspend fun App.playEntrance(
     }
 }
 
-/** Keeps the clock and battery readable, over light art and over the page when there is no art behind them. */
+/** Keeps the clock and battery readable, over the picture and over the rest of the page. */
 @Composable
-private fun ClockShade(
-    scroll: LazyListState,
-    isWhole: Boolean,
-) {
-    val artIsGone by remember(scroll) { derivedStateOf { scroll.firstVisibleItemIndex > 0 } }
-    if (artIsGone || isWhole) {
+private fun ClockShade(scroll: LazyListState) {
+    val pictureIsGone by remember(scroll) { derivedStateOf { scroll.firstVisibleItemIndex > 0 } }
+    if (pictureIsGone) {
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(extraColors.bar))
     } else {
         Box(
@@ -271,7 +285,7 @@ private fun Picture(
     )
     Crossfade(view.isWhole, Modifier.testTag("picture").fillMaxWidth().aspectRatio(proportions)) { isWhole ->
         if (isWhole) {
-            CardItself(index, card, moving.takeIf { view.isWhole }, arrival, onClick)
+            CardItself(index, card, moving.takeIf { view.isWhole }, asHero = view == CardView.HERO, arrival, onClick)
         } else {
             CardArt(index, card, moving.takeIf { !view.isWhole }, onClick)
         }
@@ -283,25 +297,26 @@ private fun CardItself(
     index: CardIndex,
     card: Card,
     moving: MovingArt?,
+    asHero: Boolean,
     arrival: Arrival?,
     onClick: () -> Unit,
 ) {
-    Box(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
+    Board(card, index, Modifier.fillMaxSize().clip(pictureShape)) {
         Box(
             Modifier
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(top = 8.dp, bottom = 6.dp)
                 .fillMaxHeight()
+                .align(Alignment.Center)
                 .aspectRatio(CardBox.RATIO, matchHeightConstraintsFirst = true)
-                .landingPlace(arrival, index)
+                .landingPlace(arrival, isPortrait = asHero || card.isSkin)
                 .clip(RoundedCornerShape(24.dp))
                 .clickable(onClickLabel = stringResource(R.string.view_card), onClick = onClick),
         ) {
             // The normal card stays until the other one is there.
-            Crossfade(moving?.shown) { shown ->
+            Crossfade(moving?.shown to asHero) { (shown, asHero) ->
                 when (shown) {
-                    null -> WholeCardImage(card, index, Modifier.fillMaxSize(), large = true)
+                    null -> WholeCardImage(card, index, Modifier.fillMaxSize(), large = true, asHero = asHero)
                     is MovingPicture -> Image(shown.painter, card.name, Modifier.testTag("moving art").fillMaxSize())
                     is MovingScene -> Unit
                 }
@@ -325,7 +340,7 @@ private fun CardArt(
     Box(
         Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .clip(pictureShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClickLabel = stringResource(R.string.view_art), onClick = onClick),
     ) {
