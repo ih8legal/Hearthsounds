@@ -1,2 +1,2 @@
-import small_probe
-if __name__ == '__main__': small_probe.main()
+import boards_probe
+if __name__ == '__main__': boards_probe.main()
