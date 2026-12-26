@@ -92,6 +92,7 @@ class DetailsTest : ScreenTest(details = true) {
         button("change set")
         shot("26-whole-cards")
         button("Switch to list view").performClick()
+        findCard("Dark Deacon")
         compose.waitUntilAtLeastOneExists(hasText("Battlecry", substring = true) and isOnScreen, WAIT_MS)
         shot("27-details-list")
     }

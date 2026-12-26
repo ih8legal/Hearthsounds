@@ -110,36 +110,51 @@ class MovingArtTest {
         }
     }
 
+    /** How much of the picture changes once it moves. An emulator needs a while for the first one of a diamond card. */
+    private fun changeOnceItMoves(): Float {
+        val end = SystemClock.uptimeMillis() + WAIT_MS
+        var change = change()
+        while (change <= MOVES && SystemClock.uptimeMillis() < end) change = change()
+        return change
+    }
+
     /** It should notice a change of this setting while it is open. */
-    private fun moveUnlessAnimationsAreOff(what: String) {
-        val changes =
-            listOf(true, false, true).map { moving ->
-                animations(if (moving) 1f else 0f)
-                Thread.sleep(1_000)
-                change()
-            }
+    private fun moveUnlessAnimationsAreOff(
+        what: String,
+        shot: String,
+    ) {
+        animations(1f)
+        val before = changeOnceItMoves()
+        animations(0f)
+        Thread.sleep(1_000)
+        val still = change()
+        animations(1f)
+        val after = changeOnceItMoves()
+        Phone.screenshot(shot)
+        val changes = listOf(before, still, after)
         Phone.report("Of $what, ${changes.map { "${(it * 100).toInt()} %" }} changed with, without and with animations")
-        assertTrue("$changes", changes[0] > 0.02f && changes[2] > 0.02f)
-        assertEquals(0f, changes[1], 0f)
+        assertTrue("$changes", before > MOVES && after > MOVES)
+        assertEquals(0f, still, 0f)
     }
 
     @Test
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
     fun goldenCardsMoveUnlessThePhonesAnimationsAreOff() =
         open("Dark Deacon", "Golden card") {
-            moveUnlessAnimationsAreOff("a golden card")
-            Phone.screenshot("36-moving")
+            moveUnlessAnimationsAreOff("a golden card", "36-moving")
         }
 
     @Test
     fun diamondCardsMoveUnlessThePhonesAnimationsAreOff() =
         open("Loatheb", "Diamond card") {
-            moveUnlessAnimationsAreOff("a diamond card")
-            Phone.screenshot("44-moving-diamond-card")
+            moveUnlessAnimationsAreOff("a diamond card", "44-moving-diamond-card")
         }
 
     private companion object {
         const val WAIT_MS = 30_000L
         const val PICTURES_MS = 6_000L
+
+        /** Less than this can be the clock, or a spinning wheel. */
+        const val MOVES = 0.02f
     }
 }
