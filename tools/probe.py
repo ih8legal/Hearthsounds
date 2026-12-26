@@ -1,2 +1,3 @@
-import meaning2_probe
-if __name__ == "__main__": meaning2_probe.main()
+import all_probe
+if __name__ == "__main__":
+    all_probe.main(every=1, first=0, show=set("CATA_153 GDB_234 TTN_835 EX1_350 CFM_685 CFM_807 SCH_426 DMF_708 CATA_155 JAIL_430 TLC_106 BE_055 WW_437 CATA_591 ULD_173 YOP_018 BAR_334 BAR_919 NX2_034 DINO_401 VAC_506 CORE_DMF_733 TRL_318 GDB_455 JAIL_448 JAIL_504 DAL_752 DRG_308 GIL_618 GDB_477 END_037 CFM_308".split()))

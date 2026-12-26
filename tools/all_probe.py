@@ -17,11 +17,20 @@ def work(job):
         if not thing: return card, "gone"
         made, sounds, voice = makes.entrance(thing); why(card, thing, made); text = json.dumps({"servers": SERVERS} | made, separators=(",", ":")); (OUT / f"{card}.json").write_text(text)
         at = made["card"]["at"]; last = at[-1][1:] if isinstance(at[0], list) else at; seen = made["card"].get("when")
-        return card, {"name": P.tree(thing)["m_Name"], "odd": dict(makes.odd), "unknown": sorted(makes.unknown), "bytes": len(text), "took": round(time.time() - t, 1), "length": made["length"], "lands": made["lands"], "things": len(made["things"]), "textures": len(made["textures"]), "last": last, "seen": seen, "sounds": len(sounds), "voice": voice, "never": seen == [], "area": sum(x[1] * x[2] for x in made["textures"])}
+        return card, {"soft": soft(makes), "oldest": sorted(OLDEST), "name": P.tree(thing)["m_Name"], "odd": dict(makes.odd), "unknown": sorted(makes.unknown), "bytes": len(text), "took": round(time.time() - t, 1), "length": made["length"], "lands": made["lands"], "things": len(made["things"]), "textures": len(made["textures"]), "last": last, "seen": seen, "sounds": len(sounds), "voice": voice, "never": seen == [], "area": sum(x[1] * x[2] for x in made["textures"])}
     except Exception: return card, traceback.format_exc()[-700:]
     finally:
         if len(P._files) > 25: P._files.clear()
-NAMES = {}
+NAMES = {}; OLDEST = set()
+def listen():
+    import entrance_show as e
+    was = e.OldAnimation.__init__
+    def own(self, tree):
+        OLDEST.update(one["attribute"] for one in tree.get("m_FloatCurves") or [] if one["classID"] == 21); was(self, tree)
+    e.OldAnimation.__init__ = own
+def soft(makes):
+    for m in makes.materials._known.values():
+        if isinstance(m, dict) and m["tree"]["m_Name"].startswith("M_ExarchOthaar_SoftGlow"): return repr((sorted(m["keywords"]), {k: round(v, 2) for k, v in m["floats"].items() if v}, m["colors"], {k: (P.tree(v[0])["m_Name"], P.tree(v[0])["m_TextureFormat"], v[1:]) for k, v in m["textures"].items()}, {k: v for k, v in m.items() if k not in ("tree", "floats", "colors", "textures", "names", "defaults", "keywords")}))[:2600]
 def names_of(game, reader, parts):
     """The paths in the prefab of a minion on the board, by their marks."""
     from entrance_show import Show
@@ -52,10 +61,12 @@ def main(every=4, first=0, cards=None, frames=8, edges=False, show=None):
         import fresnel_probe; fresnel_probe.main(parts, by, {x: c for x, c in list(wanted.items())[:220]})
     names_of(game, reader, parts)
     print("JOBS", len(jobs), "of", len(wanted), "for", sum(map(len, wanted.values())), "cards", round(time.time() - t0), "s", flush=True)
+    listen()
     with multiprocessing.get_context("fork").Pool(4) as pool: found = pool.map(work, jobs, chunksize=4)
     print("MADE ALL", round(time.time() - t0), "s", flush=True); good = {c: x for c, x in found if isinstance(x, dict)}
     for c, x in found:
         if isinstance(x, str): print("BAD", c, x)
+    print("OLDEST", sorted({n for x in good.values() for n in x["oldest"]})); print("SOFT", next((x["soft"] for x in good.values() if x["soft"]), None))
     odd = collections.defaultdict(list)
     for c, x in good.items():
         for k in x["odd"]: odd[k].append(c)

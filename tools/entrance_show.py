@@ -124,6 +124,11 @@ def is_close(a, b):
     return all(abs(x - y) < 0.02 for x, y in zip(a, b))
 
 
+MATERIAL = 21  # what the oldest animations say instead of what paints a thing
+PARTS = {letter: part for letters in ("rgba", "xyzw") for part, letter in enumerate(letters)}
+PLACED = "scale.x", "scale.y", "offset.x", "offset.y"  # what they call where a texture is
+
+
 class OldAnimation:
     """One of Unity's older animations. It can be asked the same as model_motion.Animation."""
 
@@ -144,9 +149,10 @@ class OldAnimation:
                     self._numbers[crc(one["path"]), TRANSFORM, what][part] = own
         for one in tree.get("m_FloatCurves") or []:
             path, name, found = crc(one["path"]), one["attribute"], keys(one["curve"])
-            if name.startswith("material."):
+            if name.startswith("material.") or one["classID"] == MATERIAL:
                 name, _, part = name.removeprefix("material.").partition(".")
-                self._materials[path][name, "rgba".find(part) if part in tuple("rgba") else "xyzw".find(part)] = found
+                name, part = (name + "_ST", PLACED.index(part)) if part in PLACED else (name, PARTS.get(part, -1))
+                self._materials[path][name, part] = found
             else:
                 self._numbers[path, one["classID"], crc(name)][0] = found
         self.begins, self.ends = 0, max(ends)
