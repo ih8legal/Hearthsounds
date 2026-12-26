@@ -8,6 +8,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import io.github.ih8legal.hearthsounds.art.ArtList
 import io.github.ih8legal.hearthsounds.art.ArtStore
+import io.github.ih8legal.hearthsounds.art.OriginalArt
 import io.github.ih8legal.hearthsounds.art.loadArt
 import io.github.ih8legal.hearthsounds.audio.AndroidSoundPlayback
 import io.github.ih8legal.hearthsounds.audio.AndroidSoundRepository
@@ -60,7 +61,8 @@ class App :
                         .header("User-Agent", USER_AGENT)
                         .build(),
                 )
-            }.build()
+            }.addInterceptor(OriginalArt)
+            .build()
     }
 
     override val librarySettings by lazy { AndroidLibrarySettings(getSharedPreferences("library", MODE_PRIVATE)) }

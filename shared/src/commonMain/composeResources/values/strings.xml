@@ -44,10 +44,6 @@
     <string name="change_later">You can change this later in the settings.</string>
 
     <string name="all_classes">All</string>
-    <plurals name="cards">
-        <item quantity="one">%1$s card</item>
-        <item quantity="other">%1$s cards</item>
-    </plurals>
 
     <string name="sort">Sort</string>
     <string name="sort_by">Sort by</string>

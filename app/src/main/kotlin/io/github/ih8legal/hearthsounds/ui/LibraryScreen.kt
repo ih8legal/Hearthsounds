@@ -376,7 +376,7 @@ private fun Chip(
     )
 }
 
-/** One page of cards: those of a class, or of all classes with a heading for each. */
+/** One page of cards: those of a class, or of all classes. */
 @Composable
 private fun Cards(
     index: CardIndex,
@@ -389,8 +389,8 @@ private fun Cards(
     onAllClasses: () -> Unit,
     onAllCards: () -> Unit,
 ) {
-    val sections = results.sections(page)
-    if (sections.isEmpty()) {
+    val cards = remember(results, page) { results.cards(page) }
+    if (cards.isEmpty()) {
         NoCards(results, page, onAllClasses, onAllCards)
         return
     }
@@ -409,23 +409,14 @@ private fun Cards(
         horizontalArrangement = Arrangement.spacedBy(gap),
         verticalArrangement = Arrangement.spacedBy(if (grid) gap else 3.dp),
     ) {
-        for (section in sections) {
-            if (page == ALL_CLASSES) {
-                stickyHeader(key = "class ${section.classId}", contentType = "class") { ClassHeading(index, section, 16.dp - side) }
-            }
-            items(
-                section.cards,
-                key = { card -> "${section.classId} ${card.id}" },
-                contentType = { grid },
-            ) { card ->
-                val art = index.artUrl(card.id)
-                val stat = results.choice.sort.stat ?: Stat.MANA
-                val open = { place: Rect? -> onCard(card, place) }
-                when {
-                    !grid -> CardRow(card, art, stat, details, open)
-                    details -> WholeCardTile(card, index, open, isGone = { isFlying(card) })
-                    else -> CardTile(card, art, stat, onClick = { open(null) })
-                }
+        items(cards, key = Card::id, contentType = { grid }) { card ->
+            val art = index.artUrl(card.id)
+            val stat = results.choice.sort.stat ?: Stat.MANA
+            val open = { place: Rect? -> onCard(card, place) }
+            when {
+                !grid -> CardRow(card, art, stat, details, open)
+                details -> WholeCardTile(card, index, open, isGone = { isFlying(card) })
+                else -> CardTile(card, art, stat, onClick = { open(null) })
             }
         }
         item(key = "notice", span = wide, contentType = "notice") { Notice(Modifier.padding(top = 24.dp)) }

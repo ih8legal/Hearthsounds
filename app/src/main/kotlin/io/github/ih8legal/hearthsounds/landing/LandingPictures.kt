@@ -3,7 +3,6 @@ package io.github.ih8legal.hearthsounds.landing
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
-import io.github.ih8legal.hearthsounds.art.TextureSource
 import io.github.ih8legal.hearthsounds.cards.FrameList
 import io.github.ih8legal.hearthsounds.cards.of
 import io.github.ih8legal.hearthsounds.data.CardIndex
@@ -26,47 +25,53 @@ class LandingPictures(
      *
      * @throws IOException if they can't be loaded, like the others
      */
-    suspend fun dust(index: CardIndex): Bitmap = load("dust", index, DUST) { it.dust }
+    suspend fun dust(index: CardIndex): Bitmap = load("dust", index, FrameList::dust) { it.picture(DUST) }
 
     /** Cracks that glow. This is light, so it is black where nothing is. */
-    suspend fun cracks(index: CardIndex): Bitmap = load("cracks", index, GLOW) { it.cracks }
+    suspend fun cracks(index: CardIndex): Bitmap = load("cracks", index, FrameList::cracks) { it.picture(GLOW) }
 
-    /** The place for the cards on the board that came with a card set, or on the first board. */
+    /** The ground for the cards on the board that came with a card set, or on the first board. */
     suspend fun board(
         set: String,
         index: CardIndex,
-    ): Bitmap = load("board $set", index, WHITE, BOARD) { it.board(set) }
+    ): Bitmap =
+        load("board $set", index, { it.board(set) }) {
+            val colors = it.colors(WHITE, BOARD)
+            picture(Ground.withoutLine(colors, BOARD.width(), BOARD.top), BOARD.width())
+        }
 
-    /** @param part which part of the texture is needed, if it isn't all of it */
     private suspend fun load(
         name: String,
         index: CardIndex,
-        light: Light,
-        part: Rect? = null,
         number: (FrameList) -> Int?,
+        draw: (Texture) -> Bitmap,
     ): Bitmap =
         pictures.get("$name ${index.frames}") {
             val list = lists.of(index).content
             val source = list.texture(number(list) ?: throw IOException("The list has no $name"))
-            parts.load(source.place, list.servers) { bytes -> source.picture(source.pixels(bytes), light, part) }
+            parts.load(source.place, list.servers) { bytes -> draw(Texture(source.width, source.height, source.pixels(bytes))) }
         }
 
-    /** @param rgba the texture's pixels, the lowest row first */
-    private fun TextureSource.picture(
-        rgba: ByteArray,
-        light: Light,
-        part: Rect?,
-    ): Bitmap {
-        val room = part ?: Rect(0, 0, width, height)
-        val colors =
-            IntArray(room.width() * room.height()) { i ->
-                val row = height - 1 - room.top - i / room.width()
-                val at = (row * width + room.left + i % room.width()) * 4
+    /** @property rgba its pixels, the lowest row first */
+    private class Texture(
+        val width: Int,
+        val height: Int,
+        val rgba: ByteArray,
+    ) {
+        /** The colors of a part of it, the highest row first. */
+        fun colors(
+            light: Light,
+            part: Rect,
+        ): IntArray =
+            IntArray(part.width() * part.height()) { i ->
+                val row = height - 1 - part.top - i / part.width()
+                val at = (row * width + part.left + i % part.width()) * 4
 
                 fun color(k: Int) = ((rgba[at + k].toInt() and 0xff) * light.left[k] + light.added[k]).toInt()
                 Color.argb(rgba[at + 3].toInt() and 0xff, color(0), color(1), color(2))
             }
-        return Bitmap.createBitmap(colors, room.width(), room.height(), Bitmap.Config.ARGB_8888)
+
+        fun picture(light: Light): Bitmap = picture(colors(light, Rect(0, 0, width, height)), width)
     }
 
     /** What becomes of a texture's red, green and blue: how much of them is left, and how much comes on top. */
@@ -86,5 +91,10 @@ class LandingPictures(
 
         /** All boards are 1024 pixels wide and 512 high. In this part of them there is nothing but the ground. */
         val BOARD = Rect(130, 57, 470, 443)
+
+        fun picture(
+            colors: IntArray,
+            width: Int,
+        ): Bitmap = Bitmap.createBitmap(colors, width, colors.size / width, Bitmap.Config.ARGB_8888)
     }
 }

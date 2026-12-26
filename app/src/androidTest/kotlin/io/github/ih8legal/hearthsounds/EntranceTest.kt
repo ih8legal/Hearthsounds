@@ -91,7 +91,7 @@ class EntranceTest : ScreenTest(details = true, slams = true, entrances = true) 
 
     @Test
     fun everyLandingHasAThud() {
-        chooseAllCards()
+        button("change set") // Now the sounds are being loaded.
         val index = runBlocking { app.repository.load().getOrThrow() }
         for (landing in Landing.entries) {
             compose.waitUntil("$landing can be heard", WAIT_MS) { app.thuds.play(landing, index) }

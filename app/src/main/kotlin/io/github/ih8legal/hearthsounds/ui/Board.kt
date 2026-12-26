@@ -4,7 +4,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,13 +46,12 @@ private val EDGE = Color(0xFF140800)
 /** A card doesn't lie in the middle, because there is room for the clock above it. */
 private const val MIDDLE = 0.53f
 
-/** Puts something on the board of the game that came with a card's set. It looks the same by day and by night. */
+/** The board of the game that came with a card's set. It looks the same by day and by night. */
 @Composable
 fun Board(
     card: Card,
     index: CardIndex,
     modifier: Modifier,
-    content: @Composable BoxScope.() -> Unit,
 ) {
     val app = LocalContext.current.applicationContext as App
     var ground by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -72,7 +70,6 @@ fun Board(
             }
         }
         Box(Modifier.matchParentSize().shadedEdges())
-        content()
     }
 }
 

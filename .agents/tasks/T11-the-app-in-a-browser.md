@@ -89,6 +89,8 @@ Commit and push after each one. The Android app has to build after every step.
 
 **Tried and failed:** a local clone still fails because this environment cannot resolve `github.com`; use the GitHub connection to push and CI as the compiler.
 
+**From the manager, December 26, 16:20 UTC:** the app's newest changes are merged into this branch, so start from the branch's files and not from copies made before that. What changed in the app: a card's views are pages that can be swiped (`CardScreen.kt`), the library starts with all cards, and the "All" page is one list without class headings (`ClassHeading`, `ClassSection` and `sections()` are gone, `Results` has `cards(page)` now). The Android app forgets the set, the search and the filters when it is opened again, and only keeps them if Android closed it in the background. In the browser that is `sessionStorage` instead of `localStorage`. The failed "on-device" run was a test that didn't wait long enough for a diamond card. That is fixed too. Your Ogg helper was pushed (2371758) and the "web" job was green, so the next step is the shared screens.
+
 **Lesson for others:** none
 
 A machine without internet, or with only GitHub's connector, is no reason to stop. Change the code, commit to this branch after each step, and say here that it wasn't built. CI builds and tests every push and puts the results on the pull request. The next session, or the manager, fixes what it finds.

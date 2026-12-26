@@ -149,7 +149,7 @@ class ArrivalTest : ScreenTest(details = true, slams = true) {
     @Test
     fun aCardThatIsHigherThanTheScreenKeepsItsSize() {
         Phone.turn(UiAutomation.ROTATION_FREEZE_90)
-        chooseAllCards()
+        button("change set") // Now the list is there.
         val search = compose.onNode(hasSetTextAction())
         search.performTextReplacement("Loatheb")
         search.performImeAction() // The keyboard leaves no room for any cards.

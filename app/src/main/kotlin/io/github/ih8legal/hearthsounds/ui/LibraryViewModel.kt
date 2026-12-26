@@ -7,13 +7,12 @@ import androidx.lifecycle.viewModelScope
 import io.github.ih8legal.hearthsounds.App
 import io.github.ih8legal.hearthsounds.data.ALL_CARDS
 import io.github.ih8legal.hearthsounds.data.ALL_CLASSES
+import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
-import io.github.ih8legal.hearthsounds.data.ClassSection
 import io.github.ih8legal.hearthsounds.data.Filters
 import io.github.ih8legal.hearthsounds.data.Sort
 import io.github.ih8legal.hearthsounds.data.classes
 import io.github.ih8legal.hearthsounds.data.matching
-import io.github.ih8legal.hearthsounds.data.sections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +27,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(
     app: Application,
     private val saved: SavedStateHandle,
@@ -62,8 +62,7 @@ class LibraryViewModel(
                     choice,
                     // A set with one class has nothing to separate.
                     listOf(ALL_CLASSES) + if (classes.size > 1) classes else emptyList(),
-                    index.sections(choice.setId, choice.query, choice.filters, choice.sort),
-                    index.matching(choice.setId, choice.query, choice.filters).size,
+                    choice.sort.sort(index.matching(choice.setId, choice.query, choice.filters)),
                 )
             }.flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -73,10 +72,11 @@ class LibraryViewModel(
             val repository = (app as App).repository
             repository.load().fold(
                 onSuccess = { index ->
-                    // Android can close the app in the background. The search and filters come back after that.
+                    // Android can close the app in the background. What was looked for comes back after that, but it isn't
+                    // there any more when someone opens the app again.
                     choiceState.value =
                         Choice(
-                            index.setOrFirst(settings.string(KEY_SET)),
+                            index.setOrAll(saved[KEY_SET]),
                             saved.get<String>(KEY_QUERY).orEmpty(),
                             saved.get<String>(KEY_FILTERS)?.let { json.decodeFromString<Filters>(it) } ?: Filters(),
                             Sort.entries.find { it.name == settings.string(KEY_SORT) } ?: Sort.MANA_UP,
@@ -91,15 +91,15 @@ class LibraryViewModel(
 
     /** Swaps in a newer list. The person stays where they are. */
     private fun replace(index: CardIndex) {
-        choiceState.value = choiceState.value?.let { it.copy(setId = index.setOrFirst(it.setId)) }
+        choiceState.value = choiceState.value?.let { it.copy(setId = index.setOrAll(it.setId)) }
         indexState.value = IndexState.Ready(index)
     }
 
-    private fun CardIndex.setOrFirst(id: String?): String =
-        id?.takeIf { it == ALL_CARDS || set(it) != null } ?: sets.firstOrNull()?.id ?: ALL_CARDS
+    /** The set with this id, or all cards if there is none. */
+    private fun CardIndex.setOrAll(id: String?): String = id?.takeIf { set(it) != null } ?: ALL_CARDS
 
     override fun chooseSet(id: String) {
-        settings.putString(KEY_SET, id)
+        saved[KEY_SET] = id
         choiceState.value = choiceState.value?.copy(setId = id)
     }
 

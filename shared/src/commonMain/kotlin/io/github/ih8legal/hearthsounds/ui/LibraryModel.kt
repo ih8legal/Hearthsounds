@@ -1,8 +1,8 @@
 package io.github.ih8legal.hearthsounds.ui
 
 import io.github.ih8legal.hearthsounds.data.ALL_CLASSES
+import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
-import io.github.ih8legal.hearthsounds.data.ClassSection
 import io.github.ih8legal.hearthsounds.data.Filters
 import io.github.ih8legal.hearthsounds.data.Sort
 import kotlinx.coroutines.flow.StateFlow
@@ -13,15 +13,26 @@ sealed interface IndexState {
     data class Ready(val index: CardIndex) : IndexState
 }
 data class Choice(val setId: String, val query: String = "", val filters: Filters = Filters(), val sort: Sort = Sort.MANA_UP)
+/** The cards for a [choice], which stays with them so the screen knows when they changed. */
 data class Results(
     val choice: Choice,
+    /** All classes together, then each class that the set has cards for. The search and the filters don't change them. */
     val pages: List<String>,
-    private val sections: List<ClassSection>,
-    private val total: Int,
+    /** All that match, in the chosen order. */
+    private val cards: List<Card>,
 ) {
-    fun sections(page: String): List<ClassSection> = if (page == ALL_CLASSES) sections else sections.filter { it.classId == page }
-    fun count(page: String): Int = if (page == ALL_CLASSES) total else sections(page).sumOf { it.cards.size }
+    /** A card with several classes is on the page of each of them. */
+    fun cards(page: String): List<Card> = if (page == ALL_CLASSES) cards else cards.filter { page in it.classes }
+
+    fun count(page: String): Int = cards(page).size
 }
+
+/**
+ * What happens when a whole card is opened in the library.
+ *
+ * @property slams if it slams down on its page
+ * @property sounds if its entrance can be heard then
+ */
 data class Opening(val slams: Boolean, val sounds: Boolean)
 interface LibraryModel {
     val index: StateFlow<IndexState>
