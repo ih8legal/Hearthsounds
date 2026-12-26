@@ -21,7 +21,20 @@ from card_frames import NOWHERE, matrix, rounded
 from card_frames import times as put_in
 from diamond_models import Node, Scene, posed, unit
 from diamond_models import turned as turned_by
-from model_motion import DEGREES, PLACE, SIZE, THING, TRANSFORM, TURN, Clip, Timeline, crc, curve_at, moments
+from model_motion import (
+    DEGREES,
+    PLACE,
+    RENDERERS,
+    SIZE,
+    THING,
+    TRANSFORM,
+    TURN,
+    Clip,
+    Timeline,
+    crc,
+    curve_at,
+    moments,
+)
 from spell_effects import Cast, Heard, Reading, read_things, references
 
 ACTOR, ORIGIN = "actor", "origin"
@@ -29,7 +42,6 @@ LONGEST = 9  # seconds
 BUILT_IN = {10210: -1, 10209: -2}  # Unity's own meshes, by their place in the file that every game has
 IDENTITY = [0, 0, 0, 1]
 STAYS = ([0, 0, 0], IDENTITY, [1, 1, 1])
-RENDERERS = (23, 137, 199)  # Unity's numbers for what paints a mesh, one with bones, and particles
 # Where the middle of the board is in the game's world. Things that cover all of it are put there.
 CENTER = [-7.79, -0.05, -5.46]
 
