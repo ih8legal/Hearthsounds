@@ -1,41 +1,20 @@
-"""Scratch: Jandice's glows."""
+"""Scratch: with what color the game clears each scene's picture."""
 import json
 from game_files import Game, check, unpack
 from game_parts import Parts
 from game_sounds import Reader
-from diamond_models import Models, Scene, setting
-from card_links import number
 from unity_file import UnityFile
-CARDS = ("SCH_351",)
 def about(job):
     file, stored, numbers, unity = job
     things = UnityFile(check(file, unpack(stored)), unity); out = {}
     for n in numbers:
         for tree in things.parts(things.inside[n]) if things.inside.get(n) else []:
-            if tree.get("m_DiamondModel"): out[n] = {"model": tree["m_DiamondModel"], "plane": tree.get("m_DiamondPlaneRTT_Hand"), "wall": tree.get("m_DiamondBackground_Hand"), "backdrop": tree.get("m_DiamondPortraitTexturePath"), "more": {k: v for k, v in tree.items() if "iamond" in k}}
+            if tree.get("m_DiamondModel"): out[n] = tree["m_DiamondPlaneRTT_CearColor"], tree.get("m_DiamondPlaneRTT_Hand")
     return out
 
 if __name__ == "__main__":
     game = Game(); reader = Reader(game); parts = Parts(game, reader)
-    cards = {n: c for c, n in parts.cards.items() if c in CARDS}
+    cards = {n: c for c, n in parts.cards.items()}
     found = {}
     for _, more in reader.many("Card definitions", set(cards), parts.where, about): found |= {cards[n]: v for n, v in more.items()}
-    for card in CARDS:
-        print("DEFINITION", card, json.dumps(found[card]["more"], default=str))
-        thing = parts.numbered(number(found[card]["model"]), "GameObject")
-        models = Models(parts, reader.unity); model = models.model(thing, found[card]); scene = Scene(parts, thing)
-        print("MODEL", {k: v for k, v in model.items() if k != "things"})
-        for k, t in enumerate(model["things"]):
-            t = json.loads(json.dumps(t)); 
-            if isinstance(t["at"][0], list): t["at"] = t["at"][:2] + ["..."]
-            def cut(x):
-                if isinstance(x, dict): return {a: cut(b) for a, b in x.items()}
-                if isinstance(x, list) and x and isinstance(x[0], list) and len(x) > 3: return x[:2] + ["...", x[len(x) // 4], x[-1]]
-                return x
-            print("THING", k, json.dumps(cut(t)))
-        for i, node in enumerate(scene.nodes):
-            for m in node.materials:
-                if not m: continue
-                q = models.materials[m]
-                box = parts.tree(node.mesh)["m_LocalAABB"]
-                print("MATERIAL", i, node.name, parts.tree(m)["m_Name"], q["shader"], "queue", q["queue"], "blend", [setting(q, s) for s in q["blend"]], "keywords", sorted(q["keywords"]), "floats", {k: round(v, 3) for k, v in q["floats"].items()}, "colors", {k: [round(x, 3) for x in v] for k, v in q["colors"].items()}, "textures", {k: (parts.tree(v[0])["m_Name"], v[1], v[2]) for k, v in q["textures"].items()}, "box", box)
+    for card, (c, plane) in sorted(found.items()): print("CLEAR", card, [round(c[k] * 255) for k in "rgb"], "alpha", round(c["a"], 3), "own plane" if plane else "")
