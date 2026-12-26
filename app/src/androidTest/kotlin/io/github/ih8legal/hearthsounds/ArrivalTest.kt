@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -13,7 +14,7 @@ import org.junit.runner.RunWith
 /** Cards on their way from the library to their pages. */
 @RunWith(AndroidJUnit4::class)
 class ArrivalTest : ScreenTest(details = true, slams = true) {
-    /** Puts the screen at some moments after a card was tapped next to each other. */
+    /** Puts what is on the screen at some moments after a card was tapped next to each other. */
     private fun film(
         card: String,
         name: String,
@@ -27,21 +28,31 @@ class ArrivalTest : ScreenTest(details = true, slams = true) {
         Thread.sleep(PICTURES_MS / 2)
 
         val phone = InstrumentationRegistry.getInstrumentation().uiAutomation
-        val sheet = Bitmap.createBitmap(COLUMNS * WIDTH, (MOMENTS.size + COLUMNS - 1) / COLUMNS * HEIGHT, Bitmap.Config.ARGB_8888)
+        val rows = (THERE.size + BACK.size) / COLUMNS
+        val sheet = Bitmap.createBitmap(COLUMNS * WIDTH, rows * HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(sheet)
-        compose.mainClock.autoAdvance = false
-        tile.performClick()
-        var now = 0L
-        for ((i, moment) in MOMENTS.withIndex()) {
-            compose.mainClock.advanceTimeBy(moment - now)
-            now = moment
+        var place = 0
+
+        /** Goes on for so many milliseconds, and adds what is on the screen then. */
+        fun add(passed: Long) {
+            compose.mainClock.advanceTimeBy(passed)
             Thread.sleep(150) // Until that is on the screen.
             val picture = checkNotNull(phone.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
-            val (left, top) = i % COLUMNS * WIDTH to i / COLUMNS * HEIGHT
+            val (left, top) = place % COLUMNS * WIDTH to place / COLUMNS * HEIGHT
             canvas.drawBitmap(picture, null, Rect(left, top, left + WIDTH, top + HEIGHT), null)
+            place++
+        }
+
+        compose.mainClock.autoAdvance = false
+        tile.performClick()
+        for ((i, moment) in THERE.withIndex()) {
+            add(moment - (THERE.getOrNull(i - 1) ?: 0L))
             if (moment == FLIES) compose.onNode(hasTestTag("flying card")).assertExists()
             if (moment > LANDS) compose.onNode(hasTestTag("flying card")).assertDoesNotExist()
         }
+        // Its place in the library must not be empty any more.
+        compose.onNodeWithContentDescription("Back").performClick()
+        BACK.forEach(::add)
         compose.mainClock.autoAdvance = true
         Phone.save(sheet, "$name-large")
     }
@@ -67,7 +78,10 @@ class ArrivalTest : ScreenTest(details = true, slams = true) {
         /** Its page has to be there before it can start, and the flight takes a bit more than half a second. */
         const val LANDS = 650L
 
-        /** In milliseconds. */
-        val MOMENTS = listOf(32L, 112L, 208L, FLIES, 368L, 416L, 464L, 496L, 528L, 560L, 592L, 624L, 704L, 864L, 1_104L, 1_600L)
+        /** In milliseconds after the tap. */
+        val THERE = listOf(32L, 112L, 208L, FLIES, 368L, 416L, 464L, 496L, 528L, 560L, 592L, 624L, 704L, 864L, 1_104L, 1_600L)
+
+        /** The same on the way back to the library, but each after the one before. */
+        val BACK = listOf(48L, 48L, 48L, 48L, 48L, 48L, 48L, 200L)
     }
 }

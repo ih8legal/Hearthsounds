@@ -207,7 +207,7 @@ private suspend fun App.playEntrance(
     arrival: Arrival,
     index: CardIndex,
 ) = coroutineScope {
-    launch { thuds.prepare(arrival.landing, index) }
+    if (arrival.from != null) launch { thuds.prepare(arrival.landing, index) }
     val sound = arrival.card.entrance
     val loading = sound?.let { async { sounds.load(it, index).getOrNull() } }
     snapshotFlow { arrival.hasLanded }.first { it }

@@ -96,7 +96,7 @@ fun AppRoot() {
                         nav.navigate("card/${card.id}") { launchSingleTop = true }
                     },
                     onSettings = { nav.navigate("settings") { launchSingleTop = true } },
-                    isFlying = { it.id == arrival?.takeIf(Arrival::hasTakenOff)?.card?.id },
+                    isFlying = { it.id == arrival?.takeIf(Arrival::hasLeft)?.card?.id },
                 )
             }
             composable("card/{id}") { entry ->
