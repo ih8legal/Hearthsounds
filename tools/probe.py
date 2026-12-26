@@ -1,2 +1,2 @@
-import boards_probe
-if __name__ == '__main__': boards_probe.main()
+import survey_probe
+if __name__ == '__main__': survey_probe.main()
