@@ -53,8 +53,8 @@ class Model(
     val idle: List<Float>? = null,
     /** What its picture shows: the middle, to the right and up, and how wide and high it is. */
     val view: List<Float>,
-    /** The color behind it. */
-    val backdrop: List<Float>,
+    /** The texture with what is behind it. Without one, it covers everything there. */
+    val backdrop: Int? = null,
     /** The mesh that its picture is painted on, if it isn't the one of the card's frame. */
     val plane: Int? = null,
     /** The same for what is behind it. */
@@ -221,7 +221,7 @@ class ModelMesh(
     fun piece(number: Int): List<Int> = pieces[number.coerceAtMost(pieces.lastIndex)]
 
     /** The same mesh in the way that a card's frame has them. */
-    fun asMesh() = Mesh(listOf(points[0], points[1], points[3], at[2]), corners, pieces, uv = uv?.take(2))
+    fun asMesh() = Mesh(listOf(points[0], points[1], points[3], at[2]), corners, pieces, uv = uv?.take(2), uv2 = uv2?.take(2))
 }
 
 /** Numbers that belong together. They stay the same, or go straight from one moment to the next. */

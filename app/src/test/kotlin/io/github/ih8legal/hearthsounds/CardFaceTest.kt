@@ -94,7 +94,7 @@ class CardFaceTest {
               ], "texts": {"name": {"at": [1], "width": 2, "height": 0.5, "size": 0.1, "lines": 1, "font": 0, "color": [1, 1, 1, 1], "mesh": 3, "outline": 0.04, "outlineColor": [0, 0, 0, 1], "smallest": 0.05}}},
               "golden": {"parts": [{"mesh": 0, "piece": 2, "at": [1], "paint": "tint", "textures": [[8, 1, 1, 0, 0]], "colors": [[1, 1, 1, 1]], "use": ["class color"]}], "texts": {}},
               "diamond": {"parts": [
-                {"mesh": 0, "piece": 0, "at": [1], "paint": "two", "textures": [[7, 1, 1, 0, 0], [8, 1, 1, 0, 0]], "colors": [[1, 1, 1, 1], [1, 1, 1, 1]], "use": ["backdrop"], "only": ["model"]},
+                {"mesh": 0, "piece": 0, "at": [1], "paint": "two", "textures": [[-1, 1, 1, 0, 0], [8, 1, 1, 0, 0]], "colors": [[1, 1, 1, 1], [1, 1, 1, 1]], "use": ["backdrop"], "only": ["model"]},
                 {"mesh": 0, "piece": 1, "at": [1], "paint": "plain", "textures": [[-1, 1, 1, 0, 0]], "colors": [[1, 1, 1, 1]], "use": ["art"]},
                 {"mesh": 0, "piece": 2, "at": [1], "paint": "plain", "textures": [[-1, 1, 1, 0, 0]], "colors": [[1, 1, 1, 1]], "use": ["model"], "only": ["model"]},
                 {"mesh": 0, "piece": 0, "at": [1], "paint": "add", "textures": [[9, 1, 1, 0, 0]], "colors": [[1, 1, 1, 0.5]]}
@@ -138,11 +138,9 @@ class CardFaceTest {
 
     @Test
     fun `a diamond card has a scene instead of its art`() {
-        val layers = list.layers(card().face(CardLook()), ArtVersion.DIAMOND, backdrop = listOf(0.1f, 0.2f, 0.3f))
-        assertEquals(listOf(7, CardLayer.MODEL, 9), layers.map { it.first })
-        assertEquals(listOf(true, false, false), layers.map { it.isBackdrop })
-        assertEquals(listOf(0.1f, 0.2f, 0.3f, 1f), layers.first().color)
-        assertEquals(listOf(7, 8, 9), layers.flatMap { it.textures })
+        val layers = list.layers(card().face(CardLook()), ArtVersion.DIAMOND)
+        assertEquals(listOf(CardLayer.BACKDROP, CardLayer.MODEL, 9), layers.map { it.first })
+        assertEquals(listOf(8, 9), layers.flatMap { it.textures })
         assertEquals(PartPaint.ADD, layers.last().paint)
     }
 

@@ -1,9 +1,9 @@
 package io.github.ih8legal.hearthsounds.models
 
-import io.github.ih8legal.hearthsounds.art.TextureSource
 import io.github.ih8legal.hearthsounds.cards.CardPictures
 import io.github.ih8legal.hearthsounds.cards.DiamondFrame
 import io.github.ih8legal.hearthsounds.cards.LoadedMesh
+import io.github.ih8legal.hearthsounds.cards.LoadedPixels
 import io.github.ih8legal.hearthsounds.cards.directBuffer
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
@@ -12,7 +12,6 @@ import io.github.ih8legal.hearthsounds.data.Loads
 import io.github.ih8legal.hearthsounds.data.PartStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -21,18 +20,12 @@ import java.nio.ByteBuffer
 class DiamondScene(
     val model: Model,
     val frame: DiamondFrame,
-    val textures: Map<Int, ModelTexture>,
+    val textures: Map<Int, LoadedPixels>,
     val meshes: Map<Int, ModelPoints>,
 ) {
     /** The full screen goes on where the card's page was. */
     val clock = ModelClock(model.length, model.idle)
 }
-
-/** A texture's pixels, the lowest row first. */
-class ModelTexture(
-    val source: TextureSource,
-    val pixels: ByteBuffer,
-)
 
 /** The points and corners of a mesh. */
 class ModelPoints(
@@ -74,33 +67,30 @@ class DiamondCards(
         coroutineScope {
             val model = list.model(card.id) ?: throw IOException("The list has no scene for ${card.id}")
 
-            suspend fun <T> all(
-                numbers: Set<Int>,
-                load: suspend (Int) -> T,
-            ): Map<Int, T> = numbers.map { async { it to load(it) } }.awaitAll().toMap()
-
             val textures =
-                async {
-                    all(model.textures) { number ->
+                (model.textures + listOfNotNull(model.backdrop)).associateWith { number ->
+                    async {
                         val source = list.texture(number)
-                        ModelTexture(source, parts.load(source.place, list.servers) { directBuffer(source.pixels(it)) })
+                        LoadedPixels(source, parts.load(source.place, list.servers) { directBuffer(source.pixels(it)) })
                     }
                 }
             val meshes = (model.meshes + listOfNotNull(model.plane, model.wall)).associateWith(list::mesh)
             val pieces =
-                all(meshes.values.flatMapTo(mutableSetOf()) { listOf(it.pointsPiece, it.cornersPiece) }) { number ->
-                    parts.load(list.piece(number), list.servers) { it }
-                }
+                meshes.values
+                    .flatMapTo(mutableSetOf()) { listOf(it.pointsPiece, it.cornersPiece) }
+                    .associateWith { number -> async { parts.load(list.piece(number), list.servers) { it } } }
+                    .mapValues { (_, piece) -> piece.await() }
 
             fun own(number: Int?): LoadedMesh? =
                 number?.let(meshes::getValue)?.let {
                     LoadedMesh(it.asMesh(), pieces.getValue(it.pointsPiece), pieces.getValue(it.cornersPiece))
                 }
-            val frame = pictures.diamondFrame(card, index, width, model.backdrop, window = own(model.plane), wall = own(model.wall))
+            val backdrop = model.backdrop?.let(textures::getValue)?.await()
+            val frame = pictures.diamondFrame(card, index, width, backdrop, window = own(model.plane), wall = own(model.wall))
             DiamondScene(
                 model = model,
                 frame = frame,
-                textures = textures.await(),
+                textures = model.textures.associateWith { textures.getValue(it).await() },
                 meshes =
                     model.meshes.associateWith { number ->
                         val mesh = meshes.getValue(number)
