@@ -11,6 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.ih8legal.hearthsounds.art.ArtVersion
 import io.github.ih8legal.hearthsounds.cards.CardBox
 import io.github.ih8legal.hearthsounds.cards.DiamondFrame
+import io.github.ih8legal.hearthsounds.cards.LoadedPixels
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.models.DiamondScene
 import io.github.ih8legal.hearthsounds.models.DiamondStage
@@ -20,7 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.nio.ByteBuffer
 
-/** Scratch: on which diamond cards the color behind the scene can be seen. */
+/** Scratch: on which diamond cards what is behind the scene can be seen. */
 @RunWith(AndroidJUnit4::class)
 class BackdropTest {
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as App
@@ -47,15 +48,18 @@ class BackdropTest {
         throw AssertionError("Nothing was drawn")
     }
 
+    private fun high(width: Int) = Math.round(width / CardBox.RATIO)
+
     private fun draw(
         scene: DiamondScene,
+        width: Int,
         shares: List<Double>,
     ): List<Bitmap> {
-        val reader = ImageReader.newInstance(WIDTH, HEIGHT, PixelFormat.RGBA_8888, 2)
+        val reader = ImageReader.newInstance(width, high(width), PixelFormat.RGBA_8888, 2)
         val stage = DiamondStage(reader.surface, scene)
         val out =
             shares.map {
-                stage.draw(WIDTH, HEIGHT, scene.model.length * it, 1.0)
+                stage.draw(width, high(width), scene.model.length * it, 1.0)
                 reader.next()
             }
         stage.close()
@@ -63,46 +67,56 @@ class BackdropTest {
         return out
     }
 
+    private fun DiamondScene.with(frame: DiamondFrame) = DiamondScene(model, frame, textures, meshes)
+
     @Test
     fun whereItCanBeSeen() =
         runBlocking {
-            val found = mutableListOf<Triple<Int, String, List<Bitmap>>>()
-            val seen = mutableSetOf<String>()
             for (card in index.cards.filter { ArtVersion.DIAMOND in ArtVersion.of(it) }) {
-                val scene = runCatching { app.diamonds.load(card, index, WIDTH) }.getOrElse {
+                val scene = runCatching { app.diamonds.load(card, index, SMALL) }.getOrElse {
                     Phone.report("ODD ${card.id} $it")
                     null
                 } ?: continue
-                val behind = scene.frame.behind
-                val pixels = IntArray(behind.width * behind.height)
-                behind.getPixels(pixels, 0, behind.width, 0, 0, behind.width, behind.height)
-                val visible = pixels.count { Color.alpha(it) > 250 }
-                val magenta = Bitmap.createBitmap(IntArray(pixels.size) { if (Color.alpha(pixels[it]) > 250) Color.MAGENTA else 0 }, behind.width, behind.height, Bitmap.Config.ARGB_8888)
-                val changed = DiamondScene(scene.model, DiamondFrame(magenta, scene.frame.front, scene.frame.window), scene.textures, scene.meshes)
-                val drawn = draw(changed, listOf(0.02, 0.6))
+                val any = scene.textures.values.minBy { it.source.width * it.source.height }.source
+                val bytes = ByteBuffer.allocateDirect(any.width * any.height * 4)
+                repeat(any.width * any.height) { bytes.put(-1).put(0).put(-1).put(-1) }
+                bytes.rewind()
+                val marked = app.cards.diamondFrame(card, index, SMALL, LoadedPixels(any, bytes), null, null)
+                val shares = listOf(0.02, 0.35, 0.65)
                 val counts =
-                    drawn.map { picture ->
-                        val own = IntArray(WIDTH * HEIGHT)
-                        picture.getPixels(own, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
-                        own.count { Color.red(it) > 200 && Color.blue(it) > 200 && Color.green(it) < 60 && Color.alpha(it) > 250 }
+                    draw(scene.with(DiamondFrame(marked.behind, scene.frame.front, scene.frame.window)), SMALL, shares).map { picture ->
+                        val own = IntArray(picture.width * picture.height)
+                        picture.getPixels(own, 0, picture.width, 0, 0, picture.width, picture.height)
+                        own.count { Color.red(it) > 60 && Color.blue(it) > 60 && Color.green(it) * 3 < minOf(Color.red(it), Color.blue(it)) && Color.alpha(it) > 250 }
                     }
-                Phone.report("SEEN ${card.id} ${card.name}: $counts of $visible, backdrop ${scene.model.backdrop}, plane ${scene.model.plane}")
-                if (counts.max() > 60) found += Triple(counts.max(), card.id, drawn + draw(scene, listOf(0.02, 0.6)))
-            }
-            for ((k, part) in found.sortedByDescending { it.first }.take(36).chunked(12).withIndex()) {
-                val sheet = Bitmap.createBitmap(8 * WIDTH, 6 * HEIGHT, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(sheet)
-                canvas.drawColor(Color.rgb(245, 230, 200))
-                part.forEachIndexed { i, (_, _, pictures) ->
-                    pictures.forEachIndexed { j, picture -> canvas.drawBitmap(picture, (i % 2 * 4 + j) * WIDTH.toFloat(), i / 2 * HEIGHT.toFloat(), null) }
-                }
-                Phone.report("SHEET $k ${part.map { it.second to it.first }}")
-                Phone.save(sheet, "80-backdrop-$k-large")
+                val plain =
+                    draw(scene.with(DiamondFrame(app.cards.diamondFrame(card, index, SMALL, null, null, null).behind, scene.frame.front, scene.frame.window)), SMALL, shares).map { picture ->
+                        val own = IntArray(picture.width * picture.height)
+                        picture.getPixels(own, 0, picture.width, 0, 0, picture.width, picture.height)
+                        own.count { Color.red(it) > 60 && Color.blue(it) > 60 && Color.green(it) * 3 < minOf(Color.red(it), Color.blue(it)) && Color.alpha(it) > 250 }
+                    }
+                Phone.report("SEEN ${card.id} ${card.name}: ${counts.zip(plain) { a, b -> a - b }}, backdrop ${scene.model.backdrop}, plane ${scene.model.plane}, wall ${scene.model.wall}")
             }
         }
 
+    @Test
+    fun largePictures() =
+        runBlocking {
+            val sheet = Bitmap.createBitmap(3 * LARGE, 3 * high(LARGE), Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(sheet)
+            canvas.drawColor(Color.rgb(245, 230, 200))
+            LOOK.forEachIndexed { i, id ->
+                val card = checkNotNull(index.card(id.removeSuffix("+")))
+                var scene = app.diamonds.load(card, index, LARGE)
+                if (id.endsWith("+")) scene = scene.with(app.cards.diamondFrame(card, index, LARGE, null, null, null))
+                canvas.drawBitmap(draw(scene, LARGE, listOf(0.02)).single(), i % 3 * LARGE.toFloat(), i / 3 * high(LARGE).toFloat(), null)
+            }
+            Phone.save(sheet, "81-behind-large")
+        }
+
     private companion object {
-        const val WIDTH = 300
-        val HEIGHT = Math.round(WIDTH / CardBox.RATIO)
+        const val SMALL = 300
+        const val LARGE = 800
+        val LOOK = listOf("SW_081", "SW_448", "BAR_048", "BAR_078", "SCH_351", "EX1_298", "FP1_030", "BE_259", "BE_259+")
     }
 }
