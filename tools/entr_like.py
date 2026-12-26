@@ -51,11 +51,13 @@ class Shower:
                     self.points[n] = {"at": at, "uv": uv, "normal": np.tile(np.array([[0, 0, -1] if n == -1 else [0, 1, 0]], "f4"), (4, 1))}, np.array([0, 2, 1, 1, 2, 3], "u4"), [[0, 6]]
                 else:
                     m = self.d["meshes"][n]; piece, start, size, count = m["points"]; raw = np.frombuffer(self.piece(piece), np.uint8)[start:start + size]; got = {}
-                    for f, many in (("at", 3), ("uv", 2), ("uv2", 2), ("tint", 4), ("normal", 3)):
+                    for f, many in (("at", 3), ("uv", 2), ("uv2", 2), ("tint", 4), ("normal", 3), ("weights", 0), ("holders", 0)):
                         if f in m:
-                            b, s, each = m[f]; idx = b + np.arange(count)[:, None] * each + np.arange(s * many)[None]; v = raw[idx].copy(); got[f] = v.view("<f4") if s == 4 else v.view("<f2").astype("f4") if s == 2 else v.astype("f4") / 255
+                            b, s, each = m[f][:3]; many = many or m[f][3]; idx = b + np.arange(count)[:, None] * each + np.arange(s * many)[None]; v = raw[idx].copy(); got[f] = v.view("<u4" if s == 4 else "<u2" if s == 2 else "u1").astype("f4") if f == "holders" else v.view("<f4") if s == 4 else v.view("<f2").astype("f4") if s == 2 else v.astype("f4") / 255
                     piece, start, size = m["corners"]; total = max(a + c for a, c in m["pieces"]); self.points[n] = got, np.frombuffer(self.piece(piece), "<u4" if size == 4 else "<u2", total, start).astype("u4"), m["pieces"]
-            got, idx, _ = self.points[n]; bufs = [(self.gl.buffer(np.ascontiguousarray(got[f]).tobytes()), f"{got[f].shape[1]}f", f) for f in got if f in prog]
+            got, idx, _ = self.points[n]
+            if "holders" in got and "weights" not in got: got["weights"] = np.ones((len(got["at"]), 1), "f4")
+            bufs = [(self.gl.buffer(np.ascontiguousarray(got[f]).tobytes()), f"{got[f].shape[1]}f", f) for f in got if f in prog]
             self.vaos[key] = self.gl.vertex_array(prog, bufs, self.gl.buffer(idx.tobytes())); self.has[key] = set(got)
         return self.vaos[key], self.points[n][2]
     def piece(self, n):
@@ -81,7 +83,7 @@ class Shower:
                 if only is not None and i not in only: continue
                 t = self.d["things"][i]; paint = t["paint"]
                 if i not in progs:
-                    try: progs[i] = g.program(vert, p["programs"][i]["fragment"])
+                    try: progs[i] = g.program(p["vertexWithBones"] if t.get("bones") else vert, p["programs"][i]["fragment"])
                     except Exception as e: print("PROGRAM", i, repr(e)[:600]); progs[i] = None
                 prog = progs[i]
                 if not prog: continue
@@ -89,6 +91,8 @@ class Shower:
                 for k in range(3): self.set(prog, f"place{k}", place[k * 4:k * 4 + 4])
                 self.set(prog, "view", self.view); self.set(prog, "near", [1 / 32]); self.set(prog, "tone", d.get("tone") or [1, 1, 1, 1]); self.set(prog, "tape", [0, 1, 1, 1]); self.set(prog, "frames", [0, 0])
                 for name, v in d["numbers"].items(): self.set(prog, name, v)
+                if d.get("bones") and "bones" in prog:
+                    b = np.zeros(900, "f4"); b[:len(d["bones"])] = d["bones"]; prog["bones"].write(b.tobytes()); prog["held"].value = self.d["meshes"][t["mesh"]]["holders"][3]
                 for unit, (name, n) in enumerate(p["programs"][i]["textures"].items()): 
                     if name in prog: self.texture(n).use(unit); prog[name].value = unit
                 if "recording" in prog: prog["recording"].value = 15
@@ -105,7 +109,7 @@ class Shower:
                     va, pieces = self.mesh(t["mesh"], prog); a, n = pieces[min(t.get("piece", 0), len(pieces) - 1)]
                     va.render(moderngl.TRIANGLES, n, first=a)
             self.fbo.color_mask = (True,) * 4; self.fbo.depth_mask = True; g.copy_framebuffer(self.flat, self.fbo); im = np.frombuffer(self.flat.read(components=4), np.uint8).reshape(self.size[1], self.size[0], 4)[::-1].astype("f4") / 255
-            board = np.array(backdrop, "f4")[None, None] * (1 - .12 * ((np.indices(self.size[::-1]).sum(0) // 24) % 2))[..., None]; pic = np.clip(im[..., :3] + board * (1 - im[..., 3:]), 0, 1); out.append((f["time"], Image.fromarray((pic * 255).astype("u1"))))
+            board = np.array(backdrop, "f4")[None, None] * np.array(f.get("shade") or [1, 1, 1], "f4") * (1 - .12 * ((np.indices(self.size[::-1]).sum(0) // 24) % 2))[..., None]; pic = np.clip(im[..., :3] + board * (1 - im[..., 3:]), 0, 1); out.append((f["time"], Image.fromarray((pic * 255).astype("u1"))))
         for t in self.tex.values(): t.release()
         return out
 def sheet(frames, across=6, title=""):

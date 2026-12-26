@@ -35,6 +35,7 @@ from model_motion import (
     curve_at,
     moments,
 )
+from particles import gradient
 from spell_effects import Cast, Heard, Reading, read_things, references
 
 ACTOR, ORIGIN = "actor", "origin"
@@ -44,6 +45,8 @@ IDENTITY = [0, 0, 0, 1]
 STAYS = ([0, 0, 0], IDENTITY, [1, 1, 1])
 # Where the middle of the board is in the game's world. Things that cover all of it are put there.
 CENTER = [-7.79, -0.05, -5.46]
+# How bright the game's boards are. Each has its own color, but they are all close to this one.
+AMBIENT = {"r": 0.87, "g": 0.84, "b": 0.82, "a": 1}
 
 
 def last(events, time, usual=None):
@@ -409,6 +412,31 @@ class Stage(Cast):
         if isinstance(thing, int):
             self.show.start_timeline(thing, now)
 
+    def do_SetTimelineEnabled(self, given, now):
+        if self.now(given.get("enableTimeline"), now, True):
+            self.do_TimelinePlay(given, now)
+
+    def do_EnableBehaviour(self, given, now):
+        """An animator that is switched on starts with what it does first."""
+        thing = self.thing(given.get("component"))
+        if isinstance(thing, int) and self.now(given.get("enable"), now) and self._is_animator(given.get("component")):
+            self.show.start_animator(thing, now)
+
+    def do_SetProperty(self, given, now):
+        what = given.get("targetProperty") or {}
+        if what.get("PropertyName") == "enabled" and what.get("BoolParameter"):
+            self.do_EnableBehaviour({"component": what.get("TargetObject"), "enable": True}, now)
+
+    def _is_animator(self, given):
+        return isinstance(given, tuple) and not given[0] and self.show.kind(given[1]) == "Animator"
+
+    def do_SetAnimatorTrigger(self, given, now):
+        thing, name = self.thing(given.get("gameObject")), self.now(given.get("trigger"), now, "")
+        if isinstance(thing, int):
+            animation = self.show.triggered(thing, name)
+            if animation:
+                self.show.start(now, thing, animation)
+
     def _animate(self, name, given, now):
         thing, animation = self.thing(given.get("gameObject") or given.get("m_GameObject")), self.animation(name, given)
         if animation:
@@ -506,7 +534,21 @@ class Stage(Cast):
             given, now, self.now(given.get("namedFloat"), now, ""), self.value(given.get("floatValue")), things
         )
 
-    # The camera and the end
+    # The camera, the board and the end
+
+    def do_GetBoardAmbientColorAction(self, given, now):
+        self._set(given.get("m_Color"), now, lambda _: AMBIENT)
+
+    do_GetAmbientColorAction = do_GetBoardAmbientColorAction
+
+    def do_SetAmbientColorAction(self, given, now):
+        """This makes the whole board darker, or gives it another color."""
+        change = Change(now, None, None, self.value(given.get("m_Color"), AMBIENT))
+        self.show.ambient.append(change)
+        if given.get("m_EveryFrame"):
+            self.changes.append(change)
+        else:
+            change.until = now
 
     def do_MainCameraShakerAction(self, given, now):
         amount = self.now(given.get("m_Amount"), now, {})
@@ -589,13 +631,17 @@ def inside_of(animation, time):
     return animation.begins + (time % lasts if animation.repeats else min(max(time, 0), lasts))
 
 
+# What matters of an entrance's prefab, apart from what a model has too
+READ = {"ParticleSystem", "ParticleSystemRenderer", "PlayableDirector", "Animation", "SkinnedMeshRenderer", "MeshFilter"}
+
+
 class Thing(Node):
     """A thing of an entrance's prefab. Unlike the ones of a model, it can have particles and older animations."""
 
     def __init__(self, *about):
         super().__init__(*about)
         self.system = self.face = None
-        self.old, self.starts_with, self.bones = [], None, []
+        self.old, self.starts_with = [], None
         self.fudge = 0
 
 
@@ -616,19 +662,26 @@ class Show(Scene):
         self.poses = collections.defaultdict(events)
         self.controlled = events()  # {thing: [[from, to], ...]} for what a timeline switches on
         self.names = {}  # {thing: {name: an animation that was added to it}}
-        self.shakes, self.shades = [], []
+        self.shakes, self.shades, self.ambient = [], [], []
         self._begun, self._clips = set(), {}
         self._known, self._woken, self._settled = {}, {}, False
         effect = Reading(parts.file(thing[0])).effect(thing[1])
         self.sounds = effect["sounds"]
         self.stage = Stage(self, self._heard_there(thing, effect), parts.beside)
+        waiting = []
         for i, node in enumerate(self.nodes):
-            if node.director and node.director.get("m_InitialState") == 1:
-                self.start_timeline(i, 0)
+            if node.director and node.director["m_Enabled"] and node.director.get("m_InitialState") == 1:
+                if self._is_on(node):
+                    self.start_timeline(i, 0)
+                else:
+                    waiting.append(i)
             first = self.state(i, None) if node.animates else self.old_animation(i, "") if node.starts_with else None
             if first:
                 self.started[i].append((-math.inf, first))
         self.stage.play(thing, 0)
+        for i in waiting:  # These start when they are switched on.
+            for wakes in self.wakes(i)[:1]:
+                self.start_timeline(i, wakes)
         self._settled = True
         rests = [t for t in (self.actor.rests, self.stage.finished) if t is not None]
         self.lands = max(rests, default=0)
@@ -651,17 +704,19 @@ class Show(Scene):
         return Thing(*about)
 
     def _component(self, node, kind, place):
-        if kind not in ("ParticleSystem", "ParticleSystemRenderer", "Animation", "SkinnedMeshRenderer", "MeshFilter"):
+        if kind not in READ:
             return
         tree = self.parts.file(self.file).tree(place)
-        if kind == "ParticleSystem":
+        if kind == "PlayableDirector":
+            node.director = tree  # The machine can switch it on later.
+        elif kind == "ParticleSystem":
             node.system = tree
         elif kind == "ParticleSystemRenderer":
             node.face, node.drawn, node.order = tree, bool(tree["m_Enabled"]), tree["m_SortingOrder"]
             node.materials = [self.parts.follow(self.file, m) for m in tree["m_Materials"]]
             node.fudge = tree["m_SortingFudge"]
             if tree["m_RenderMode"] == 4:
-                node.mesh = self._mesh(tree["m_Mesh"])
+                node.mesh = self.mesh(tree["m_Mesh"])
         elif kind == "Animation":
             node.old = [ref for ref in (tree["m_Animation"], *tree["m_Animations"]) if ref["m_PathID"]]
             node.starts_with = bool(
@@ -670,9 +725,9 @@ class Show(Scene):
         elif kind == "SkinnedMeshRenderer":
             node.bones = tree["m_Bones"]
         elif not node.mesh:
-            node.mesh = self._mesh(tree["m_Mesh"])
+            node.mesh = self.mesh(tree["m_Mesh"])
 
-    def _mesh(self, reference):
+    def mesh(self, reference):
         """A mesh, or the number of one of Unity's own."""
         return (
             self.parts.follow(self.file, reference) if self._is_ours(reference) else BUILT_IN.get(reference["m_PathID"])
@@ -683,6 +738,9 @@ class Show(Scene):
 
     def by_place(self, place):
         return self._by_place.get(place)
+
+    def kind(self, place):
+        return self.parts.file(self.file).kind(place)
 
     def below(self, i):
         """A thing and everything below it."""
@@ -700,6 +758,24 @@ class Show(Scene):
 
     def state(self, i, name):
         return self._animation(i, name)
+
+    def triggered(self, i, trigger):
+        """What an animator goes on with after a trigger. The way there starts at its first state, or at any."""
+        controller = self.nodes[i].controller
+        tree = self.parts.tree(controller) if controller else {}
+        for machine in ((tree.get("m_Controller") or {}).get("m_StateMachineArray") or [])[:1]:
+            states, first = machine["data"]["m_StateConstantArray"], machine["data"]["m_DefaultState"]
+            ways = states[first]["data"]["m_TransitionConstantArray"] if first < len(states) else []
+            for way in [*ways, *machine["data"].get("m_AnyStateTransitionConstantArray", [])]:
+                asked = [one["data"]["m_EventID"] for one in way["data"]["m_ConditionConstantArray"]]
+                if crc(trigger) in asked and way["data"]["m_DestinationState"] < len(states):
+                    return self._animation(i, number=way["data"]["m_DestinationState"])
+        return None
+
+    def start_animator(self, i, now):
+        first = self.state(i, None)
+        if first:
+            self.start(now, i, first)
 
     def old_animation(self, thing, name):
         """The older animation with a name that is on a thing. Without a name, it is its first."""
@@ -798,7 +874,8 @@ class Show(Scene):
                 keys = about["m_IntensityCurve"]["m_Curve"]
                 self.shake(clip.begins, clip.length, about["m_Amount"], lambda x, keys=keys: curve_at(keys, x))
             elif script == "CameraOverlayTrack":
-                self.shades.append((clip.begins, clip.length, fields["template"]))
+                _, at = gradient(fields["template"]["m_ambientColor"])
+                self.shades.append((clip.begins, clip.length, at))
             elif script == "ActivationTrack" and thing is not None:
                 self.controlled[thing].append([clip.begins, ends])
             elif script == "MaterialModifierTrack":
@@ -807,6 +884,17 @@ class Show(Scene):
                 self.odd[f"track {script}"] += 1
         if script in ("AnimationTrack", "MaterialModifierTrack"):
             super()._track(script, tree, thing, clips, director)
+
+    def shade(self, time):
+        """What the board's colors are multiplied with."""
+        now = last([(change.clip.begins, change) for change in self.ambient], time)
+        color = now.at(time) if now else AMBIENT
+        out = [color[c] / AMBIENT[c] for c in "rgb"]
+        for begins, lasts, at in self.shades:
+            if begins <= time < begins + lasts:
+                *found, much = at((time - begins) / lasts)
+                out = [n * (1 - much + much * c) for n, c in zip(out, found)]
+        return out
 
     # Where things are
 

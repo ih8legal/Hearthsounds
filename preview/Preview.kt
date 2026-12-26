@@ -25,11 +25,12 @@ fun main(args: Array<String>) {
                 show.goTo(moment)
                 addJsonObject {
                     put("time", moment)
+                    entrance.shade?.let { put("shade", JsonArray(it.at(moment).map(::JsonPrimitive))) }
                     put("card", if (entrance.card.isThere(moment)) JsonArray(entrance.card.place(moment).map(::JsonPrimitive)) else JsonNull)
                     putJsonArray("draws") {
                         fun numbers(i: Int) = JsonObject(programs[i].numbers(moment, moment).mapValues { (_, v) -> JsonArray(v.map(::JsonPrimitive)) })
                         show.paint(object : EntrancePainter {
-                            override fun mesh(thing: Int, place: FloatArray, tone: FloatArray) { addJsonObject { put("thing", thing); put("place", JsonArray(place.map(::JsonPrimitive))); put("tone", JsonArray(tone.map(::JsonPrimitive))); put("numbers", numbers(thing)) } }
+                            override fun mesh(thing: Int, place: FloatArray, tone: FloatArray) { addJsonObject { put("thing", thing); put("place", JsonArray(place.map(::JsonPrimitive))); put("tone", JsonArray(tone.map(::JsonPrimitive))); put("numbers", numbers(thing)); entrance.things[thing].bones?.let { all -> put("bones", JsonArray(all.flatMap { (it?.at(moment) ?: FloatArray(12)).toList() }.map(::JsonPrimitive))) } } }
                             override fun squares(thing: Int, corners: FloatArray, count: Int) {
                                 val size = count * 4 * EntrancePainter.CORNER; most += count
                                 val b = ByteBuffer.allocate(size * 4).order(ByteOrder.LITTLE_ENDIAN); for (k in 0 until size) b.putFloat(corners[k]); floats.write(b.array())
@@ -41,7 +42,7 @@ fun main(args: Array<String>) {
             }
         }
         val out = buildJsonObject {
-            put("vertex", ModelProgram.VERTEX)
+            put("vertex", ModelProgram.VERTEX); put("vertexWithBones", ModelProgram.VERTEX_WITH_BONES)
             putJsonArray("programs") { for (p in programs) addJsonObject { put("fragment", p.fragment); putJsonObject("textures") { p.textures.forEach { (k, v) -> put(k, v) } } } }
             put("frames", frames)
         }

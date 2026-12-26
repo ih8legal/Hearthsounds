@@ -300,8 +300,8 @@ class Scene:
         recordings = {n: node.recording for n, node in enumerate(self.nodes) if node.recording and self._is_on(node)}
         read_machine(self.nodes[i].machine, thing, recordings, self._animation, self.timeline)
 
-    def _animation(self, i, state=None):
-        """What the animator on a thing plays in its state with this name, or else first."""
+    def _animation(self, i, state=None, number=None):
+        """What the animator on a thing plays in its state with this name or number, or else first."""
         controller = self.nodes[i].controller
         if not controller:
             return None
@@ -311,7 +311,9 @@ class Scene:
         which = 0
         if machine:
             states, first = machine[0]["data"]["m_StateConstantArray"], machine[0]["data"]["m_DefaultState"]
-            if state:
+            if number is not None:
+                first = number
+            elif state:
                 names = [one["data"]["m_NameID"] for one in states]
                 first = names.index(crc(state)) if crc(state) in names else len(states)
             blends = states[first]["data"]["m_BlendTreeConstantArray"] if first < len(states) else []
@@ -394,8 +396,10 @@ class Materials:
     def __getitem__(self, thing):
         if thing not in self._known:
             tree = self._parts.tree(thing)
-            saved = tree["m_SavedProperties"]
-            shader = self._shader(self._parts.follow(thing[0], tree["m_Shader"]))
+            saved, program = tree["m_SavedProperties"], self._parts.follow(thing[0], tree["m_Shader"])
+            if not program:
+                raise ValueError(f"the material {tree['m_Name']} has no program")
+            shader = self._shader(program)
             slots = {}
             for name, slot in saved["m_TexEnvs"]:
                 found = self._parts.follow(thing[0], slot["m_Texture"])
@@ -524,6 +528,14 @@ def windows(shows, length):
     return [rounded([a * length / count, b * length / count], 3) for a, b in zip(edges[::2], edges[1::2])]
 
 
+def corners_with(bounds, at):
+    """Where a matrix puts the middle of something, and how far it goes in each direction then."""
+    middle, extent = bounds
+    rows = [at[row * 4 : row * 4 + 4] for row in range(3)]
+    out = [sum(n * m for n, m in zip(row, middle)) + row[3] for row in rows]
+    return out + [n * wide for row in rows for n, wide in zip(row, extent)]
+
+
 class Models:
     """Makes the list."""
 
@@ -617,10 +629,7 @@ class Models:
         if mesh not in self._bounds:
             around = self.parts.tree(mesh)["m_LocalAABB"]
             self._bounds[mesh] = [[*around[field].values()] for field in ("m_Center", "m_Extent")]
-        middle, extent = self._bounds[mesh]
-        rows = [at[row * 4 : row * 4 + 4] for row in range(3)]
-        out = [sum(n * m for n, m in zip(row, middle)) + row[3] for row in rows]
-        return out + [n * wide for row in rows for n, wide in zip(row, extent)]
+        return corners_with(self._bounds[mesh], at)
 
     def _thing(self, scene, i, piece, material, times):
         numbers = [scene.material(i, piece, material, time) for time in times]

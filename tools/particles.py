@@ -24,7 +24,12 @@ degrees for shapes and in radians for the particles themselves:
 - spinsBySpeed: {turn, from, to}: how fast it turns, for its speed between those two.
 - subs: [{system, dies, takes, likely}, ...]: other systems that start at a particle, or where it dies, and what they take
   along: 1 for its color, 2 for its size, 4 for its turn, or the sum.
-- trail: {life, width, ratio, ...}: a ribbon that a particle leaves behind.
+- trail: the ribbons that its particles leave behind. ribbon: there is only one, through all of them. ratio: the share of
+  particles that have one. life: for how much of a particle's life it stays where the particle was. apart: how far the
+  places are from each other that it goes through. tiles: how its texture lies on it: 0 once for all of it, 1 once for
+  each unit, 2 once with the same share for each place, 3 once for each place. dies: it is gone as soon as its particle
+  is. bySize and tinted: it is as wide as the particle, and has its color. fades: its color over the particle's life.
+  width and color: from the particle to its other end.
 - face: how it is painted: {mode, align, pivot, stretch, flip, largest}. The modes are 0 for a square that looks at us, 1 for
   one that is stretched along its way, 2 for one that lies flat, 3 for one that stands, and 4 for a mesh.
 
@@ -51,6 +56,7 @@ CONSTANT, CURVE, TWO_CURVES, TWO_CONSTANTS = range(4)
 COLOR, GRADIENT, TWO_COLORS, TWO_GRADIENTS, ANY_COLOR = range(5)
 STEPS = 32
 MOST = 5  # digits
+ON_A_MESH = 6  # Unity's number for the shape where particles begin on a mesh
 
 
 def number(value, digits=MOST):
@@ -99,8 +105,9 @@ def curves(fields, separate, first, others, times=1):
     return {axis: curve(fields[name], times) for axis, name in zip("xyz", others)}
 
 
-def _gradient(fields):
-    """Unity keeps up to eight colors and eight alphas, with their times from 0 to 65535."""
+def gradient(fields):
+    """The times that matter in one of Unity's color gradients, and a function that gives the color at a time, all from
+    0 to 1. Unity keeps up to eight colors and eight alphas for that, with their times from 0 to 65535."""
     own = [fields[f"key{i}"] for i in range(8)]
     colors = [(fields[f"ctime{i}"] / 65535, [own[i][c] for c in "rgb"]) for i in range(fields["m_NumColorKeys"])]
     alphas = [(fields[f"atime{i}"] / 65535, [own[i]["a"]]) for i in range(fields["m_NumAlphaKeys"])]
@@ -128,9 +135,9 @@ def color(field):
         return high
     if state == TWO_COLORS:
         return high if low == high else [[0, *low, *high]]
-    found = [_gradient(field["maxGradient"])]
+    found = [gradient(field["maxGradient"])]
     if state == TWO_GRADIENTS:
-        found.insert(0, _gradient(field["minGradient"]))
+        found.insert(0, gradient(field["minGradient"]))
     times = sorted(set().union(*(times for times, _ in found)))
     made = rows(times, [[x for _, at in found for x in at(time)] for time in times], 0.004)
     if state == ANY_COLOR:
@@ -261,17 +268,19 @@ def _sheet(fields):
     return out
 
 
-def _trail(fields):
+def trail(fields):
+    """The ribbon that a system's particles leave behind, or None."""
+    fields = fields["TrailModule"]
+    if not fields["enabled"]:
+        return None
     out = {
         "ribbon": fields["mode"] == 1,
         "ratio": number(fields["ratio"]),
         "life": curve(fields["lifetime"]),
         "apart": number(fields["minVertexDistance"]),
         "tiles": fields["textureMode"],
-        "world": bool(fields["worldSpace"]),
         "dies": bool(fields["dieWithParticles"]),
         "bySize": bool(fields["sizeAffectsWidth"]),
-        "bySizeLife": bool(fields["sizeAffectsLifetime"]),
         "tinted": bool(fields["inheritParticleColor"]),
         "fades": color(fields["colorOverLifetime"]),
         "width": curve(fields["widthOverTrail"]),
@@ -346,7 +355,6 @@ def system(fields):
         "inherits": lambda m: {"share": curve(m["m_Curve"])} | ({"always": True} if m["m_Mode"] == 1 else {}),
         "noise": _noise,
         "sheet": _sheet,
-        "trail": _trail,
         "spinsBySpeed": lambda m: {
             "turn": curve(m["curve"]),
             "from": number(m["range"]["x"]),
@@ -355,7 +363,7 @@ def system(fields):
     }
     names = {"grows": "Size", "spins": "Rotation", "fades": "Color", "moves": "Velocity", "pulls": "Force"}
     names |= {"brakes": "ClampVelocity", "inherits": "InheritVelocity", "noise": "Noise", "sheet": "UV"}
-    names |= {"trail": "Trail", "spinsBySpeed": "RotationBySpeed"}
+    names |= {"spinsBySpeed": "RotationBySpeed"}
     for name, make in made.items():
         found = module(names[name])
         value = make(found) if found else None

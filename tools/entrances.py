@@ -41,12 +41,14 @@ import sys
 import traceback
 
 import particles
-from card_frames import rounded
+from card_frames import NOWHERE, rounded
 from card_links import number, read_tables
-from diamond_models import Models, changes, digits, moments, windows
+from card_frames import times as put_in
+from diamond_models import Models, changes, corners_with, digits, moments, windows
 from entrance_show import ACTOR, LONGEST, Show
 from game_files import Game, check, unpack
 from game_parts import Lists, Parts
+from mesh_points import NORMAL, PLACE, columns, corners_of, held, scattered
 from model_paints import is_known
 from unity_file import Reader, UnityFile
 
@@ -56,6 +58,14 @@ FINE = 0.008  # the app shows about 140 pixels for each unit
 SEE_THROUGH = 2500  # The game paints everything with a higher number after the solid things, the farthest first.
 FLAT_SQUARE, BIG_SQUARE = -1, -2
 BOUNDS = {FLAT_SQUARE: ([0, 0, 0], [0.5, 0.5, 0]), BIG_SQUARE: ([0, 0, 0], [5, 0, 5])}
+# Their corners, and which way these face
+SQUARES = {
+    FLAT_SQUARE: ([[x, y, 0] for y in (-0.5, 0.5) for x in (-0.5, 0.5)], [[0, 0, -1]] * 4),
+    BIG_SQUARE: ([[x, 0, z] for z in (-5, 5) for x in (-5, 5)], [[0, 1, 0]] * 4),
+}
+STARTS = 48  # so many places are enough for particles that begin anywhere on a mesh
+MOST_BONES = 75  # as many as every phone has room for
+ONLY_TRAILS = 5  # Unity's number for particles that aren't painted themselves
 AROUND = [0, 0, 0], [1, 1, 1]  # of particles
 LOCAL_SCALE = 1
 # Unity's numbers for ways of blending: how much of the new color, and how much of the one that is there.
@@ -99,19 +109,21 @@ class Entrances(Models):
         for i, node in enumerate(show.nodes):
             if not node.materials or not (node.mesh or node.system) or not (node.drawn or i in show.visible):
                 continue
-            if node.bones:
-                self.odd["mesh with bones"] += 1
-                continue
             for made in (
                 self._particles(show, i, length, i in started) if node.system else self._meshes(show, i, length)
             ):
                 found.append((*self._order(show, i, made), i, len(found), made))
         found.sort(key=lambda one: one[:-1])
         numbers = {i: at for at, (*_, i, _, made) in enumerate(found) if "system" in made}
+        placed = {id(made): at for at, (*_, made) in enumerate(found)}
         for *_, i, _, made in found:
             own = [{"system": numbers[j]} | about for j, about in subs.get(i, ()) if j in numbers]
             if own and "system" in made:
                 made["subs"] = own
+            if "follows" in made:
+                made["follows"] = placed[id(made["follows"])]
+                if not made["plays"]:
+                    del made["plays"]
         things = [made for *_, made in found]
         for made in things:
             made.pop("queue")
@@ -130,6 +142,9 @@ class Entrances(Models):
         shakes = [[self._shake(show, time)] for time in times]
         if any(much for (much,) in shakes):
             out["shake"] = [rounded(row, 3) for row in changes(times, shakes, 0.004)]
+        shades = [show.shade(time) for time in times]
+        if any(abs(n - 1) > 0.01 for row in shades for n in row):
+            out["shade"] = [rounded(row, 3) for row in changes(times, shades, 0.01)]
         out |= {"meshes": self.lists.meshes, "textures": self.lists.textures}
         out |= {"pieces": self.lists.pieces}
         out |= {"files": [dict(zip(("key", "start"), file)) for file in self.lists.files]}
@@ -161,36 +176,71 @@ class Entrances(Models):
             near = length / len(times) * 1.01
             times = [t for t in times if any(begins - near <= t <= ends + near for begins, ends in when)]
         mesh = show.nodes[i].mesh
-        places = [show.at(i, time) for time in times] if show.moves(i) else [show.at(i, times[0])]
-        at = changes(times[: len(places)], places, FINE, [self._corners(mesh, place) for place in places])
+        bones = self._bones(show, i, times) if show.nodes[i].bones else None
+        if bones:  # They say where it is, whatever it is in.
+            at = NOWHERE
+        else:
+            places = [show.at(i, time) for time in times] if show.moves(i) else [show.at(i, times[0])]
+            at = changes(times[: len(places)], places, FINE, [self._corners(mesh, place) for place in places])
         for piece, key in enumerate(show.nodes[i].materials):
             made = key and self._made(show, i, piece, key, times)
             if made:
+                made |= {"bones": bones} if bones else {}
                 yield {"piece": piece, "at": digits(at)} | made | ({"when": when} if when else {})
+
+    def _bones(self, show, i, times):
+        """Where each bone takes what it holds. There is None for the ones that hold nothing."""
+        node = show.nodes[i]
+        tree = self.parts.tree(node.mesh)
+        found = held(tree, self._points(node.mesh, tree))
+        if not found:
+            return None
+        if max(found) >= MOST_BONES:
+            raise ValueError(f"a mesh with {max(found) + 1} bones")
+        out = []
+        for n in range(max(found) + 1):
+            bone = show.by_place(node.bones[n]["m_PathID"]) if n in found and n < len(node.bones) else None
+            if bone is None:
+                out.append(None if n not in found else NOWHERE)
+                continue
+            back = [tree["m_BindPose"][n][f"e{row}{column}"] for row in range(3) for column in range(4)]
+            own = times if show.moves(bone) else times[:1]
+            places = [put_in(show.at(bone, time), back) for time in own]
+            out.append(digits(changes(own, places, FINE, [corners_with(found[n], place) for place in places])))
+        return out
 
     def _particles(self, show, i, length, is_started):
         """@param is_started: it only makes particles where another one's are"""
         node = show.nodes[i]
-        system, key = particles.system(node.system), node.materials[0]
-        if not key or node.face["m_RenderMode"] == 5:
+        trail = particles.trail(node.system) if len(node.materials) > 1 and node.materials[1] else None
+        shown = node.materials[0] and node.face["m_RenderMode"] != ONLY_TRAILS
+        if not shown and not trail:
             return
         for begins, stops, gone in [[None] * 3] if is_started else show.runs(i):
             if begins is not None and begins >= length:
                 continue
             times = [t for t in moments(length) if begins is None or begins - 0.05 <= t <= gone + 0.05]
-            made = times and self._made(show, i, 0, key, times)
-            if not made:
+            behind = times and trail and self._made(show, i, 1, node.materials[1], times)
+            made = times and shown and self._made(show, i, 0, node.materials[0], times)
+            if not made and not behind:
                 continue
+            system = particles.system(node.system)
             places = [show.at(i, time) for time in times] if show.moves(i) else [show.at(i, times[0])]
-            if system.get("scaling") == LOCAL_SCALE:
+            if system.pop("scaling", 0) == LOCAL_SCALE:
                 places = [with_scale(place, node.at[2]) for place in places]
+            elif node.system["scalingMode"]:
+                system["scaling"] = node.system["scalingMode"]
+            if system.get("shape", {}).get("type") == particles.ON_A_MESH:
+                system["shape"]["points"] = self._starts(show, i)
+            if behind:
+                system["trail"] = trail
             corners = [self._corners(None, place) for place in places]
-            out = {"system": {k: v for k, v in system.items() if k != "scaling" or v == 2}}
-            out |= {
+            out = {
+                "system": system,
                 "face": particles.face(node.face),
                 "at": digits(changes(times[: len(places)], places, FINE, corners)),
             }
-            out |= made
+            out |= made or behind
             out["paint"]["points"] = True
             seen = None if begins is None else to_the_end(show.seen(i, length), length)
             if begins is not None:
@@ -201,12 +251,31 @@ class Entrances(Models):
                     continue
                 if len(seen) > 1 or seen[0][0] > begins + 0.001 or seen[0][1] < min(gone, length) - 0.001:
                     out["when"] = seen
+            if behind:
+                behind["paint"]["points"] = True
+                when = {"when": out["when"]} if "when" in out else {}
+                yield {"follows": out, "at": NOWHERE, "plays": out.get("plays")} | behind | when
+            if not made:
+                out["when"] = []  # Only what is behind them can be seen.
             yield out
+
+    def _starts(self, show, i):
+        """Where the particles of a system can begin that come from a mesh, and which way they fly then."""
+        mesh = show.mesh(show.nodes[i].system["ShapeModule"]["m_Mesh"])
+        if mesh is None:
+            return []
+        if isinstance(mesh, int):
+            points = scattered(*SQUARES[mesh], [0, 1, 2, 2, 1, 3], STARTS)
+        else:
+            tree = self.parts.tree(mesh)
+            raw = self._points(mesh, tree)
+            points = scattered(columns(tree, raw, PLACE), columns(tree, raw, NORMAL), corners_of(tree), STARTS)
+        return [rounded(point, 3) for point in points]
 
     def _made(self, show, i, piece, key, times):
         """The paint of a thing and its mesh, or None if it can't be seen."""
-        material = self.materials[key]
         try:
+            material = self.materials[key]
             made = self._thing(show, i, piece, material, times if show.changes(i) else times[:1])
         except (ValueError, KeyError) as e:
             self.odd[f"left out: {e!r}"[:70]] += 1
