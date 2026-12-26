@@ -117,7 +117,7 @@ class Entrances(Models):
             made.pop("queue")
             made.pop("order")
         times = moments(length)
-        seen = windows(lambda time: show.actor.shows(time), length)
+        seen = to_the_end(windows(lambda time: show.actor.shows(time), length), length)
         card = {
             "at": digits(changes(times, [show.matrix(ACTOR, t) for t in times], FINE, self._card_corners(show, times)))
         }
@@ -153,7 +153,7 @@ class Entrances(Models):
         return not solid, node.order, made["queue"], 0 if solid else round(height, 2)
 
     def _meshes(self, show, i, length):
-        when = show.seen(i, length)
+        when = to_the_end(show.seen(i, length), length)
         if when == []:
             return
         times = moments(length)
@@ -192,7 +192,7 @@ class Entrances(Models):
             }
             out |= made
             out["paint"]["points"] = True
-            seen = None if begins is None else show.seen(i, length)
+            seen = None if begins is None else to_the_end(show.seen(i, length), length)
             if begins is not None:
                 out["plays"] = [None if t == math.inf else rounded([t], 3)[0] for t in (begins, stops, gone)]
             if seen is not None:
@@ -254,6 +254,11 @@ class Entrances(Models):
             else:
                 ends = max(ends, max(to for _, to in made["when"]) if "when" in made else length)
         return min(ends, length)
+
+
+def to_the_end(spans, length):
+    """The same spans, but what can still be seen at the end doesn't go away then. The app may look a moment later."""
+    return spans and [[begins, ends if ends < length - 0.001 else ends + 1] for begins, ends in spans]
 
 
 def on_board(made):

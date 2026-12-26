@@ -51,7 +51,6 @@ import collections
 import json
 import math
 import pathlib
-import struct
 import sys
 import traceback
 
@@ -60,6 +59,7 @@ from card_frames import times as put_in
 from card_links import number, read_tables
 from game_files import Game, check, unpack
 from game_parts import UV, UV2, UV3, Lists, Parts
+from mesh_points import HOLDERS, NORMAL, WEIGHTS, columns, corners_of
 from model_machine import read_machine
 from model_motion import (
     DEGREES,
@@ -96,6 +96,7 @@ FRONT_ONLY = 2
 POINTS = {"at": 0, "uv": UV}  # what the app needs to know of every mesh, with Unity's numbers for that
 BEHIND = {"at": 0, "uv": UV3, "uv2": UV2}  # and of the one behind the scene, see game_frames.py
 COLORS = 3
+BONES = {"weights": WEIGHTS, "holders": HOLDERS}  # how much each bone moves a point, and which ones these are
 MIDDLE = 128 / 255  # what the second number is where the first one says which point of the recording it is
 TOLERANCES = {"part": 0.0004, "fade": 0.002, "size": 0.002, "move": 0.0005, "turn": 0.002, "push": 0.002, "by": 0.0002}
 TOLERANCE = 0.004  # for colors and everything else
@@ -168,6 +169,7 @@ class Node:
         self.name, self.above, self.path, self.active = name, above, path, active
         self.at = None  # its place, turn and size
         self.mesh, self.drawn, self.order, self.materials = None, False, 0, []
+        self.bones = []
         self.recording = self.controller = self.director = self.machine = None
         self.animates = False  # whether its controller starts on its own
 
@@ -608,9 +610,7 @@ class Models:
         across, high = ((max(uv) - min(uv)) / (max(at) - min(at)) for uv, at in zip(places, (right, up)))
         if abs(across / high - 1) > MOST_STRETCH:
             return False
-        kind = "I" if tree["m_IndexFormat"] else "H"
-        corners = [at for (at,) in struct.iter_unpack(f"<{kind}", bytes(tree["m_IndexBuffer"]))]
-        return not covers(list(zip(*places)), corners, UNDER_THE_NAME)
+        return not covers(list(zip(*places)), corners_of(tree), UNDER_THE_NAME)
 
     def _corners(self, mesh, at):
         """The middle of a mesh, and how far it goes in each direction, with this matrix."""
@@ -635,9 +635,11 @@ class Models:
         made = self._listed(tidy(moving(made, times)))
         if "color" in made and is_always(made["color"], 0):
             return None
-        fields = dict(POINTS)
+        fields = POINTS | (BONES if scene.nodes[i].bones else {})
         if '"second":' in json.dumps(made):
             fields["uv2"] = UV2
+        if "rim" in made:
+            fields["normal"] = NORMAL
         mesh = scene.nodes[i].mesh
         if made.pop("points", False) and self._has_colors(mesh):
             made["points"] = True
@@ -694,10 +696,7 @@ class Models:
 
 def column(tree, points, channel, which):
     """One of the numbers that all points of a mesh have there."""
-    start, kind, each, _ = Lists.layout(tree)[channel]
-    form, size = ("<f", 4) if kind == 0 else ("<e", 2)
-    first = start + size * which
-    return [struct.unpack_from(form, points, first + each * i)[0] for i in range(tree["m_VertexData"]["m_VertexCount"])]
+    return [row[which] for row in columns(tree, points, channel)]
 
 
 def covers(places, corners, spot):

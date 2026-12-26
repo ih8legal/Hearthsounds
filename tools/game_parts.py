@@ -19,6 +19,10 @@ NUMBERS = {0: 4, 1: 2, 2: 1, 3: 1, 4: 2, 5: 2, 6: 1, 7: 1, 8: 2, 9: 2, 10: 4, 11
 # Unity's numbers for the places on textures that a mesh's points can have.
 UV, UV2, UV3 = 4, 5, 6
 
+# The kinds that the app can read, where they aren't the usual ones
+KINDS = {"holders": (6, 8, 10, 11), "weights": (0, 2), "normal": (0, 1)}
+SEVERAL = "holders", "weights"
+
 # Something that a mesh has for each of its points. `ends` is where the last point's bytes end.
 Channel = collections.namedtuple("Channel", "start kind each ends")
 
@@ -191,13 +195,14 @@ class Lists:
     def model(self, thing, fields):
         """The number of a mesh of a diamond card's model. `fields` has what the app needs to know of its points, with
         Unity's number for each. They are in the row as [start, size of a number, bytes until the same thing of the next
-        point], and "points" is [piece, start, size, how many]."""
+        point], and "points" is [piece, start, size, how many]. A point can have several weights and holders, so these
+        say how many at the end."""
 
         def make(_):
             tree = self._parts.tree(thing)
             layout, data = self.layout(tree), tree["m_VertexData"]
             size = max(channel.ends for channel in layout.values())
-            if any(layout[c].kind > 2 for c in fields.values() if c in layout):
+            if any(layout[c].kind not in KINDS.get(field, (0, 1, 2)) for field, c in fields.items() if c in layout):
                 raise ValueError(f"the mesh {tree['m_Name']} is stored in an unknown way")
             place = self._listing.piece(thing[0], self._points_at(thing, tree), size)
             row = {"points": [*place, size, data["m_VertexCount"]]} | self._triangles(thing, tree)
@@ -205,6 +210,8 @@ class Lists:
                 if channel in layout:
                     start, kind, each, _ = layout[channel]
                     row[field] = [start, NUMBERS[kind], each]
+                    if field in SEVERAL:
+                        row[field].append(data["m_Channels"][channel]["dimension"] & 15)
             return row
 
         return self._numbered((*thing, *sorted(fields.items())), self.meshes, make)

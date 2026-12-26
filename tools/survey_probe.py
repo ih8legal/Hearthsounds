@@ -60,6 +60,8 @@ def survey(job):
                             if v is not None: o["lit"][v] += 1
         o["names"] = [p for p, _, _ in nodes]; o["bundle"] = name
     except Exception as e: return card, traceback.format_exc()[-600:]
+    finally:
+        if len(P._files) > 25: P._files.clear()
     return card, o
 def main():
     global P
@@ -69,7 +71,7 @@ def main():
         for n, x in found.items(): wanted.setdefault(x, []).append(cards[n])
     jobs = sorted(((x, c[0]) for x, c in wanted.items()), key=lambda j: parts.where.get(j[0]) or ""); print("JOBS", len(jobs), round(time.time() - t0), "s", flush=True)
     m = next(iter(parts.cards)); 
-    with multiprocessing.get_context("fork").Pool(8) as pool: found = pool.map(survey, jobs, chunksize=30)
+    with multiprocessing.get_context("fork").Pool(5) as pool: found = pool.map(survey, jobs, chunksize=15)
     print("SURVEYED", round(time.time() - t0), "s"); bad = [(c, x) for c, x in found if isinstance(x, str)]; print("BAD", len(bad), bad[:3]); print("GONE", [c for c, x in found if x is None]); good = [(c, x) for c, x in found if isinstance(x, dict)]
     for what in ("kinds", "scripts", "actions", "shapes", "trails", "paints", "lit"):
         many, where = collections.Counter(), collections.defaultdict(list)
