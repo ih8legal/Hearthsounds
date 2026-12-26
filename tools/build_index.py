@@ -55,6 +55,7 @@ SOUNDS, HEROES, EMOTES, MATCH, CARDS, HOLIDAYS, ERRORS = range(7)
 # The numbers are the game's own for what heroes say.
 ROWS = {
     "entrance": (SOUNDS, "Entrance"),
+    "cast": (SOUNDS, "Cast"),
     "play": (SOUNDS, "Play"),
     "attack": (SOUNDS, "Attack"),
     "death": (SOUNDS, "Death"),
@@ -169,6 +170,7 @@ class Sounds:
         self.unknown = collections.Counter()  # emotes that nobody has given a name here yet
 
         linked = {clip for card in game["cards"].values() for _, lines in card for line in lines for clip in line[0]}
+        linked |= {clip for heard in game["casts"].values() for clip, *_ in heard}
         self._unlinked = collections.defaultdict(list)
         for clip, name in sorted(self.names.items(), key=lambda item: item[1]):
             if clip not in linked:
@@ -207,7 +209,7 @@ class Sounds:
                     rows += self._moment(name, sounds)
             elif name not in LEFT_OUT:
                 self.unknown[name] += 1
-        rows += self._entrance(together.get("play", []), played)
+        rows += self._together(card, together.get("play", []), played)
         if card["type"] == "HERO":
             rows += self._said[card["id"]] + self._said[self._game["heroes"].get(card["id"])]
         elif not any(row.group == SOUNDS for row in rows):
@@ -219,13 +221,16 @@ class Sounds:
     def _is_stinger(self, lines):
         return all("Stinger" in self.names.get(clip, "") for line in lines for clip in line[0])
 
-    def _entrance(self, voice, music):
-        """A row with the voice and the music that are heard together when the card is played, if it has both."""
+    def _together(self, card, voice, music):
+        """A row with all that is heard at once when the card is played: the voice and the music of a minion if it has
+        both, and what a spell sounds like."""
         voice, music = self._usual("play", voice), self._usual("music", music)
-        if not voice or not music:
+        cast = [clip for clip, *_ in self._game["casts"].get(card["id"], []) if clip in self.names]
+        if not cast and not (voice and music):
             return []
-        group, label = ROWS["entrance"]
-        return [Row(group, list(ROWS).index("entrance"), label, unique(voice + music))]
+        name = "cast" if cast else "entrance"
+        group, label = ROWS[name]
+        return [Row(group, list(ROWS).index(name), label, unique(voice + music + cast))]
 
     def _usual(self, moment, sounds):
         """The clips that are heard at a moment if nobody special is there. The game picks one of several versions, and
@@ -234,12 +239,13 @@ class Sounds:
         return max(([clip for clip in row.clips if clip in self.names] for row in rows), key=len, default=[])
 
     def starts(self, card, rows):
-        """{file: [seconds, volume]} for the entrance among the rows of a card, if not everything starts right away and
-        as loud as it can."""
-        starts = self._game.get("starts", {}).get(card["id"], {})
+        """{file: [seconds, volume, maybe how long]} for what is heard together when the card is played, if not
+        everything starts right away and as loud as it can."""
+        starts = dict(self._game.get("starts", {}).get(card["id"], {}))
+        starts |= {clip: start for clip, *start in self._game["casts"].get(card["id"], []) if start != [0, 1]}
         own = {self.names[clip]: start for clip, start in starts.items() if clip in self.names}
-        files = [file for _, label, files in rows if label == ROWS["entrance"][1] for file in files]
-        return {file: own[file] for file in files if file in own}
+        labels = {ROWS[name][1] for name in ("entrance", "cast")}
+        return {file: own[file] for _, label, files in rows if label in labels for file in files if file in own}
 
     def _by_name(self, card, voice):
         """Rows for sounds that are played by an animation, where nothing looked. Their names tell whose they are."""

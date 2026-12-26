@@ -60,7 +60,6 @@ from card_frames import times as put_in
 from card_links import number, read_tables
 from game_files import Game, check, unpack
 from game_parts import UV, UV2, UV3, Lists, Parts
-from game_sounds import Reader
 from model_machine import read_machine
 from model_motion import (
     DEGREES,
@@ -78,7 +77,7 @@ from model_motion import (
     read_recording,
 )
 from model_paints import is_known, paint
-from unity_file import UnityFile
+from unity_file import Reader, UnityFile
 
 MODEL = "m_DiamondModel"
 FIELDS = {

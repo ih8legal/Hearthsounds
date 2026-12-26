@@ -2,6 +2,7 @@ import unittest
 
 import model_machine as mm
 import model_motion as m
+import playmaker
 from test_model_motion import animation, key
 
 LISTS = {"float": 15, "int": 16, "string": 18, "thing": 20, "curve": 22}
@@ -22,13 +23,13 @@ def curve(*points):
 def state(name, *actions, to=()):
     """A state with actions like ("SetMaterialFloat", {"floatValue": ("float", fixed(1))})."""
     data = {"actionNames": [], "actionEnabled": [], "actionStartIndex": [], "paramName": []}
-    data |= {"paramDataType": [], "paramDataPos": []} | {mm.LISTS[number]: [] for number in LISTS.values()}
+    data |= {"paramDataType": [], "paramDataPos": []} | {playmaker.LISTS[number]: [] for number in LISTS.values()}
     for action, given in actions:
         data["actionNames"].append("Some.Name.Space." + action.removesuffix(" off"))
         data["actionEnabled"].append(not action.endswith(" off"))
         data["actionStartIndex"].append(len(data["paramName"]))
         for what, (kind, value) in given.items():
-            found = data[mm.LISTS[LISTS[kind]]]
+            found = data[playmaker.LISTS[LISTS[kind]]]
             data["paramName"].append(what)
             data["paramDataType"].append(LISTS[kind])
             data["paramDataPos"].append(len(found))

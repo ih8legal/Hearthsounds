@@ -127,6 +127,11 @@ class DetailsTest : ScreenTest(details = true) {
         openCard("Deathstalker Rexxar")
         button("5 armor")
         shot("33-hero-card")
+        choose("Hero", moves = false)
+        shot("51-hero-on-the-board")
+        compose.onNodeWithTag("picture").performClick()
+        button("Close").performClick()
+        text("Hero").assertIsSelected()
         button("Back").performClick()
         openCard("Grotesque Runeblade")
         button("2 durability")
@@ -137,6 +142,7 @@ class DetailsTest : ScreenTest(details = true) {
         openCard("Magni Bronzebeard")
         text("Golden art")
         compose.onNode(hasText("Golden card")).assertDoesNotExist()
+        compose.onNode(hasText("Hero")).assertDoesNotExist()
         shot("38-hero-skin")
     }
 

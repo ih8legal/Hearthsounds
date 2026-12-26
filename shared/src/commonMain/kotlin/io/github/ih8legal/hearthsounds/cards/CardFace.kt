@@ -5,7 +5,7 @@ import io.github.ih8legal.hearthsounds.data.Names
 
 /** What is on a card, in the words of the [FrameList]. */
 class CardFace(
-    /** Which frame it has: its type, or [SKIN]. */
+    /** Which frame it has: its type, or [PORTRAIT]. */
     val kind: String,
     val has: Set<String>,
     /** One class, or two from left to right. */
@@ -19,21 +19,25 @@ class CardFace(
     val texts: Map<String, String>,
 ) {
     companion object {
-        /** The kind of frame that heroes have who can't be played as a card. */
-        const val SKIN = "SKIN"
+        /** The kind of frame that heroes have on the game's board. */
+        const val PORTRAIT = "SKIN"
 
         /** What a card has that shows a scene with a figure instead of its art. */
         const val MODEL = "model"
     }
 }
 
-/** The set of heroes that can't be played as a card. They only have a frame around their picture. */
-private const val HERO_SKINS = "HERO_SKINS"
+/** Whether this is a hero that can't be played as a card. These only have a frame around their picture, which is never golden. */
+val Card.isSkin: Boolean get() = set == "HERO_SKINS"
 
-/** Of these heroes, only the art is golden. */
-val Card.hasGoldenFrame: Boolean get() = set != HERO_SKINS
+/** Whether someone who plays this card becomes another hero. */
+val Card.becomesHero: Boolean get() = type == "HERO" && !isSkin
 
-fun Card.face(look: CardLook): CardFace {
+/** @param asHero what it looks like once it was played, if it [becomesHero] */
+fun Card.face(
+    look: CardLook,
+    asHero: Boolean = false,
+): CardFace {
     val runes = runes.orEmpty().split(", ").filter(String::isNotEmpty).flatMap { rune -> List(rune.substringBefore(' ').toInt()) { rune.substringAfter(' ') } }
     // The game names its factions in capitals.
     val faction = look.traits.find { it == it.uppercase() }
@@ -57,7 +61,7 @@ fun Card.face(look: CardLook): CardFace {
             }
         }
     return CardFace(
-        kind = if (set == HERO_SKINS) CardFace.SKIN else type,
+        kind = if (isSkin || asHero) CardFace.PORTRAIT else type,
         has = has,
         classes = if (several) listOf("NEUTRAL") else classes,
         rarity = rarity,

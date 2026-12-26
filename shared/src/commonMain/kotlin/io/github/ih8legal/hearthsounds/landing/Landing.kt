@@ -38,10 +38,18 @@ enum class Landing(
     ;
 
     companion object {
-        fun of(cost: Int?): Landing =
-            when (cost ?: 0) {
-                in Int.MIN_VALUE..3 -> LIGHT
-                in 4..6 -> MEDIUM
+        /** Only these are put on the board. There the game lets locations land just like minions. */
+        private val PUT_DOWN = setOf("MINION", "LOCATION")
+
+        /** @return null for cards that don't land, such as spells */
+        fun of(
+            type: String,
+            cost: Int?,
+        ): Landing? =
+            when {
+                type !in PUT_DOWN -> null
+                (cost ?: 0) <= 3 -> LIGHT
+                (cost ?: 0) <= 6 -> MEDIUM
                 else -> HEAVY
             }
     }
@@ -127,36 +135,65 @@ private fun Random.of(range: ClosedFloatingPointRange<Float>): Float = range.sta
 class Flight(
     val way: Float,
     val height: Float,
-    val pitch: Float,
-    val roll: Float,
+    val pitch: Float = 0f,
+    val roll: Float = 0f,
 ) {
     companion object {
-        /** So many seconds it takes until the card is above its place. */
-        private const val RISES = 0.3f
-        private const val FALLS = 0.233f
-        const val LASTS = RISES + FALLS
+        /** It takes so many seconds until the card is above its place, and until it has come down from there. */
+        const val RISES = 0.3f
+        const val FALLS = 0.233f
+
+        /** If there is something to wait for, it hangs there for this long, and no longer. */
+        const val HANGS = 1.2f
+
+        /** A card that doesn't land just goes to its place, and this is how long it takes. */
+        const val GLIDES = 0.35f
 
         /** The game's own numbers for a minion that falls onto the board: seconds, and height with how it changes. */
         private val HEIGHTS = listOf(floatArrayOf(0f, 3.057f, -1.613f), floatArrayOf(0.217f, 0.702f, -26.5f), floatArrayOf(FALLS, 0f, -42.1f))
+        private val TOP = HEIGHTS.first()[1]
 
         /** The same for how it tilts: its lower edge comes first, and then it slams down flat. */
-        private val PITCHES = listOf(0f to 0f, RISES to 10f, RISES + 0.08f to 27f, RISES + 0.219f to 49f, LASTS to 0f)
-        private val ROLLS = listOf(0f to 0f, RISES + 0.08f to 0f, RISES + 0.205f to 12f, LASTS to 0f)
+        private const val TILT = 10f
+        private val PITCHES = listOf(0f to TILT, 0.08f to 27f, 0.219f to 49f, FALLS to 0f)
+        private val ROLLS = listOf(0f to 0f, 0.08f to 0f, 0.205f to 12f, FALLS to 0f)
 
-        fun at(seconds: Float): Flight {
-            if (seconds >= LASTS) return Flight(way = 1f, height = 0f, pitch = 0f, roll = 0f)
-            val now = seconds.coerceAtLeast(0f)
-            val risen = (now / RISES).coerceAtMost(1f)
-            val eased = risen * risen * (3 - 2 * risen)
-            return Flight(
-                way = eased,
-                height = if (now < RISES) HEIGHTS.first()[1] * sin(risen * PI.toFloat() / 2) else fall(now - RISES),
-                pitch = straight(PITCHES, now),
-                roll = straight(ROLLS, now),
-            )
+        /** How far down it goes while it hangs in the air, and how many seconds it takes until it is up again. */
+        private const val SINKS = 0.3f
+        private const val SWINGS = 1.8f
+
+        val START = Flight(way = 0f, height = 0f)
+        val END = Flight(way = 1f, height = 0f)
+
+        fun rise(seconds: Float): Flight {
+            val risen = (seconds / RISES).coerceIn(0f, 1f)
+            return Flight(way = soft(risen), height = TOP * sin(risen * PI.toFloat() / 2), pitch = TILT * risen)
         }
 
-        private fun fall(seconds: Float): Float {
+        fun hang(seconds: Float): Flight {
+            val sinks = SINKS * (1 - cos(seconds / SWINGS * 2 * PI.toFloat())) / 2
+            return Flight(way = 1f, height = TOP - sinks, pitch = TILT)
+        }
+
+        /** @param hung for how many seconds it was hanging there before */
+        fun fall(
+            seconds: Float,
+            hung: Float = 0f,
+        ): Flight {
+            if (seconds >= FALLS) return END
+            val height = height(seconds) * hang(hung).height / TOP
+            return Flight(way = 1f, height, pitch = straight(PITCHES, seconds), roll = straight(ROLLS, seconds))
+        }
+
+        fun glide(seconds: Float): Flight {
+            val gone = (seconds / GLIDES).coerceIn(0f, 1f)
+            return Flight(way = soft(gone), height = 4 * gone * (1 - gone))
+        }
+
+        /** From 0 to 1, but it starts and ends slowly. */
+        private fun soft(share: Float): Float = share * share * (3 - 2 * share)
+
+        private fun height(seconds: Float): Float {
             val i = HEIGHTS.indexOfLast { it[0] <= seconds }.coerceAtMost(HEIGHTS.lastIndex - 1)
             val (from, a, leaves) = HEIGHTS[i]
             val (to, b, arrives) = HEIGHTS[i + 1]

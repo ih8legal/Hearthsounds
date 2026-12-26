@@ -33,9 +33,9 @@
     <string name="opening_a_card">When a card opens</string>
     <string name="only_whole_cards">Only whole cards do this, so it needs "All the details".</string>
     <string name="slam_cards">Slam it down on its page</string>
-    <string name="slam_cards_help">With some dust, like when you play it in the game.</string>
+    <string name="slam_cards_help">Minions and locations do this, like in the game. Other cards just go there.</string>
     <string name="play_entrance">Play its entrance</string>
-    <string name="play_entrance_help">Its music and voice at once, with a thud if it slams.</string>
+    <string name="play_entrance_help">Its music and voice, or how a spell sounds when it is cast. If it slams, with a thud.</string>
     <string name="art_only">Art only</string>
     <string name="art_only_help">The card's picture and sounds, with a few facts.</string>
     <string name="all_details">All the details</string>
@@ -89,6 +89,7 @@
     <string name="whole_card">Card</string>
     <string name="golden_card">Golden card</string>
     <string name="diamond_card">Diamond card</string>
+    <string name="hero">Hero</string>
     <string name="art">Art</string>
     <string name="golden_art">Golden art</string>
     <string name="signature_art">Signature art</string>

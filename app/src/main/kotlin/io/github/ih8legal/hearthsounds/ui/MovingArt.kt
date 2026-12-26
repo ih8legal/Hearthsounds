@@ -45,7 +45,8 @@ import io.github.ih8legal.hearthsounds.art.canDrawLooks
 import io.github.ih8legal.hearthsounds.cards.CardBox
 import io.github.ih8legal.hearthsounds.cards.GoldenCardPainter
 import io.github.ih8legal.hearthsounds.cards.WholeCardFetcher
-import io.github.ih8legal.hearthsounds.cards.hasGoldenFrame
+import io.github.ih8legal.hearthsounds.cards.becomesHero
+import io.github.ih8legal.hearthsounds.cards.isSkin
 import io.github.ih8legal.hearthsounds.data.Card
 import io.github.ih8legal.hearthsounds.data.CardIndex
 import io.github.ih8legal.hearthsounds.models.DiamondScene
@@ -68,6 +69,9 @@ enum class CardView(
     CARD(ArtVersion.NORMAL, isWhole = true, Res.string.whole_card),
     GOLDEN_CARD(ArtVersion.GOLDEN, isWhole = true, Res.string.golden_card),
     DIAMOND_CARD(ArtVersion.DIAMOND, isWhole = true, Res.string.diamond_card),
+
+    /** What someone who plays it looks like then. */
+    HERO(ArtVersion.NORMAL, isWhole = true, Res.string.hero),
     ART(ArtVersion.NORMAL, isWhole = false, Res.string.art),
     GOLDEN_ART(ArtVersion.GOLDEN, isWhole = false, Res.string.golden_art),
     SIGNATURE_ART(ArtVersion.SIGNATURE, isWhole = false, Res.string.signature_art),
@@ -77,7 +81,13 @@ enum class CardView(
 fun Card.views(details: Boolean): List<CardView> {
     if (!details) return listOf(CardView.ART)
     val versions = ArtVersion.of(this).filter { canDrawLooks || it == ArtVersion.NORMAL || it == ArtVersion.DIAMOND }
-    return CardView.entries.filter { it.version in versions && (it != CardView.GOLDEN_CARD || hasGoldenFrame) }
+    return CardView.entries.filter {
+        when (it) {
+            CardView.GOLDEN_CARD -> it.version in versions && !isSkin
+            CardView.HERO -> becomesHero
+            else -> it.version in versions
+        }
+    }
 }
 
 /** Something that moves. */
