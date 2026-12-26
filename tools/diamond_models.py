@@ -95,6 +95,7 @@ MIDDLE = 128 / 255  # what the second number is where the first one says which p
 TOLERANCES = {"part": 0.0004, "fade": 0.002, "size": 0.002, "move": 0.0005, "turn": 0.002, "push": 0.002, "by": 0.0002}
 TOLERANCE = 0.004  # for colors and everything else
 ONE_PIXEL = VIEW[2] / 1024
+MOST_STRETCH = 0.03
 
 
 def models_in(job):
@@ -529,7 +530,7 @@ class Models:
         for name, fields in (("plane", POINTS), ("wall", BEHIND)):
             own = self.parts.numbered(number(about[name]), "GameObject") if number(about[name]) else None
             mesh = own and next((n.mesh for n in Scene(self.parts, own).nodes if n.mesh), None)
-            if mesh:
+            if mesh and not (name == "plane" and self._stretches(mesh)):
                 model[name] = self._for_frame(mesh, fields)
         return model | {"things": [thing for *_, thing in things]}
 
@@ -547,6 +548,20 @@ class Models:
         if row["at"][:2] != [0, 4] or row["at"][2] != row["uv"][2]:
             raise ValueError("a mesh for the card's frame is stored in an unknown way")
         return number
+
+    def _stretches(self, mesh):
+        """Whether a mesh shows a picture wider or higher than it is. Isiset has one that does, and with that her scene
+        doesn't fit the opening. On Blizzard's own picture of the card it is like on the usual mesh."""
+        tree = self.parts.tree(mesh)
+        points = self._points(mesh, tree)
+
+        def size(channel, which):
+            numbers = column(tree, points, channel, which)
+            return max(numbers) - min(numbers)
+
+        # To the right and up, which is the third number of a place.
+        across, up = (size(UV, i) / size(0, place) for i, place in enumerate((0, 2)))
+        return abs(across / up - 1) > MOST_STRETCH
 
     def _corners(self, mesh, at):
         """The middle of a mesh, and how far it goes in each direction, with this matrix."""
@@ -620,19 +635,23 @@ class Models:
         return self.parts.apart(mesh, apart) if apart["path"] else bytes(tree["m_VertexData"]["m_DataSize"])
 
 
+def column(tree, points, channel, which):
+    """One of the numbers that all points of a mesh have there."""
+    start, kind, each, _ = Lists.layout(tree)[channel]
+    form, size = ("<f", 4) if kind == 0 else ("<e", 2)
+    first = start + size * which
+    return [struct.unpack_from(form, points, first + each * i)[0] for i in range(tree["m_VertexData"]["m_VertexCount"])]
+
+
 def point_numbers(tree, points):
     """Which of Unity's places on textures has the numbers of a recording's points. The second number is always the same
     there. If a mesh needs more places on textures, those numbers come after them."""
-    layout, count = Lists.layout(tree), tree["m_VertexData"]["m_VertexCount"]
+    layout = Lists.layout(tree)
     best, most = UV2, -1
     for channel in range(UV2, UV2 + 3):
         if channel not in layout or layout[channel].kind > 1:
             continue
-        start, kind, each, _ = layout[channel]
-        form, size = ("<f", 4) if kind == 0 else ("<e", 2)
-        middle = sum(
-            abs(struct.unpack_from(form, points, start + size + each * i)[0] - MIDDLE) < 0.001 for i in range(count)
-        )
+        middle = sum(abs(n - MIDDLE) < 0.001 for n in column(tree, points, channel, 1))
         if middle > most:
             best, most = channel, middle
     return best
