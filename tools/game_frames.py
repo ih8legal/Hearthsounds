@@ -12,6 +12,7 @@ Like game_art.py, this reads the game's own files and saves none of their pictur
 - factions, runes, gems: what else depends on the card. [texture, width, height, right, up], and a color for gems.
 - ribbons: the color of each class's ribbon on golden and diamond cards.
 - cards: for each collectible card its "mark", the texture with its set's icon, and its "traits". See card_links.py.
+- dust: the texture with the clouds of dust that a minion stirs up when it lands. It has four pictures.
 - textures: [file, width, height, format, sideways, up, *place], like in game_art.py.
 - meshes: for each mesh its "points": [piece, start, how many, bytes for each], where in a point its texture places
   are ("uv" and maybe "uv2": [start, size of a number]), its "corners": [piece, start, size of a number], and its
@@ -46,6 +47,7 @@ PREFABS = {
     "SKIN": {"normal": "ed2af57fa6b571741ab047c2c3e0e663"},
 }
 COLOR_SWITCHER = "b30c8322821f1524d9e08a59e78e2c85"
+LANDING = "786da6b44c25c46d39459e873d237292"  # what is seen when a minion comes into play
 CLASS_TEXTURES = {
     "MINION": "minionCardTextures",
     "SPELL": "spellCardTextures",
@@ -76,8 +78,7 @@ GEMS = {
     "EPIC": [[1, 1, 0, 0.5], [0.6, 0.2, 0.9, 1]],
     "LEGENDARY": [[1, 1, 0.5, 0.5], [1, 0.535, 0, 1]],
 }
-# These are from Blizzard's own pictures of golden cards. There is none of a death knight's, but there is one of a diamond
-# card with the same ribbon.
+# These are from Blizzard's own pictures of golden cards. There is none of a death knight's, so that one is a guess.
 RIBBONS = {
     "NEUTRAL": [0.7, 0.7, 0.7],
     "DEATHKNIGHT": [0.08, 0.51, 0.57],
@@ -191,6 +192,21 @@ def with_schools(tree, name, parts):
     return tree
 
 
+def dust_of(parts, landing):
+    """The texture of the first particles that can be seen at a landing. The game has others that are switched off."""
+    name, thing = landing
+    file, todo = parts.file(name), [thing]
+    while todo:
+        thing = todo.pop(0)
+        for renderer in file.parts(thing, "ParticleSystemRenderer"):
+            if renderer["m_Enabled"]:
+                material = parts.follow(name, renderer["m_Materials"][0])
+                slots = dict(parts.tree(material)["m_SavedProperties"]["m_TexEnvs"])
+                return parts.follow(material[0], slots["_MainTex"]["m_Texture"])
+        todo += file.children(thing)
+    raise ValueError("a minion lands without any dust")
+
+
 def read_frames(game):
     reader = Reader(game)
     parts = Parts(game, reader)
@@ -275,6 +291,7 @@ def read_frames(game):
         "gems": GEMS,
         "ribbons": RIBBONS,
         "cards": cards,
+        "dust": lists.texture(dust_of(parts, parts.numbered(LANDING, "GameObject"))),
         "textures": lists.textures,
         "meshes": lists.meshes,
         "fonts": lists.fonts,
