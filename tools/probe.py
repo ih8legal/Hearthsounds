@@ -1,2 +1,2 @@
-import runpy
-runpy.run_module("plays", run_name="__main__")
+import plays
+if __name__ == '__main__': plays.main()

@@ -23,7 +23,7 @@ def found_in(file, wanted):
             out[n] = {"uses": got, "keys": sorted(tree)}
     return out
 
-if __name__ == "__main__":
+def main():
     game = Game(); reader = Reader(game); parts = Parts(game, reader)
     file = reader.one("dbf.unity3d")
     tables = read_tables(file)
